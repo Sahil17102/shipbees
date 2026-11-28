@@ -43,7 +43,7 @@ export default function Layout() {
   const exitImpersonation = () => {
     clearImpersonationSession()
     clearTokens()
-    const adminUrl = import.meta.env.VITE_ADMIN_URL || 'https://admin.ShipBeeslogistics.in'
+    const adminUrl = import.meta.env.VITE_ADMIN_URL || 'https://admin.shipbees.in'
     window.location.href = `${String(adminUrl).replace(/\/+$/, '')}/admin/users-management`
   }
 

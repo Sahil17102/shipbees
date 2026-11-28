@@ -5,7 +5,7 @@ import { buildShopifyInstallPath, isEmbeddedShopifyContext } from '../utils/shop
 import { getShopifyIdToken } from '../utils/shopifyAppBridge'
 
 const getDefaultApiBaseUrl = () => {
-  return 'https://shipbees2.onrender.com/api'
+  return 'https://api.shipbees.in/api'
 }
 
 const getApiBaseUrl = () => {
@@ -13,10 +13,10 @@ const getApiBaseUrl = () => {
 
   if (
     typeof window !== 'undefined' &&
-    window.location.hostname === 'app.shipbees.in' &&
+    ['shipbees.in', 'www.shipbees.in'].includes(window.location.hostname) &&
     (!configured || configured === 'https://shipbees2.onrender.com/api')
   ) {
-    return 'https://shipbees2.onrender.com/api'
+    return 'https://api.shipbees.in/api'
   }
 
   return configured || getDefaultApiBaseUrl()

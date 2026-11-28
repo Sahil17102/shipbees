@@ -1,7 +1,7 @@
 import { GetObjectCommand, S3Client } from '@aws-sdk/client-s3'
 import * as dotenv from 'dotenv'
 import path from 'path'
-import { getR2EndpointConfig } from './r2Storage'
+import { assertR2ObjectKeyOwnedByProject, getR2EndpointConfig } from './r2Storage'
 
 // Determine environment
 const env = process.env.NODE_ENV || 'development'
@@ -31,7 +31,8 @@ export const r2 = new S3Client({
 })
 
 export const downloadR2ObjectAsBuffer = async (bucket: string, key: string): Promise<Buffer> => {
-  const cmd = new GetObjectCommand({ Bucket: bucket, Key: key })
+  const ownedKey = assertR2ObjectKeyOwnedByProject(key)
+  const cmd = new GetObjectCommand({ Bucket: bucket, Key: ownedKey })
   const res = await r2.send(cmd)
   const chunks: Uint8Array[] = []
   for await (const chunk of res.Body as any) chunks.push(chunk)

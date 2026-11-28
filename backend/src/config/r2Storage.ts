@@ -5,7 +5,25 @@ const cleanPathPart = (value: string) =>
     .replace(/[^a-zA-Z0-9._/-]+/g, '-')
     .replace(/\/+/g, '/')
 
-export const getR2ObjectPrefix = () => cleanPathPart(process.env.R2_OBJECT_PREFIX || 'shipray')
+export const getR2ObjectPrefix = () => cleanPathPart(process.env.R2_OBJECT_PREFIX || 'shipbees')
+
+export const isR2ObjectKeyOwnedByProject = (key: string) => {
+  const cleanKey = cleanPathPart(key)
+  const prefix = getR2ObjectPrefix()
+
+  if (!cleanKey || cleanKey.split('/').some((part) => part === '.' || part === '..')) return false
+  if (!prefix) return true
+
+  return cleanKey === prefix || cleanKey.startsWith(`${prefix}/`)
+}
+
+export const assertR2ObjectKeyOwnedByProject = (key: string) => {
+  if (!isR2ObjectKeyOwnedByProject(key)) {
+    throw new Error('R2 object key is outside the configured project prefix')
+  }
+
+  return key
+}
 
 export const withR2ObjectPrefix = (key: string) => {
   const cleanKey = cleanPathPart(key)

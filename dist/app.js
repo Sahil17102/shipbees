@@ -1,6 +1,6 @@
 const $ = (s, root=document) => root.querySelector(s);
 const $$ = (s, root=document) => [...root.querySelectorAll(s)];
-const USER_PANEL_LOGIN = 'https://shipbees-client.onrender.com/login';
+const USER_PANEL_LOGIN = '/login';
 
 const nav = () => `
 <header class="nav" id="siteNav"><div class="shell nav-inner">

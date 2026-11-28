@@ -26,6 +26,7 @@
     "check:shipment-dates": "tsx src/scripts/checkShipmentDateNormalization.ts",
     "check:order-label-reference-capacity": "tsx src/scripts/checkOrderLabelReferenceCapacity.ts",
     "check:label-regeneration-storage": "tsx src/scripts/checkLabelRegenerationStorage.ts",
+    "check:r2-storage": "tsx src/scripts/checkR2Storage.ts",
     "check:one-time-user-access": "tsx src/scripts/checkOneTimeUserAccess.ts",
     "check:blogs": "tsx src/scripts/checkBlogPublishing.ts",
     "check:shopify-oauth": "node -r ts-node/register src/scripts/checkShopifyOAuth.ts",

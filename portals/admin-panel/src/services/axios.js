@@ -1,7 +1,7 @@
 import axios from 'axios'
 
 const getDefaultApiBaseUrl = () => {
-  return 'https://shipbees2.onrender.com/api'
+  return 'https://api.shipbees.in/api'
 }
 
 const configuredApiBaseUrl = (process.env.REACT_APP_API_BASE_URL || '').trim()
@@ -9,7 +9,7 @@ const apiBaseURL = (
   typeof window !== 'undefined' &&
   window.location.hostname === 'admin.shipbees.in' &&
   (!configuredApiBaseUrl || configuredApiBaseUrl === 'https://shipbees2.onrender.com/api')
-    ? 'https://shipbees2.onrender.com/api'
+    ? 'https://api.shipbees.in/api'
     : configuredApiBaseUrl || getDefaultApiBaseUrl()
 ).replace(/\/+$/, '')
 

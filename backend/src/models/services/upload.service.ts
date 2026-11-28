@@ -2,7 +2,12 @@ import { DeleteObjectCommand, GetObjectCommand, HeadObjectCommand, PutObjectComm
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner'
 import axios from 'axios'
 import { r2 } from '../../config/r2Client'
-import { buildR2PublicUrl, extractR2KeyFromUrl, withR2ObjectPrefix } from '../../config/r2Storage'
+import {
+  buildR2PublicUrl,
+  extractR2KeyFromUrl,
+  isR2ObjectKeyOwnedByProject,
+  withR2ObjectPrefix,
+} from '../../config/r2Storage'
 import { getBucketName, sanitizeFilename } from '../../utils/functions'
 
 import * as dotenv from 'dotenv'
@@ -253,16 +258,20 @@ export const normalizeR2ObjectKey = (value: string, bucket = getBucketName()): s
   if (!trimmed) return null
 
   if (!/^https?:\/\//i.test(trimmed)) {
-    return trimmed.includes('..') ? null : trimmed.replace(/^\/+/, '')
+    const key = trimmed.replace(/^\/+/, '')
+    return !trimmed.includes('..') && isR2ObjectKeyOwnedByProject(key) ? key : null
   }
 
-  return extractKeyFromUrl(trimmed, bucket)
+  const key = extractKeyFromUrl(trimmed, bucket)
+  return key && isR2ObjectKeyOwnedByProject(key) ? key : null
 }
 
 const extractKeyFromUrl = (url: string, bucket: string): string | null => {
   try {
     const sharedExtractorKey = extractR2KeyFromUrl(url, bucket)
-    if (sharedExtractorKey) return sharedExtractorKey
+    if (sharedExtractorKey && isR2ObjectKeyOwnedByProject(sharedExtractorKey)) {
+      return sharedExtractorKey
+    }
 
     // Check if it's an R2 URL that contains our bucket
     if (url.includes(bucket)) {
@@ -271,7 +280,8 @@ const extractKeyFromUrl = (url: string, bucket: string): string | null => {
       // Find bucket index and return everything after it
       const bucketIndex = pathParts.indexOf(bucket)
       if (bucketIndex !== -1 && bucketIndex < pathParts.length - 1) {
-        return pathParts.slice(bucketIndex + 1).join('/')
+        const key = pathParts.slice(bucketIndex + 1).join('/')
+        return isR2ObjectKeyOwnedByProject(key) ? key : null
       }
     }
     // If it's an R2 endpoint URL format, try to extract key
@@ -280,7 +290,8 @@ const extractKeyFromUrl = (url: string, bucket: string): string | null => {
       const pathParts = urlObj.pathname.split('/').filter(Boolean)
       // Skip bucket name (first part) and get the rest as key
       if (pathParts.length > 1) {
-        return pathParts.slice(1).join('/')
+        const key = pathParts.slice(1).join('/')
+        return isR2ObjectKeyOwnedByProject(key) ? key : null
       }
     }
     return null
@@ -304,7 +315,11 @@ export const deleteStoredObjects = async (references: Array<string | null | unde
         .filter(Boolean)
         .map((reference) => {
           if (/^https?:\/\//i.test(reference)) return extractKeyFromUrl(reference, bucket)
-          return reference.includes('/') && !reference.includes('..') ? reference : null
+          return reference.includes('/') &&
+            !reference.includes('..') &&
+            isR2ObjectKeyOwnedByProject(reference)
+            ? reference
+            : null
         })
         .filter((key): key is string => Boolean(key)),
     ),
@@ -398,6 +413,11 @@ const buildPresignedDownloadUrl = async (
 
     storageKey = extractedKey
     console.log(`🔄 Extracted key from URL: ${storageKey}, regenerating presigned URL`)
+  }
+
+  if (!isR2ObjectKeyOwnedByProject(storageKey)) {
+    console.warn('R2 download rejected outside the configured project prefix')
+    return null
   }
 
   if (options?.checkExists) {

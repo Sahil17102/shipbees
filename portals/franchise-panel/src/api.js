@@ -1,7 +1,7 @@
 import axios from 'axios'
 
 const defaultBaseUrl = () => {
-  return 'https://shipbees2.onrender.com/api'
+  return 'https://api.shipbees.in/api'
 }
 
 const apiBaseUrl = String(import.meta.env.VITE_API_BASE_URL || defaultBaseUrl()).replace(/\/+$/, '')
