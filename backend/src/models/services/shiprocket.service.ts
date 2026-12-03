@@ -129,6 +129,15 @@ import {
   velocityRates,
   velocityServiceability,
 } from './couriers/velocity.service'
+import {
+  EXPRESSFLY_COURIER_ID,
+  expressFlyCreateOrder,
+  expressFlyGetRates,
+  expressFlyGetOrder,
+  expressFlyQuote,
+  expressFlyShipOrder,
+  extractExpressFlyShipment,
+} from './couriers/expressfly.service'
 import { calculateOrderWeights } from './courierWeightCalculation.service'
 import { generateLabelForOrder } from './generateCustomLabelService'
 import { recordNdrEvent } from './ndr.service'
@@ -2979,6 +2988,7 @@ interface NimbusServiceabilityParams {
   destination_pincode?: number
   pickupId?: string
   pickupName?: string
+  pickupPhone?: string
   pickupAddress?: string
   pickupCity?: string
   pickupState?: string
@@ -3577,6 +3587,7 @@ export const fetchAvailableCouriersWithRates = async (
       'amazon',
       'indiapost',
       'velocity',
+      'expressfly',
     ]
     const allSystemCourierRows = await db
       .select({
@@ -4734,6 +4745,92 @@ export const fetchAvailableCouriersWithRates = async (
       })
     }
 
+    let expressFlyQuoteResult: any = null
+    let expressFlySelectedRate: any = null
+    if (
+      shouldRunLiveServiceability &&
+      effectiveShipmentType === 'b2c' &&
+      enabledProviders.has('expressfly') &&
+      !params.isReverse
+    ) {
+      const originPincode = normalizePincode(params.origin ?? params.source_pincode)?.toString()
+      const destinationPincode = normalizePincode(
+        params.destination ?? params.destination_pincode,
+      )?.toString()
+      if (originPincode && destinationPincode) {
+        try {
+          const quoteOrderNumber = `SBQ-${Date.now()}-${Math.random().toString(36).slice(2, 8).toUpperCase()}`
+          expressFlyQuoteResult = await expressFlyQuote({
+            order_number: quoteOrderNumber,
+            payment_type: normalizedPaymentType === 'cod' ? 'cod' : 'prepaid',
+            order_amount: Number(params.order_amount ?? params.orderAmount ?? 1) || 1,
+            package_weight: Number(params.weight ?? 500) || 500,
+            package_length: Number(params.length ?? 1) || 1,
+            package_breadth: Number(params.breadth ?? 1) || 1,
+            package_height: Number(params.height ?? 1) || 1,
+            pickup_location_id: params.pickupId || originPincode,
+            pickup: {
+              warehouse_name: params.pickupName || 'ShipBees Pickup',
+              name: params.pickupName || 'ShipBees Shipper',
+              phone: params.pickupPhone || '9999999999',
+              address: params.pickupAddress || `Pickup pincode ${originPincode}`,
+              city: params.pickupCity || 'India',
+              state: params.pickupState || 'India',
+              pincode: originPincode,
+            },
+            consignee: {
+              name: params.deliveryName || 'ShipBees Customer',
+              phone: params.deliveryPhone || '9999999999',
+              address: params.deliveryAddress || `Delivery pincode ${destinationPincode}`,
+              city: params.deliveryCity || 'India',
+              state: params.deliveryState || 'India',
+              pincode: destinationPincode,
+            },
+            order_items: [{
+              name: 'Shipment Item',
+              sku: quoteOrderNumber,
+              qty: 1,
+              price: Number(params.order_amount ?? params.orderAmount ?? 1) || 1,
+              hsn: '',
+              discount: 0,
+              tax_rate: 0,
+            }],
+          })
+          expressFlySelectedRate = [...expressFlyQuoteResult.rates]
+            .filter((rate: any) => rate?.temp_rate_id)
+            .sort(
+              (left: any, right: any) =>
+                Number(left?.price_info?.total ?? Infinity) -
+                Number(right?.price_info?.total ?? Infinity),
+            )[0]
+          if (expressFlySelectedRate) {
+            registerServiceableProvider('expressfly', {
+              providerId: firstNonEmptyText(
+                expressFlySelectedRate?.courier_info?.logistic_id,
+                'expressfly',
+              ),
+              providerName: 'ExpressFly Logistics',
+              codAvailable: true,
+              prepaidAvailable: true,
+              edd: firstNonEmptyText(
+                expressFlySelectedRate?.delivery_info?.expressfly_edd,
+                '3-7 Days',
+              ),
+              raw: {
+                ...expressFlySelectedRate,
+                expressfly_order_id: expressFlyQuoteResult.orderId,
+                expressfly_temp_rate_id: expressFlySelectedRate.temp_rate_id,
+              },
+            })
+          }
+        } catch (err: any) {
+          console.warn('[Serviceability] ExpressFly live quote unavailable', {
+            message: err?.message || err,
+          })
+        }
+      }
+    }
+
     const providerDisplayNames: Record<string, string> = {
       delhivery: 'Delhivery',
       ekart: 'Ekart Logistics',
@@ -4742,6 +4839,7 @@ export const fetchAvailableCouriersWithRates = async (
       amazon: 'Amazon Shipping',
       indiapost: 'India Post',
       velocity: 'Velocity Shipping',
+      expressfly: 'ExpressFly Logistics',
     }
 
     const fallbackProviderDetails: Array<{
@@ -4901,6 +4999,17 @@ export const fetchAvailableCouriersWithRates = async (
                 chargeable_weight: Number(params.weight ?? 0) || null,
               }
             : null
+        const expressFlyRecord =
+          providerKey === 'expressfly'
+            ? {
+                ...(providerMeta.raw || {}),
+                carrier_id: courier.id,
+                carrier_name:
+                  providerMeta.raw?.courier_info?.api_name ||
+                  providerMeta.raw?.courier_info?.logistic_name ||
+                  courier.name,
+              }
+            : null
         if (providerKey === 'xpressbees' && !xpressbeesRecord) {
           continue
         }
@@ -4968,6 +5077,7 @@ export const fetchAvailableCouriersWithRates = async (
             shadowfaxRecord?.rate ??
             velocityRecord?.total_charges ??
             velocityRecord?.rate ??
+            expressFlyRecord?.price_info?.total ??
             null,
           freight_charges:
             amazonRecord?.charge ??
@@ -4975,19 +5085,29 @@ export const fetchAvailableCouriersWithRates = async (
             shadowfaxRecord?.rate ??
             velocityRecord?.freight_charges ??
             velocityRecord?.rate ??
+            expressFlyRecord?.price_info?.sub_total ??
             null,
-          cod_charges: xpressbeesRecord?.cod_charges ?? null,
+          cod_charges:
+            expressFlyRecord?.price_info?.cod_charge ?? xpressbeesRecord?.cod_charges ?? null,
           total_charges:
             amazonRecord?.charge ??
             xpressbeesRecord?.total_charges ??
             shadowfaxRecord?.rate ??
             velocityRecord?.total_charges ??
             velocityRecord?.rate ??
+            expressFlyRecord?.price_info?.total ??
             null,
           chargeable_weight:
             xpressbeesRecord?.chargeable_weight ?? Number(params.weight ?? 0) ?? null,
           provider_serviceability:
-            xpressbeesRecord ?? shadowfaxRecord ?? amazonRecord ?? velocityRecord ?? null,
+            xpressbeesRecord ??
+            shadowfaxRecord ??
+            amazonRecord ??
+            velocityRecord ??
+            expressFlyRecord ??
+            null,
+          expressfly_order_id: expressFlyRecord?.expressfly_order_id ?? null,
+          expressfly_temp_rate_id: expressFlyRecord?.expressfly_temp_rate_id ?? null,
           amazon_request_token: amazonRecord?.requestToken ?? null,
           amazon_rate_id: amazonRecord?.rateId ?? null,
           amazon_service_id: amazonRecord?.serviceId ?? null,
@@ -5215,6 +5335,64 @@ export const fetchAvailableCouriersWithRates = async (
         const applicableRateOptions = applicableRateCards.flatMap((r) =>
           buildServiceabilityRateOptions(r),
         )
+
+        if (providerKey === 'expressfly' && courier?.provider_serviceability?.temp_rate_id) {
+          const price = courier.provider_serviceability.price_info || {}
+          const freight = Math.max(0, Number(price.sub_total ?? 0))
+          const codCharge = shouldIncludeCodCharges
+            ? Math.max(0, Number(price.cod_charge ?? 0))
+            : 0
+          const providerGst = Math.max(0, Number(price.gst_tax ?? 0))
+          const baseTotal = freight + codCharge
+          const expressFlyRate = {
+            rate: freight,
+            cod_charges: codCharge,
+            cod_percent: 0,
+            other_charges: 0,
+            total_charges: baseTotal,
+            provider_gst_amount: providerGst,
+            mode: 'surface',
+            min_weight: Number(params.weight ?? 0),
+            zone_id: approxZone?.id || null,
+            zone: approxZone?.name || approxZone?.code || null,
+            zone_code: approxZone?.code || null,
+            zone_name: approxZone?.name || null,
+            chargeable_weight: chargeableWeight,
+            volumetric_weight: null,
+            slabs: null,
+            max_slab_weight: null,
+            matched_by: 'expressfly_live_quote',
+          }
+          const optionName = firstNonEmptyText(
+            courier.provider_serviceability?.courier_info?.api_name,
+            courier.provider_serviceability?.courier_info?.logistic_name,
+            courierDisplayName,
+          )
+          return [{
+            ...courier,
+            courier_option_key: `${courier.id}__expressfly__${courier.expressfly_temp_rate_id}`,
+            name: `ExpressFly - ${optionName}`,
+            displayName: `ExpressFly - ${optionName}`,
+            localRates: { forward: expressFlyRate },
+            approxZone,
+            zone: approxZone?.name || approxZone?.code || null,
+            zone_id: approxZone?.id || null,
+            zone_code: approxZone?.code || null,
+            zone_name: approxZone?.name || null,
+            shipping_mode: 'surface',
+            service_mode: 'surface',
+            courier_cost_estimate: Number(price.total ?? baseTotal),
+            freight_charges: freight,
+            cod_charges: codCharge,
+            other_charges: 0,
+            total_charges: baseTotal,
+            chargeable_weight: chargeableWeight,
+            volumetric_weight: null,
+            rate: freight,
+            max_slab_weight: null,
+            rate_card_fallback: null,
+          }]
+        }
 
         if (!applicableRateOptions.length) {
           return [
@@ -5980,6 +6158,10 @@ export interface ShipmentParams {
   amazon_rate_id?: string
   amazon_service_id?: string
   amazon_carrier_id?: string
+  expressfly_order_id?: string
+  expressfly_temp_rate_id?: string
+  expressfly_logistic_id?: string
+  expressfly_api_name?: string
   requestToken?: string
   rateId?: string
 
@@ -7153,6 +7335,11 @@ export const createB2CShipmentService = async (
           console.log(
             `[info] Derived integration_type: ${params.integration_type} from courier_id: ${params.courier_id} (courier: ${matchedCourier.name})`,
           )
+        } else if (serviceProvider === 'expressfly') {
+          params.integration_type = 'expressfly'
+          console.log(
+            `[info] Derived integration_type: ${params.integration_type} from courier_id: ${params.courier_id} (courier: ${matchedCourier.name})`,
+          )
         } else if (serviceProvider === 'manual') {
           params.integration_type = 'manual'
           console.log(
@@ -7161,7 +7348,7 @@ export const createB2CShipmentService = async (
         } else {
           throw new HttpError(
             400,
-            `Unsupported serviceProvider: ${serviceProvider}. Supported providers: delhivery, ekart, xpressbees, shadowfax, amazon, indiapost, velocity, icl, manual.`,
+            `Unsupported serviceProvider: ${serviceProvider}. Supported providers: delhivery, ekart, xpressbees, shadowfax, amazon, indiapost, velocity, expressfly, icl, manual.`,
           )
         }
       } else {
@@ -7779,6 +7966,7 @@ export const createB2CShipmentService = async (
     amazon_label?: string | null
     indiapost?: any
     velocity?: any
+    expressfly?: any
   } = {}
 
   const rollbackActions: Array<() => Promise<void>> = []
@@ -7799,11 +7987,12 @@ export const createB2CShipmentService = async (
       'indiapost',
       'velocity',
       'icl',
+      'expressfly',
       'manual',
     ]
     if (!requestedIntegrationType || !allowedIntegrationTypes.includes(requestedIntegrationType)) {
       throw new Error(
-        `Invalid integration_type: ${params.integration_type}. Supported values: delhivery, ekart, xpressbees, shadowfax, amazon, indiapost, velocity, icl, manual.`,
+        `Invalid integration_type: ${params.integration_type}. Supported values: delhivery, ekart, xpressbees, shadowfax, amazon, indiapost, velocity, expressfly, icl, manual.`,
       )
     }
 
@@ -7816,6 +8005,7 @@ export const createB2CShipmentService = async (
       | 'indiapost'
       | 'velocity'
       | 'icl'
+      | 'expressfly'
       | 'manual'
     const providerName =
       integrationType === 'delhivery'
@@ -7834,6 +8024,8 @@ export const createB2CShipmentService = async (
                     ? 'Velocity Shipping'
                   : integrationType === 'icl'
                     ? 'ICL International'
+                    : integrationType === 'expressfly'
+                      ? 'ExpressFly Logistics'
                     : String(params.courier_partner || 'Courier')
 
     if (!isReverseShipment) {
@@ -8673,6 +8865,88 @@ export const createB2CShipmentService = async (
           warehouse: velocityWarehouse,
           ratesPayload,
           ratesResponse: velocityRatesResponse,
+        },
+      }
+    } else if (integrationType === 'expressfly') {
+      if (isReverseShipment) {
+        throw new HttpError(400, 'ExpressFly reverse booking is not documented for this integration')
+      }
+
+      const created = await expressFlyCreateOrder(params)
+      const quoted = await expressFlyGetRates(created.orderId)
+      const requestedLogisticId = trimText(params.expressfly_logistic_id)
+      const requestedApiName = trimText(params.expressfly_api_name).toLowerCase()
+      const selectedRate =
+        quoted.rates.find(
+          (rate: any) =>
+            requestedLogisticId &&
+            trimText(rate?.courier_info?.logistic_id) === requestedLogisticId,
+        ) ||
+        quoted.rates.find(
+          (rate: any) =>
+            requestedApiName &&
+            [rate?.courier_info?.api_name, rate?.courier_info?.logistic_name]
+              .map((value) => trimText(value).toLowerCase())
+              .includes(requestedApiName),
+        ) ||
+        [...quoted.rates]
+          .filter((rate: any) => rate?.temp_rate_id)
+          .sort(
+            (left: any, right: any) =>
+              Number(left?.price_info?.total ?? Infinity) -
+              Number(right?.price_info?.total ?? Infinity),
+          )[0]
+
+      if (!selectedRate?.temp_rate_id) {
+        throw new HttpError(502, 'ExpressFly did not return a shippable rate for this order')
+      }
+
+      const shipResponse = await expressFlyShipOrder(selectedRate.temp_rate_id)
+      let orderResponse: any = null
+      let normalizedShipment: ReturnType<typeof extractExpressFlyShipment> | null = null
+      for (let attempt = 0; attempt < 4; attempt += 1) {
+        if (attempt > 0) await new Promise((resolve) => setTimeout(resolve, 1_000))
+        orderResponse = await expressFlyGetOrder(created.orderId)
+        normalizedShipment = extractExpressFlyShipment(orderResponse)
+        if (normalizedShipment.awb) break
+      }
+
+      if (!normalizedShipment?.awb) {
+        console.error('ExpressFly shipped order did not return an AWB', {
+          orderId: created.orderId,
+          shipResponse,
+          orderResponse,
+        })
+        throw new HttpError(502, 'ExpressFly shipment was accepted but the AWB was not returned')
+      }
+
+      const priceInfo = selectedRate?.price_info || {}
+      providerCourierCost = Number(priceInfo.total ?? params.courier_cost ?? 0) || null
+      shipmentData = orderResponse
+      shipmentSuccessPackage = {
+        waybill: normalizedShipment.awb,
+        courier_name: normalizedShipment.courierName,
+        courier_id: selectedRate?.courier_info?.logistic_id || EXPRESSFLY_COURIER_ID,
+      }
+      shipmentMeta = {
+        shipment_id: created.orderId,
+        awb_number: normalizedShipment.awb,
+        courier_name: normalizedShipment.courierName,
+        courier_id: EXPRESSFLY_COURIER_ID,
+        courier_cost: providerCourierCost,
+        sort_code: null,
+        provider_reference: created.orderId,
+        provider_request_id: selectedRate.temp_rate_id,
+        provider_mode: 'surface',
+        provider_service:
+          selectedRate?.courier_info?.api_name || selectedRate?.courier_info?.logistic_name,
+        expressfly: {
+          provider_order_id: created.orderId,
+          temp_rate_id: selectedRate.temp_rate_id,
+          selected_rate: selectedRate,
+          ship_response: shipResponse,
+          order_response: orderResponse,
+          warehouse_id: created.warehouse?._id,
         },
       }
     } else if (integrationType === 'icl') {
@@ -13418,7 +13692,8 @@ export const generateManifestService = async (params: {
           integrationType === 'xpressbees' ||
           integrationType === 'ekart' ||
           integrationType === 'shadowfax' ||
-          integrationType === 'velocity'
+          integrationType === 'velocity' ||
+          integrationType === 'expressfly'
         ) {
           if (params.type !== 'b2c') {
             throw new Error('This manifest flow is only supported for B2C orders')
@@ -13444,6 +13719,8 @@ export const generateManifestService = async (params: {
                 ? 'Shadowfax'
                 : integrationType === 'velocity'
                   ? 'Velocity Shipping'
+                  : integrationType === 'expressfly'
+                    ? 'ExpressFly Logistics'
                   : 'Xpressbees'
           const providerManifestIds =
             integrationType === 'ekart'
@@ -16593,6 +16870,34 @@ const mapIndiaPostTracking = (raw: any, order: OrderSummary): ProviderNormalized
   }
 }
 
+const mapExpressFlyTracking = (raw: any, order: OrderSummary): ProviderNormalizedTracking => {
+  const payload = raw?.data?.data || raw?.data || raw || {}
+  const status = sanitizeString(
+    payload?.status_info?.status_name || payload?.status_info?.status_id || order.order_status,
+    order.order_status || 'Shipment Created',
+  )
+  const eventTime = sanitizeString(
+    payload?.status_info?.updatedAt || payload?.order_info?.updatedAt || payload?.order_info?.createdAt,
+  )
+  const history: TrackingHistoryItem[] = []
+  pushHistoryEvent(history, {
+    statusCode: status,
+    message: payload?.status_info?.error_message || status,
+    location: payload?.consignee_info?.city || payload?.pickup_info?.city || '',
+    time: eventTime || order.updated_at || order.created_at || undefined,
+  })
+  return {
+    history,
+    status,
+    courier_name: sanitizeString(
+      payload?.courier_info?.courier_name || payload?.courier_info?.logistic_name,
+      'ExpressFly Logistics',
+    ),
+    edd: sanitizeString(payload?.delivery_info?.expressfly_edd || payload?.edd) || undefined,
+    shipment_info: sanitizeString(payload?.status_info?.error_message) || undefined,
+  }
+}
+
 const mapEkartTracking = (raw: any, order: OrderSummary): ProviderNormalizedTracking => {
   const history: TrackingHistoryItem[] = []
   const payload = raw?.data || raw?.payload || raw || {}
@@ -18059,6 +18364,15 @@ export const trackByAwbService = async (awb: string): Promise<TrackingServiceRes
       const indiaPostService = new IndiaPostService()
       const raw = await indiaPostService.trackBulk([trackingAwb])
       providerData = mapIndiaPostTracking(raw, trackingOrder)
+    } else if (!providerData && providerKey === 'expressfly') {
+      const providerOrderId = sanitizeString(
+        trackingOrder.provider_reference || trackingOrder.provider_meta?.expressfly?.provider_order_id,
+      )
+      if (!providerOrderId) {
+        throw new HttpError(400, 'ExpressFly provider order ID is not available for tracking')
+      }
+      const raw = await expressFlyGetOrder(providerOrderId)
+      providerData = mapExpressFlyTracking(raw, trackingOrder)
     }
   } catch (err: any) {
     if (manualTrackingContext) {

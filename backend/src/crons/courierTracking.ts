@@ -11,6 +11,7 @@ const supportedTrackingProviders = [
   'xpressbees',
   'ekart',
   'indiapost',
+  'expressfly',
 ] as const
 
 type TrackingProvider = (typeof supportedTrackingProviders)[number]
@@ -36,6 +37,7 @@ const normalizeProvider = (value: unknown): TrackingProvider | null => {
   if (normalized === 'xpressbeeslogistic') return 'xpressbees'
   if (normalized === 'amazonshipping') return 'amazon'
   if (normalized === 'indiapost' || normalized === 'speedpost') return 'indiapost'
+  if (normalized === 'expressfly' || normalized === 'expressflylogistics') return 'expressfly'
 
   return supportedTrackingProviders.find((provider) => provider === normalized) || null
 }
@@ -52,6 +54,7 @@ const courierPartnerNeedle = (provider: TrackingProvider) => {
   if (provider === 'xpressbees') return 'xpress'
   if (provider === 'amazon') return 'amazon'
   if (provider === 'indiapost') return 'india post'
+  if (provider === 'expressfly') return 'expressfly'
   return provider
 }
 

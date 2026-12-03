@@ -512,6 +512,18 @@ export const testVelocityCredentials = async () => {
   return data.data
 }
 
+export const updateExpressFlyCredentials = async (payload) => {
+  const { data } = await api.put('/admin/couriers/credentials/expressfly', payload)
+  if (!data?.success) throw new Error(data?.message || 'Failed to update ExpressFly credentials')
+  return data.data
+}
+
+export const testExpressFlyCredentials = async () => {
+  const { data } = await api.post('/admin/couriers/credentials/expressfly/test')
+  if (!data?.success) throw new Error(data?.message || 'ExpressFly authentication failed')
+  return data.data
+}
+
 export const loadVelocityCouriers = async (payload) => {
   const { data } = await api.post('/admin/couriers/credentials/velocity/load-couriers', payload)
   if (!data?.success) throw new Error(data?.message || 'Failed to load Velocity couriers')

@@ -5,6 +5,7 @@ export const COURIER_PROVIDER_KEYS = [
   'xpressbees',
   'ekart',
   'indiapost',
+  'expressfly',
 ] as const
 
 export type CourierProviderKey = (typeof COURIER_PROVIDER_KEYS)[number]
@@ -16,6 +17,7 @@ const COURIER_PROVIDER_DISPLAY_NAMES: Record<CourierProviderKey, string> = {
   xpressbees: 'Xpressbees',
   ekart: 'Ekart Logistics',
   indiapost: 'India Post',
+  expressfly: 'ExpressFly Logistics',
 }
 
 const normalizeText = (value: unknown) => String(value ?? '').trim()
@@ -50,6 +52,7 @@ export const normalizeCourierProviderKey = (value: unknown): CourierProviderKey 
   if (compact.includes('xpressbees') || compact.includes('xpressbee')) return 'xpressbees'
   if (compact.includes('ekart')) return 'ekart'
   if (compact.includes('indiapost') || compact.includes('speedpost')) return 'indiapost'
+  if (compact.includes('expressfly')) return 'expressfly'
 
   return ''
 }

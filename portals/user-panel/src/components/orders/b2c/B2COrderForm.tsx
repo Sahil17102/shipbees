@@ -101,6 +101,7 @@ export type B2CFormData = {
     | 'velocity'
     | 'icarry'
     | 'icl'
+    | 'expressfly'
   pickupAddress?: string
   pickupLocationPOCName?: string
   courierPartnerId: string
@@ -109,6 +110,10 @@ export type B2CFormData = {
   amazonRateId?: string | null
   amazonServiceId?: string | null
   amazonCarrierId?: string | null
+  expressflyOrderId?: string | null
+  expressflyTempRateId?: string | null
+  expressflyLogisticId?: string | null
+  expressflyApiName?: string | null
   shadowfaxForwardMode?: 'marketplace' | 'warehouse'
   shadowfaxServiceMode?: 'regular' | 'surface'
   selectedMaxSlabWeight?: number | null
@@ -152,6 +157,10 @@ export default function B2COrderFormSteps({ onClose }: { onClose?: () => void })
       amazonRateId: null,
       amazonServiceId: null,
       amazonCarrierId: null,
+      expressflyOrderId: null,
+      expressflyTempRateId: null,
+      expressflyLogisticId: null,
+      expressflyApiName: null,
       pickupDate: defaultPickupSlot.pickupDate,
       pickupTime: defaultPickupSlot.pickupTime,
       orderType: getDefaultOrderType(),
@@ -201,6 +210,10 @@ export default function B2COrderFormSteps({ onClose }: { onClose?: () => void })
       amazonRateId: null,
       amazonServiceId: null,
       amazonCarrierId: null,
+      expressflyOrderId: null,
+      expressflyTempRateId: null,
+      expressflyLogisticId: null,
+      expressflyApiName: null,
       pickupDate: defaultPickupSlot.pickupDate,
       pickupTime: defaultPickupSlot.pickupTime,
       orderType: getDefaultOrderType(),
@@ -265,6 +278,10 @@ export default function B2COrderFormSteps({ onClose }: { onClose?: () => void })
     setValue('amazonRateId', null)
     setValue('amazonServiceId', null)
     setValue('amazonCarrierId', null)
+    setValue('expressflyOrderId', null)
+    setValue('expressflyTempRateId', null)
+    setValue('expressflyLogisticId', null)
+    setValue('expressflyApiName', null)
     setValue('selectedMaxSlabWeight', null)
     setValue('courierCod', 0)
     setValue('forwardCharges', 0)
@@ -449,6 +466,10 @@ export default function B2COrderFormSteps({ onClose }: { onClose?: () => void })
         amazon_rate_id: amazonRateId,
         amazon_service_id: amazonServiceId,
         amazon_carrier_id: amazonCarrierId,
+        expressfly_order_id: data.expressflyOrderId ?? undefined,
+        expressfly_temp_rate_id: data.expressflyTempRateId ?? undefined,
+        expressfly_logistic_id: data.expressflyLogisticId ?? undefined,
+        expressfly_api_name: data.expressflyApiName ?? undefined,
         shadowfax_forward_mode: data.shadowfaxForwardMode,
         shadowfax_service_mode: data.shadowfaxServiceMode,
         selected_max_slab_weight:
@@ -544,6 +565,10 @@ export default function B2COrderFormSteps({ onClose }: { onClose?: () => void })
       required: 'Please select a courier partner',
     })
     register('amazonRequestToken')
+    register('expressflyOrderId')
+    register('expressflyTempRateId')
+    register('expressflyLogisticId')
+    register('expressflyApiName')
     register('amazonRateId')
     register('amazonServiceId')
     register('amazonCarrierId')

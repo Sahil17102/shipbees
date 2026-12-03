@@ -46,6 +46,8 @@ import {
   useUpdateShadowfaxCredentials,
   useUpdateVelocityCredentials,
   useTestVelocityCredentials,
+  useUpdateExpressFlyCredentials,
+  useTestExpressFlyCredentials,
   useUpdateXpressbeesAwbRange,
   useUpdateXpressbeesCredentials,
 } from 'hooks/useCouriers'
@@ -80,6 +82,8 @@ const CourierCredentials = () => {
   const updateShadowfax = useUpdateShadowfaxCredentials()
   const updateVelocity = useUpdateVelocityCredentials()
   const testVelocity = useTestVelocityCredentials()
+  const updateExpressFly = useUpdateExpressFlyCredentials()
+  const testExpressFly = useTestExpressFlyCredentials()
   const updateXpressbees = useUpdateXpressbeesCredentials()
   const updateXpressbeesAwbRange = useUpdateXpressbeesAwbRange()
   const updateAmazon = useUpdateAmazonCredentials()
@@ -251,6 +255,11 @@ const CourierCredentials = () => {
     paymentMode: 'prepaid',
     shipmentType: 'forward',
   })
+  const [expressFlyForm, setExpressFlyForm] = useState({
+    apiBase: 'https://tech.expressfly.in/api',
+    username: '',
+    password: '',
+  })
   const [amazonForm, setAmazonForm] = useState({
     apiBase: '',
     lwaClientId: '',
@@ -325,6 +334,13 @@ const CourierCredentials = () => {
         username: data.velocity.username || '',
         password: '',
       }))
+    }
+    if (data?.expressfly) {
+      setExpressFlyForm({
+        apiBase: data.expressfly.apiBase || 'https://tech.expressfly.in/api',
+        username: data.expressfly.username || '',
+        password: '',
+      })
     }
     if (data?.amazon) {
       setAmazonForm({
@@ -1227,6 +1243,30 @@ const CourierCredentials = () => {
     })
   }
 
+  const handleSaveExpressFly = () => {
+    updateExpressFly.mutate(
+      {
+        apiBase: expressFlyForm.apiBase,
+        username: expressFlyForm.username,
+        ...(expressFlyForm.password ? { password: expressFlyForm.password } : {}),
+      },
+      {
+        onSuccess: () => {
+          toast({ title: 'ExpressFly credentials updated', status: 'success' })
+          setExpressFlyForm((prev) => ({ ...prev, password: '' }))
+        },
+        onError: (err) => toast({ title: 'Failed to update ExpressFly credentials', description: err?.message, status: 'error' }),
+      },
+    )
+  }
+
+  const handleTestExpressFly = () => {
+    testExpressFly.mutate(undefined, {
+      onSuccess: () => toast({ title: 'ExpressFly authentication succeeded', status: 'success' }),
+      onError: (err) => toast({ title: 'ExpressFly authentication failed', description: err?.message, status: 'error' }),
+    })
+  }
+
   const handleSaveAmazon = () => {
     updateAmazon.mutate(
       {
@@ -1567,6 +1607,64 @@ const CourierCredentials = () => {
                 onClick={handleTestVelocity}
                 isLoading={testVelocity.isPending}
                 isDisabled={(!data?.velocity?.hasPassword && !velocityForm.password) || !velocityForm.username}
+              >
+                Test Login
+              </Button>
+            </Flex>
+          </VStack>
+        </Box>
+
+        <Box borderWidth="1px" borderRadius="lg" p={5} minW="320px" flex="1" maxW="520px">
+          <VStack spacing={4} align="stretch">
+            <Flex justify="space-between" align="center">
+              <Text fontWeight="semibold">ExpressFly Logistics</Text>
+              <Badge colorScheme={data?.expressfly?.hasPassword ? 'green' : 'orange'}>
+                {data?.expressfly?.hasPassword ? 'Credentials set' : 'Missing password'}
+              </Badge>
+            </Flex>
+
+            <Text fontSize="sm" color="gray.600">
+              Aggregator integration for live B2C rates, provider-side orders, AWB creation, and status lookup.
+            </Text>
+
+            <FormControl isRequired>
+              <FormLabel>API Base URL</FormLabel>
+              <Input
+                value={expressFlyForm.apiBase}
+                onChange={(e) => setExpressFlyForm((prev) => ({ ...prev, apiBase: e.target.value }))}
+                placeholder="https://tech.expressfly.in/api"
+              />
+            </FormControl>
+
+            <FormControl isRequired>
+              <FormLabel>Username</FormLabel>
+              <Input
+                value={expressFlyForm.username}
+                onChange={(e) => setExpressFlyForm((prev) => ({ ...prev, username: e.target.value }))}
+                placeholder="ExpressFly account username"
+              />
+            </FormControl>
+
+            <FormControl isRequired={!data?.expressfly?.hasPassword}>
+              <FormLabel>Password</FormLabel>
+              <Input
+                type="password"
+                value={expressFlyForm.password}
+                onChange={(e) => setExpressFlyForm((prev) => ({ ...prev, password: e.target.value }))}
+                placeholder={data?.expressfly?.hasPassword ? 'Leave blank to keep saved password' : 'ExpressFly account password'}
+              />
+            </FormControl>
+
+            <Flex gap={2} flexWrap="wrap">
+              <Button colorScheme="blue" onClick={handleSaveExpressFly} isLoading={updateExpressFly.isPending}>
+                Save ExpressFly Credentials
+              </Button>
+              <Button
+                variant="outline"
+                colorScheme="green"
+                onClick={handleTestExpressFly}
+                isLoading={testExpressFly.isPending}
+                isDisabled={(!data?.expressfly?.hasPassword && !expressFlyForm.password) || !expressFlyForm.username}
               >
                 Test Login
               </Button>

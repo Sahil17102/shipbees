@@ -91,6 +91,10 @@ export interface CreateShipmentParams {
   amazon_rate_id?: string
   amazon_service_id?: string
   amazon_carrier_id?: string
+  expressfly_order_id?: string
+  expressfly_temp_rate_id?: string
+  expressfly_logistic_id?: string
+  expressfly_api_name?: string
   shadowfax_forward_mode?: 'marketplace' | 'warehouse'
   shadowfax_service_mode?: 'regular' | 'surface'
 }

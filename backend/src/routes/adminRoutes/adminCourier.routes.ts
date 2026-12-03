@@ -38,6 +38,8 @@ import {
   testVelocityCredentialsController,
   loadVelocityCouriersController,
   velocityOperationController,
+  updateExpressFlyCredentialsController,
+  testExpressFlyCredentialsController,
   updateXpressbeesAwbRangeController,
   updateXpressbeesCredentialsController,
   updateShippingRateController,
@@ -265,6 +267,18 @@ router.post(
   requireAuth,
   isAdminMiddleware,
   velocityOperationController,
+)
+router.put(
+  '/credentials/expressfly',
+  requireAuth,
+  isAdminMiddleware,
+  updateExpressFlyCredentialsController,
+)
+router.post(
+  '/credentials/expressfly/test',
+  requireAuth,
+  isAdminMiddleware,
+  testExpressFlyCredentialsController,
 )
 router.put(
   '/credentials/xpressbees',

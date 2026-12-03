@@ -243,6 +243,10 @@ export const SelectCourierForm = ({ shipment_type }: { shipment_type: 'b2b' | 'b
     setValue('amazonRateId', null)
     setValue('amazonServiceId', null)
     setValue('amazonCarrierId', null)
+    setValue('expressflyOrderId', null)
+    setValue('expressflyTempRateId', null)
+    setValue('expressflyLogisticId', null)
+    setValue('expressflyApiName', null)
     setValue('selectedMaxSlabWeight', null)
     setValue('courierCod', 0)
     setValue('forwardCharges', 0)
@@ -874,6 +878,18 @@ export const SelectCourierForm = ({ shipment_type }: { shipment_type: 'b2b' | 'b
                     setValue('amazonRateId', courier?.amazon_rate_id ?? null)
                     setValue('amazonServiceId', courier?.amazon_service_id ?? null)
                     setValue('amazonCarrierId', courier?.amazon_carrier_id ?? null)
+                    setValue('expressflyOrderId', courier?.expressfly_order_id ?? null)
+                    setValue('expressflyTempRateId', courier?.expressfly_temp_rate_id ?? null)
+                    setValue(
+                      'expressflyLogisticId',
+                      courier?.provider_serviceability?.courier_info?.logistic_id ?? null,
+                    )
+                    setValue(
+                      'expressflyApiName',
+                      courier?.provider_serviceability?.courier_info?.api_name ??
+                        courier?.provider_serviceability?.courier_info?.logistic_name ??
+                        null,
+                    )
                     setValue('selectedMaxSlabWeight', courier?.max_slab_weight ?? null)
                     setValue(
                       'courierCod',

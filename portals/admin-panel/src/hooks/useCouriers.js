@@ -38,6 +38,8 @@ import {
   updateShadowfaxCredentials,
   updateVelocityCredentials,
   testVelocityCredentials,
+  updateExpressFlyCredentials,
+  testExpressFlyCredentials,
   loadVelocityCouriers,
   updateXpressbeesAwbRange,
   updateXpressbeesCredentials,
@@ -350,6 +352,18 @@ export const useUpdateVelocityCredentials = () => {
 
 export const useTestVelocityCredentials = () => {
   return useMutation({ mutationFn: testVelocityCredentials })
+}
+
+export const useUpdateExpressFlyCredentials = () => {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: updateExpressFlyCredentials,
+    onSuccess: () => queryClient.invalidateQueries(['courierCredentials']),
+  })
+}
+
+export const useTestExpressFlyCredentials = () => {
+  return useMutation({ mutationFn: testExpressFlyCredentials })
 }
 
 export const useLoadVelocityCouriers = () => {

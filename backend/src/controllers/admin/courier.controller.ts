@@ -48,13 +48,14 @@ import {
   upsertVelocityCouriers,
   type VelocityOperation,
 } from '../../models/services/couriers/velocity.service'
+import { expressFlyGetToken } from '../../models/services/couriers/expressfly.service'
 import {
   ensureInternationalCourierCatalog,
   INTERNATIONAL_COURIER_PROVIDERS,
   readConnectionStatus,
 } from '../../models/services/internationalCourierCatalog.service'
 
-const ADMIN_VISIBLE_COURIER_PROVIDERS = ['delhivery', 'velocity', 'dilliking', 'icl']
+const ADMIN_VISIBLE_COURIER_PROVIDERS = ['delhivery', 'velocity', 'expressfly', 'dilliking', 'icl']
 
 export interface ShippingRateFilters {
   courier_name?: string[]
@@ -553,6 +554,7 @@ export const getCourierCredentialsController = async (req: Request, res: Respons
         inArray(courier_credentials.provider, [
           'delhivery',
           'velocity',
+          'expressfly',
           'dilliking',
           'icl',
         ]),
@@ -623,6 +625,12 @@ export const getCourierCredentialsController = async (req: Request, res: Respons
         hasPassword: false,
         hasAuthorizationToken: false,
         authorizationScheme: 'raw',
+      },
+      expressfly: {
+        provider: 'expressfly',
+        apiBase: 'https://tech.expressfly.in/api',
+        username: '',
+        hasPassword: false,
       },
       amazon: buildAmazonCredentialResponse(),
       dilliking: {
@@ -767,6 +775,13 @@ export const getCourierCredentialsController = async (req: Request, res: Respons
             String(metadata.authorizationScheme || 'raw').toLowerCase() === 'bearer'
               ? 'bearer'
               : 'raw',
+        }
+      } else if (provider === 'expressfly') {
+        acc.expressfly = {
+          provider: 'expressfly',
+          apiBase: row.apiBase || 'https://tech.expressfly.in/api',
+          username: row.username || '',
+          hasPassword: Boolean(String(row.password || '').trim()),
         }
       } else if (provider === AMAZON_CREDENTIALS_PROVIDER) {
         acc.amazon = buildAmazonCredentialResponse(row)
@@ -913,6 +928,65 @@ export const testVelocityCredentialsController = async (_req: Request, res: Resp
   } catch (err: any) {
     console.error('Velocity authentication test failed:', err)
     res.status(502).json({ success: false, message: err?.message || 'Velocity authentication failed' })
+  }
+}
+
+export const updateExpressFlyCredentialsController = async (req: Request, res: Response) => {
+  const { apiBase, username, password } = req.body || {}
+  try {
+    const nextUsername = String(username || '').trim()
+    const nextPassword = String(password || '').trim()
+    const nextApiBase = String(apiBase || 'https://tech.expressfly.in/api').trim().replace(/\/+$/, '')
+    if (!nextUsername) {
+      return res.status(400).json({ success: false, message: 'ExpressFly username is required' })
+    }
+    const parsed = new URL(nextApiBase)
+    if (process.env.NODE_ENV === 'production' && parsed.protocol !== 'https:') {
+      return res.status(400).json({ success: false, message: 'ExpressFly API base URL must use HTTPS in production' })
+    }
+    const [existing] = await db
+      .select({ password: courier_credentials.password })
+      .from(courier_credentials)
+      .where(eq(courier_credentials.provider, 'expressfly'))
+      .limit(1)
+    if (!nextPassword && !existing?.password) {
+      return res.status(400).json({ success: false, message: 'ExpressFly password is required' })
+    }
+    await db
+      .insert(courier_credentials)
+      .values({
+        provider: 'expressfly',
+        apiBase: nextApiBase,
+        username: nextUsername,
+        password: nextPassword || existing?.password || '',
+      } as any)
+      .onConflictDoUpdate({
+        target: courier_credentials.provider,
+        set: {
+          apiBase: nextApiBase,
+          username: nextUsername,
+          ...(nextPassword ? { password: nextPassword } : {}),
+          updatedAt: new Date(),
+        },
+      })
+    res.json({
+      success: true,
+      message: 'ExpressFly credentials updated successfully',
+      data: { provider: 'expressfly', username: nextUsername, hasPassword: true },
+    })
+  } catch (err: any) {
+    console.error('Failed to update ExpressFly credentials:', err)
+    res.status(500).json({ success: false, message: err?.message || 'Failed to update ExpressFly credentials' })
+  }
+}
+
+export const testExpressFlyCredentialsController = async (_req: Request, res: Response) => {
+  try {
+    const result = await expressFlyGetToken(true)
+    res.json({ success: true, message: 'ExpressFly authentication succeeded', data: { expiresAt: result.expiresAt } })
+  } catch (err: any) {
+    console.error('ExpressFly authentication test failed:', err)
+    res.status(502).json({ success: false, message: err?.message || 'ExpressFly authentication failed' })
   }
 }
 

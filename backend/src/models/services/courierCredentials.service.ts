@@ -3,7 +3,7 @@ import { db } from '../client'
 import { courierCredentials } from '../schema/courierCredentials'
 
 export type BusinessType = 'b2b' | 'b2c'
-export type ServiceProviderId = 'delhivery' | 'shipway' | 'xpressbees' | 'ekart' | 'shadowfax' | 'indiapost' | 'velocity'
+export type ServiceProviderId = 'delhivery' | 'shipway' | 'xpressbees' | 'ekart' | 'shadowfax' | 'indiapost' | 'velocity' | 'expressfly'
 
 export type DelhiveryConfig = {
   apiKey?: string
@@ -80,6 +80,12 @@ export type VelocityConfig = {
   authorizationScheme?: 'bearer' | 'raw'
 }
 
+export type ExpressFlyConfig = {
+  apiBase?: string
+  username?: string
+  password?: string
+}
+
 export type CourierConfig =
   | DelhiveryConfig
   | SmartshipConfig
@@ -89,6 +95,7 @@ export type CourierConfig =
   | EkartConfig
   | ShadowfaxConfig
   | VelocityConfig
+  | ExpressFlyConfig
 
 export interface CourierCredentialsUpsertPayload {
   serviceProvider: ServiceProviderId
@@ -124,6 +131,7 @@ const KNOWN_PROVIDERS: ServiceProviderId[] = [
   'shadowfax',
   'indiapost',
   'velocity',
+  'expressfly',
 ]
 
 const hasEnvForProviderAndType = (provider: ServiceProviderId, _type: BusinessType): boolean => {
@@ -163,6 +171,12 @@ const hasEnvForProviderAndType = (provider: ServiceProviderId, _type: BusinessTy
     return !!(
       (process.env.VELOCITY_USERNAME && process.env.VELOCITY_PASSWORD) ||
       process.env.VELOCITY_API_BASE
+    )
+  }
+  if (provider === 'expressfly') {
+    return !!(
+      (process.env.EXPRESSFLY_USERNAME && process.env.EXPRESSFLY_PASSWORD) ||
+      process.env.EXPRESSFLY_API_BASE
     )
   }
   return false
@@ -227,6 +241,15 @@ const buildConfigFromRow = (provider: ServiceProviderId, row: typeof courierCred
         String((metadata.authorizationScheme as string) || 'bearer').toLowerCase() === 'raw'
           ? 'raw'
           : 'bearer',
+    }
+    return cfg
+  }
+
+  if (provider === 'expressfly') {
+    const cfg: ExpressFlyConfig = {
+      apiBase: normalize(row.apiBase),
+      username: normalize(row.username),
+      password: normalize(row.password),
     }
     return cfg
   }
