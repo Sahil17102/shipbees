@@ -1,5 +1,5 @@
 import axios from 'axios'
-import { randomUUID } from 'crypto'
+import { createHash, randomUUID } from 'crypto'
 import {
   and,
   asc,
@@ -136,6 +136,7 @@ import {
   expressFlyGetOrder,
   expressFlyQuote,
   expressFlyShipOrder,
+  expressFlyUpdateOrder,
   extractExpressFlyShipment,
 } from './couriers/expressfly.service'
 import { calculateOrderWeights } from './courierWeightCalculation.service'
@@ -4759,7 +4760,27 @@ export const fetchAvailableCouriersWithRates = async (
       )?.toString()
       if (originPincode && destinationPincode) {
         try {
-          const quoteOrderNumber = `SBQ-${Date.now()}-${Math.random().toString(36).slice(2, 8).toUpperCase()}`
+          const quoteBucket = Math.floor(Date.now() / (15 * 60 * 1000))
+          const quoteFingerprint = createHash('sha256')
+            .update(
+              JSON.stringify({
+                userId: userId || 'guest',
+                quoteBucket,
+                originPincode,
+                destinationPincode,
+                pickupId: params.pickupId || null,
+                paymentType: normalizedPaymentType,
+                orderAmount: Number(params.order_amount ?? params.orderAmount ?? 1) || 1,
+                weight: Number(params.weight ?? 500) || 500,
+                length: Number(params.length ?? 1) || 1,
+                breadth: Number(params.breadth ?? 1) || 1,
+                height: Number(params.height ?? 1) || 1,
+              }),
+            )
+            .digest('hex')
+            .slice(0, 20)
+            .toUpperCase()
+          const quoteOrderNumber = `SBQ-${quoteFingerprint}`
           expressFlyQuoteResult = await expressFlyQuote({
             order_number: quoteOrderNumber,
             payment_type: normalizedPaymentType === 'cod' ? 'cod' : 'prepaid',
@@ -8880,11 +8901,51 @@ export const createB2CShipmentService = async (
         throw new HttpError(400, 'ExpressFly reverse booking is not documented for this integration')
       }
 
-      const created = await expressFlyCreateOrder(params)
-      const quoted = await expressFlyGetRates(created.orderId)
+      const quotedOrderId = trimText(params.expressfly_order_id)
+      let created:
+        | Awaited<ReturnType<typeof expressFlyCreateOrder>>
+        | Awaited<ReturnType<typeof expressFlyUpdateOrder>>
+      let orderResponse: any = null
+      let normalizedShipment: ReturnType<typeof extractExpressFlyShipment> | null = null
+
+      if (quotedOrderId) {
+        orderResponse = await expressFlyGetOrder(quotedOrderId)
+        normalizedShipment = extractExpressFlyShipment(orderResponse)
+        const providerOrderNumber = trimText(
+          orderResponse?.data?.data?.order_info?.order_no ??
+            orderResponse?.data?.order_info?.order_no,
+        )
+        if (normalizedShipment.awb && providerOrderNumber !== trimText(params.order_number)) {
+          throw new HttpError(
+            409,
+            'The selected ExpressFly quote is already booked for a different order. Please refresh couriers.',
+          )
+        }
+        created = normalizedShipment.awb
+          ? {
+              orderId: quotedOrderId,
+              warehouse: null as any,
+              payload: null as any,
+              response: orderResponse,
+            }
+          : await expressFlyUpdateOrder(quotedOrderId, params)
+      } else {
+        created = await expressFlyCreateOrder(params)
+        orderResponse = await expressFlyGetOrder(created.orderId)
+        normalizedShipment = extractExpressFlyShipment(orderResponse)
+      }
+
+      const quoted = normalizedShipment?.awb
+        ? { response: null, rates: [] as any[] }
+        : await expressFlyGetRates(created.orderId)
+      const requestedTempRateId = trimText(params.expressfly_temp_rate_id)
       const requestedLogisticId = trimText(params.expressfly_logistic_id)
       const requestedApiName = trimText(params.expressfly_api_name).toLowerCase()
       const selectedRate =
+        quoted.rates.find(
+          (rate: any) =>
+            requestedTempRateId && trimText(rate?.temp_rate_id) === requestedTempRateId,
+        ) ||
         quoted.rates.find(
           (rate: any) =>
             requestedLogisticId &&
@@ -8905,15 +8966,25 @@ export const createB2CShipmentService = async (
               Number(right?.price_info?.total ?? Infinity),
           )[0]
 
-      if (!selectedRate?.temp_rate_id) {
+      if (!normalizedShipment?.awb && !selectedRate?.temp_rate_id) {
         throw new HttpError(502, 'ExpressFly did not return a shippable rate for this order')
       }
 
-      const shipResponse = await expressFlyShipOrder(selectedRate.temp_rate_id)
-      let orderResponse: any = null
-      let normalizedShipment: ReturnType<typeof extractExpressFlyShipment> | null = null
-      for (let attempt = 0; attempt < 4; attempt += 1) {
-        if (attempt > 0) await new Promise((resolve) => setTimeout(resolve, 1_000))
+      let shipResponse: any = normalizedShipment?.awb
+        ? { success: true, recovered: true, message: 'Existing ExpressFly AWB recovered' }
+        : null
+      let shipError: any = null
+      if (!normalizedShipment?.awb) {
+        try {
+          shipResponse = await expressFlyShipOrder(selectedRate.temp_rate_id)
+        } catch (error) {
+          // A timed-out POST can still have been accepted by the provider.
+          shipError = error
+        }
+      }
+
+      for (const delayMs of [0, 1_000, 2_000, 3_000, 4_000]) {
+        if (delayMs > 0) await new Promise((resolve) => setTimeout(resolve, delayMs))
         orderResponse = await expressFlyGetOrder(created.orderId)
         normalizedShipment = extractExpressFlyShipment(orderResponse)
         if (normalizedShipment.awb) break
@@ -8923,12 +8994,15 @@ export const createB2CShipmentService = async (
         console.error('ExpressFly shipped order did not return an AWB', {
           orderId: created.orderId,
           shipResponse,
+          shipError: shipError?.message || null,
           orderResponse,
         })
+        if (shipError) throw shipError
         throw new HttpError(502, 'ExpressFly shipment was accepted but the AWB was not returned')
       }
 
-      const priceInfo = selectedRate?.price_info || {}
+      const priceInfo =
+        selectedRate?.price_info || (params as any).provider_serviceability?.price_info || {}
       providerCourierCost = Number(priceInfo.total ?? params.courier_cost ?? 0) || null
       shipmentData = orderResponse
       shipmentSuccessPackage = {
@@ -8944,17 +9018,20 @@ export const createB2CShipmentService = async (
         courier_cost: providerCourierCost,
         sort_code: null,
         provider_reference: created.orderId,
-        provider_request_id: selectedRate.temp_rate_id,
+        provider_request_id: selectedRate?.temp_rate_id || requestedTempRateId || undefined,
         provider_mode: 'surface',
         provider_service:
-          selectedRate?.courier_info?.api_name || selectedRate?.courier_info?.logistic_name,
+          selectedRate?.courier_info?.api_name ||
+          selectedRate?.courier_info?.logistic_name ||
+          params.expressfly_api_name,
         expressfly: {
           provider_order_id: created.orderId,
-          temp_rate_id: selectedRate.temp_rate_id,
+          temp_rate_id: selectedRate?.temp_rate_id || requestedTempRateId || null,
           selected_rate: selectedRate,
           ship_response: shipResponse,
           order_response: orderResponse,
-          warehouse_id: created.warehouse?._id,
+          warehouse_id: created.warehouse?._id || null,
+          recovered_existing_awb: shipResponse?.recovered === true,
         },
       }
     } else if (integrationType === 'icl') {
@@ -9981,6 +10058,7 @@ export const createB2CShipmentService = async (
         params.integration_type === 'shipray' ||
         params.integration_type === 'couriercart' ||
         params.integration_type === 'velocity' ||
+        params.integration_type === 'expressfly' ||
         !params.integration_type
       ) {
         try {
@@ -10584,6 +10662,10 @@ export const bookExistingB2COrderWithCourierService = async (
     amazon_rate_id: payload.amazon_rate_id,
     amazon_service_id: payload.amazon_service_id,
     amazon_carrier_id: payload.amazon_carrier_id,
+    expressfly_order_id: payload.expressfly_order_id,
+    expressfly_temp_rate_id: payload.expressfly_temp_rate_id,
+    expressfly_logistic_id: payload.expressfly_logistic_id,
+    expressfly_api_name: payload.expressfly_api_name,
     shadowfax_forward_mode: payload.shadowfax_forward_mode,
     shadowfax_service_mode: payload.shadowfax_service_mode,
     selected_rate_card_id: payload.selected_rate_card_id,
@@ -10647,9 +10729,62 @@ export const bookExistingB2COrderWithCourierService = async (
     ...(payload.volumetricWeight !== undefined ? { volumetricWeight: payload.volumetricWeight } : {}),
   } as ShipmentParams
 
-  const result = await createB2CShipmentService(shipmentParams, userId, false, {
-    existingOrderId: existingOrder.id,
-  })
+  const isExpressFlyBooking =
+    String(shipmentParams.integration_type || '').trim().toLowerCase() === 'expressfly' ||
+    Number(shipmentParams.courier_id) === EXPRESSFLY_COURIER_ID
+  let expressFlyBookingClaimed = false
+
+  if (isExpressFlyBooking) {
+    const staleClaimBefore = new Date(Date.now() - 10 * 60 * 1000)
+    const [claim] = await db
+      .update(b2c_orders)
+      .set({ order_status: 'booking_in_progress', updated_at: new Date() })
+      .where(
+        and(
+          eq(b2c_orders.id, existingOrder.id),
+          eq(b2c_orders.user_id, userId),
+          isNull(b2c_orders.awb_number),
+          or(
+            sql`lower(coalesce(${b2c_orders.order_status}, '')) <> 'booking_in_progress'`,
+            lte(b2c_orders.updated_at, staleClaimBefore),
+          ),
+        ),
+      )
+      .returning({ id: b2c_orders.id })
+
+    if (!claim) {
+      throw new HttpError(409, 'ExpressFly booking is already in progress for this order')
+    }
+    expressFlyBookingClaimed = true
+  }
+
+  let result: Awaited<ReturnType<typeof createB2CShipmentService>>
+  try {
+    result = await createB2CShipmentService(shipmentParams, userId, false, {
+      existingOrderId: existingOrder.id,
+    })
+  } catch (error) {
+    if (expressFlyBookingClaimed) {
+      await db
+        .update(b2c_orders)
+        .set({ order_status: existingOrder.order_status || 'pending', updated_at: new Date() })
+        .where(
+          and(
+            eq(b2c_orders.id, existingOrder.id),
+            eq(b2c_orders.user_id, userId),
+            isNull(b2c_orders.awb_number),
+            eq(b2c_orders.order_status, 'booking_in_progress'),
+          ),
+        )
+        .catch((resetError: any) => {
+          console.warn('[ExpressFly] Failed to release booking claim', {
+            order_id: existingOrder.id,
+            message: resetError?.message || resetError,
+          })
+        })
+    }
+    throw error
+  }
 
   const [updatedOrder] = await db
     .select()

@@ -676,6 +676,11 @@ export async function cancelOrderShipment(orderId: string) {
     !(isSalesChannelSourceOrder(order) && !awbNumber)
   ) {
     console.error('Unsupported integration type:', { orderId, integration })
+    if (integration === 'expressfly') {
+      throw new Error(
+        'ExpressFly cancellation is not available because the configured API documentation does not provide a cancellation endpoint. The order and wallet have not been changed.',
+      )
+    }
     throw new Error('Only Delhivery, Ekart, Xpressbees, Shadowfax, Amazon and Velocity are supported for cancellation')
   }
 

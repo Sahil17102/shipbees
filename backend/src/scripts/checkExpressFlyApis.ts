@@ -1,0 +1,255 @@
+import assert from 'node:assert/strict'
+import http, { IncomingMessage, ServerResponse } from 'node:http'
+import { AddressInfo } from 'node:net'
+
+type CapturedRequest = { method: string; url: string; authorization?: string; body: any }
+
+const readJsonBody = async (req: IncomingMessage) =>
+  new Promise<any>((resolve, reject) => {
+    const chunks: Buffer[] = []
+    req.on('data', (chunk) => chunks.push(Buffer.from(chunk)))
+    req.on('error', reject)
+    req.on('end', () => {
+      const raw = Buffer.concat(chunks).toString('utf8')
+      resolve(raw ? JSON.parse(raw) : null)
+    })
+  })
+
+const sendJson = (res: ServerResponse, statusCode: number, body: Record<string, any>) => {
+  res.writeHead(statusCode, { 'Content-Type': 'application/json' })
+  res.end(JSON.stringify(body))
+}
+
+const startMockServer = async () => {
+  const captured: CapturedRequest[] = []
+  const warehouses: any[] = []
+  const orders = new Map<string, any>()
+  let nextOrderId = 1
+
+  const server = http.createServer(async (req, res) => {
+    try {
+      const body = await readJsonBody(req)
+      const rawUrl = req.url || ''
+      const url = new URL(rawUrl, 'http://localhost')
+      captured.push({
+        method: req.method || '',
+        url: rawUrl,
+        authorization: req.headers.authorization,
+        body,
+      })
+
+      if (req.method === 'POST' && url.pathname === '/api/unicommerce/authToken') {
+        assert.deepEqual(body, { username: 'mock-user', password: 'mock-pass' })
+        return sendJson(res, 200, { token: 'mock-token' })
+      }
+
+      assert.equal(req.headers.authorization, 'mock-token')
+
+      if (req.method === 'GET' && url.pathname === '/api/admin/users/warehouse/list') {
+        return sendJson(res, 200, {
+          status: 1,
+          data: warehouses,
+          currentPage: 1,
+          totalPages: 1,
+        })
+      }
+
+      if (req.method === 'POST' && url.pathname === '/api/admin/users/warehouse/create') {
+        assert.equal(body?.pincode, '141002')
+        assert.equal(body?.contact_no, '9876543210')
+        const warehouse = {
+          _id: 'warehouse-1',
+          warehouse_name: body.warehouse_name,
+          pincode: body.pincode,
+          address_line_1: body.address_line1,
+        }
+        warehouses.push(warehouse)
+        return sendJson(res, 200, { status: 1, data: warehouse })
+      }
+
+      if (req.method === 'GET' && url.pathname === '/api/orders') {
+        const search = url.searchParams.get('search') || ''
+        const matching = [...orders.values()].filter(
+          (order) => order.order_info.order_no === search,
+        )
+        return sendJson(res, 200, { status: 1, data: { orders: matching } })
+      }
+
+      if (req.method === 'POST' && url.pathname === '/api/orders') {
+        assert.equal(body?.order_type, 1)
+        assert.equal(body?.cod_amount, 1500)
+        assert.equal(body?.pickup_address_id, 'warehouse-1')
+        const orderId = `order-${nextOrderId++}`
+        orders.set(orderId, {
+          order_info: { order_id: orderId, order_no: body.order_no },
+          courier_info: { courier_name: 'XPRESSBEES', awb: '' },
+          status_info: { status_name: 'pending' },
+          payload: body,
+        })
+        // The documented create response does not include the order ID.
+        return sendJson(res, 200, { status: 1, message: 'Order created successfully.' })
+      }
+
+      const orderMatch = url.pathname.match(/^\/api\/orders\/(order-\d+)$/)
+      if (req.method === 'PUT' && orderMatch) {
+        const order = orders.get(orderMatch[1])
+        assert(order)
+        assert.equal(body?.order_no, 'SB-ORDER-1001')
+        assert.equal(body?.order_type, 0)
+        assert.equal(body?.cod_amount, 0)
+        order.order_info.order_no = body.order_no
+        order.payload = body
+        return sendJson(res, 200, { status: 1, message: 'Order updated successfully.' })
+      }
+
+      const rateMatch = url.pathname.match(/^\/api\/orders\/get-rates\/(order-\d+)$/)
+      if (req.method === 'GET' && rateMatch) {
+        assert(orders.has(rateMatch[1]))
+        return sendJson(res, 200, {
+          status: 1,
+          data: {
+            rates: [
+              {
+                temp_rate_id: 'temp-rate-1',
+                courier_info: {
+                  logistic_id: 'logistic-1',
+                  logistic_name: 'XPRESSBEES',
+                  api_name: 'Xpressbees Surface',
+                },
+                price_info: { sub_total: 80, cod_charge: 0, total: 94.4 },
+              },
+            ],
+          },
+        })
+      }
+
+      if (req.method === 'POST' && url.pathname === '/api/admin/orders/b2c/ship-order') {
+        assert.equal(body?.temp_rate_id, 'temp-rate-1')
+        const order = orders.get('order-1')
+        order.courier_info.awb = '14312345678901'
+        order.status_info.status_name = 'shipped'
+        return sendJson(res, 200, { success: true, message: 'Order shipped successfully' })
+      }
+
+      if (req.method === 'GET' && orderMatch) {
+        const order = orders.get(orderMatch[1])
+        return order
+          ? sendJson(res, 200, { status: 1, data: order })
+          : sendJson(res, 404, { status: 0, message: 'Order not found' })
+      }
+
+      return sendJson(res, 404, { status: 0, message: `Unhandled ${req.method} ${rawUrl}` })
+    } catch (error: any) {
+      return sendJson(res, 500, { status: 0, message: error?.message || String(error) })
+    }
+  })
+
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+  const address = server.address() as AddressInfo
+  return {
+    baseUrl: `http://127.0.0.1:${address.port}/api`,
+    captured,
+    close: () => new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve())),
+  }
+}
+
+const buildParams = (orderNumber: string, paymentType: 'cod' | 'prepaid') => ({
+  order_number: orderNumber,
+  payment_type: paymentType,
+  order_amount: 1500,
+  package_weight: 1,
+  package_length: 20,
+  package_breadth: 15,
+  package_height: 10,
+  pickup_location_id: 'pickup-local-1',
+  pickup: {
+    name: 'Demo Export Store',
+    phone: '9876543210',
+    address: '123 Demo Street, Model Town',
+    city: 'Ludhiana',
+    state: 'Punjab',
+    pincode: '141002',
+  },
+  consignee: {
+    name: 'Test Customer',
+    phone: '9876501234',
+    email: 'customer@example.com',
+    address: '123 Test Street',
+    city: 'Delhi',
+    state: 'Delhi',
+    pincode: '110001',
+  },
+  order_items: [{ name: 'Cotton T-Shirt', sku: 'TSHIRT-1', qty: 2, price: 750, hsn: '6109' }],
+})
+
+const main = async () => {
+  const mock = await startMockServer()
+  process.env.EXPRESSFLY_API_BASE = mock.baseUrl
+  process.env.EXPRESSFLY_USERNAME = 'mock-user'
+  process.env.EXPRESSFLY_PASSWORD = 'mock-pass'
+  // The ExpressFly module imports the shared DB client, but this mocked check
+  // deliberately uses environment credentials and never opens a DB connection.
+  process.env.DATABASE_URL ||= 'postgres://mock:mock@127.0.0.1:1/mock'
+
+  const expressFly = await import('../models/services/couriers/expressfly.service')
+  try {
+    const quoteParams = buildParams('SBQ-LOCAL-TEST', 'cod')
+    const firstQuote = await expressFly.expressFlyQuote(quoteParams)
+    assert.equal(firstQuote.orderId, 'order-1')
+    assert.equal(firstQuote.rates.length, 1)
+
+    const repeatedQuote = await expressFly.expressFlyQuote(quoteParams)
+    assert.equal(repeatedQuote.orderId, 'order-1')
+    assert.equal(repeatedQuote.recovered, true)
+    assert.equal(
+      mock.captured.filter((request) => request.method === 'POST' && request.url === '/api/orders').length,
+      1,
+    )
+
+    const updated = await expressFly.expressFlyUpdateOrder(
+      firstQuote.orderId,
+      buildParams('SB-ORDER-1001', 'prepaid'),
+    )
+    assert.equal(updated.payload.order_type, 0)
+    assert.equal(updated.payload.cod_amount, 0)
+
+    const rates = await expressFly.expressFlyGetRates(firstQuote.orderId)
+    await expressFly.expressFlyShipOrder(rates.rates[0].temp_rate_id)
+    const shipped = expressFly.extractExpressFlyShipment(
+      await expressFly.expressFlyGetOrder(firstQuote.orderId),
+    )
+    assert.equal(shipped.awb, '14312345678901')
+    assert.equal(shipped.status, 'shipped')
+
+    await assert.rejects(
+      () =>
+        expressFly.expressFlyCreateOrder({
+          ...buildParams('INVALID-PIN', 'prepaid'),
+          consignee: { ...buildParams('INVALID-PIN', 'prepaid').consignee, pincode: '000000' },
+        }),
+      /valid 6-digit Indian pincode/,
+    )
+
+    console.log(
+      JSON.stringify({
+        ok: true,
+        checks: [
+          'raw-token authentication',
+          'pickup warehouse create and exact reuse',
+          'COD and prepaid request mapping',
+          'duplicate quote/order recovery',
+          'rate retrieval and selected temp rate booking',
+          'AWB and status mapping',
+          'invalid pincode rejection',
+        ],
+      }),
+    )
+  } finally {
+    await mock.close()
+  }
+}
+
+main().catch((error) => {
+  console.error(error)
+  process.exitCode = 1
+})

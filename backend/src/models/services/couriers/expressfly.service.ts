@@ -1,4 +1,5 @@
 import axios, { AxiosError } from 'axios'
+import { createHash } from 'crypto'
 import { eq } from 'drizzle-orm'
 import { db } from '../../client'
 import { courier_credentials } from '../../schema/courierCredentials'
@@ -18,20 +19,30 @@ const tokenCache = new Map<string, TokenEntry>()
 const trim = (value: unknown) => String(value ?? '').trim()
 const firstText = (...values: unknown[]) => values.map(trim).find(Boolean) || ''
 
-const readConfig = async (): Promise<ExpressFlyConfig> => {
-  const [row] = await db
-    .select({
-      apiBase: courier_credentials.apiBase,
-      username: courier_credentials.username,
-      password: courier_credentials.password,
-    })
-    .from(courier_credentials)
-    .where(eq(courier_credentials.provider, EXPRESSFLY_PROVIDER))
-    .limit(1)
+const readEnvConfig = (): ExpressFlyConfig | null => {
+  const apiBase = trim(process.env.EXPRESSFLY_API_BASE)
+  const username = trim(process.env.EXPRESSFLY_USERNAME)
+  const password = trim(process.env.EXPRESSFLY_PASSWORD)
+  return apiBase && username && password ? { apiBase, username, password } : null
+}
 
-  const apiBase = trim(row?.apiBase || process.env.EXPRESSFLY_API_BASE || 'https://tech.expressfly.in/api')
-  const username = trim(row?.username || process.env.EXPRESSFLY_USERNAME)
-  const password = trim(row?.password || process.env.EXPRESSFLY_PASSWORD)
+const readConfig = async (): Promise<ExpressFlyConfig> => {
+  const envConfig = readEnvConfig()
+  const [row] = envConfig
+    ? []
+    : await db
+        .select({
+          apiBase: courier_credentials.apiBase,
+          username: courier_credentials.username,
+          password: courier_credentials.password,
+        })
+        .from(courier_credentials)
+        .where(eq(courier_credentials.provider, EXPRESSFLY_PROVIDER))
+        .limit(1)
+
+  const apiBase = trim(envConfig?.apiBase || row?.apiBase || 'https://tech.expressfly.in/api')
+  const username = trim(envConfig?.username || row?.username)
+  const password = trim(envConfig?.password || row?.password)
   if (!apiBase || !username || !password) {
     throw new Error('ExpressFly API base URL, username, and password are required')
   }
@@ -80,7 +91,12 @@ export const expressFlyGetToken = async (forceRefresh = false) => {
       { username: config.username, password: config.password },
       { headers: { 'Content-Type': 'application/json' }, timeout: 30_000 },
     )
-    const token = firstText(data?.token, data?.data?.token)
+    const token = firstText(
+      data?.token,
+      data?.access_token,
+      data?.data?.token,
+      data?.data?.access_token,
+    )
     if (!token) throw new Error('ExpressFly did not return an access token')
     const entry = { token, expiresAt: Date.now() + 23 * 60 * 60 * 1000 }
     tokenCache.set(cacheKey, entry)
@@ -129,6 +145,22 @@ const toWeightKg = (value: unknown) => {
   return Number((weight > 50 ? weight / 1000 : weight).toFixed(3))
 }
 
+const assertIndianPincode = (value: unknown, field: string) => {
+  const pincode = trim(value)
+  if (!/^[1-9][0-9]{5}$/.test(pincode)) {
+    throw new Error(`ExpressFly ${field} must be a valid 6-digit Indian pincode`)
+  }
+  return pincode
+}
+
+const assertPhone = (value: unknown, field: string) => {
+  const phone = trim(value).replace(/\D/g, '').slice(-10)
+  if (!/^[6-9][0-9]{9}$/.test(phone)) {
+    throw new Error(`ExpressFly ${field} must be a valid 10-digit Indian mobile number`)
+  }
+  return phone
+}
+
 const productTotal = (params: any) => {
   const items = Array.isArray(params.order_items) ? params.order_items : []
   const total = items.reduce(
@@ -141,24 +173,78 @@ const productTotal = (params: any) => {
 
 const warehouseName = (params: any) => {
   const suffix = trim(params.pickup_location_id).replace(/[^a-z0-9]/gi, '').slice(-10)
-  return `ShipBees ${suffix || trim(params.pickup?.pincode)}`.slice(0, 60)
+  const pickup = params.pickup || {}
+  const fingerprint = createHash('sha256')
+    .update(
+      [
+        trim(params.pickup_location_id),
+        trim(pickup.pincode),
+        firstText(pickup.address, pickup.address_line_1),
+      ].join('|'),
+    )
+    .digest('hex')
+    .slice(0, 8)
+    .toUpperCase()
+  return `ShipBees ${suffix || trim(pickup.pincode)} ${fingerprint}`.slice(0, 60)
+}
+
+const normalizeAddress = (value: unknown) => trim(value).replace(/\s+/g, ' ').toLowerCase()
+
+export const isExpressFlyWarehouseMatch = (warehouse: any, params: any) => {
+  const pickup = params.pickup || {}
+  const suffix = trim(params.pickup_location_id).replace(/[^a-z0-9]/gi, '').slice(-10)
+  const legacyName = `ShipBees ${suffix || trim(pickup.pincode)}`.slice(0, 60)
+  const normalizedWarehouseName = normalizeAddress(warehouse?.warehouse_name)
+  const nameMatches = [warehouseName(params), legacyName]
+    .map(normalizeAddress)
+    .includes(normalizedWarehouseName)
+  return (
+    nameMatches &&
+    trim(warehouse?.pincode) === trim(pickup.pincode) &&
+    normalizeAddress(warehouse?.address_line_1 ?? warehouse?.address_line1) ===
+      normalizeAddress(firstText(pickup.address, pickup.address_line_1))
+  )
+}
+
+const listWarehouses = async () => {
+  const warehouses: any[] = []
+  let page = 1
+  let totalPages = 1
+  do {
+    const list: any = await request('GET', '/admin/users/warehouse/list', undefined, {
+      page,
+      limit: 100,
+    })
+    const rows = Array.isArray(list?.data)
+      ? list.data
+      : Array.isArray(list?.data?.warehouses)
+        ? list.data.warehouses
+        : []
+    warehouses.push(...rows)
+    totalPages = Math.max(1, Number(list?.totalPages ?? list?.data?.totalPages ?? 1) || 1)
+    page += 1
+  } while (page <= totalPages && page <= 50)
+  return warehouses
 }
 
 export const expressFlyEnsureWarehouse = async (params: any) => {
   const desiredName = warehouseName(params)
-  const list: any = await request('GET', '/admin/users/warehouse/list', undefined, { page: 1, limit: 100 })
-  const warehouses = Array.isArray(list?.data) ? list.data : Array.isArray(list?.data?.warehouses) ? list.data.warehouses : []
-  const existing = warehouses.find(
-    (row: any) => trim(row?.warehouse_name).toLowerCase() === desiredName.toLowerCase(),
-  )
+  const pickup = params.pickup || {}
+  assertIndianPincode(pickup.pincode, 'pickup pincode')
+  assertPhone(pickup.phone, 'pickup phone')
+  if (!firstText(pickup.address, pickup.address_line_1) || !trim(pickup.city) || !trim(pickup.state)) {
+    throw new Error('ExpressFly pickup address, city, and state are required')
+  }
+
+  const warehouses = await listWarehouses()
+  const existing = warehouses.find((row: any) => isExpressFlyWarehouseMatch(row, params))
   if (existing?._id) return existing
 
-  const pickup = params.pickup || {}
   const created: any = await request('POST', '/admin/users/warehouse/create', {
     warehouse_name: desiredName,
     contact_person_name: firstText(pickup.name, pickup.contact_person_name, 'ShipBees Shipper'),
-    contact_no: trim(pickup.phone).replace(/\D/g, '').slice(-10),
-    pincode: trim(pickup.pincode),
+    contact_no: assertPhone(pickup.phone, 'pickup phone'),
+    pincode: assertIndianPincode(pickup.pincode, 'pickup pincode'),
     address_line1: firstText(pickup.address, pickup.address_line_1),
     address_line2: firstText(pickup.address_2, pickup.address_line_2),
     city: trim(pickup.city),
@@ -179,12 +265,12 @@ export const buildExpressFlyOrderPayload = (params: any, pickupAddressId: string
   )
   return {
     name: trim(params.consignee?.name),
-    mobile_no: trim(params.consignee?.phone).replace(/\D/g, '').slice(-10),
+    mobile_no: assertPhone(params.consignee?.phone, 'consignee phone'),
     alternate_mobile_no: null,
     email_id: trim(params.consignee?.email),
     shipment_type: params.isReverse ? 1 : 0,
     receiver_address: firstText(params.consignee?.address, params.consignee?.address_line_1),
-    receiver_pincode: trim(params.consignee?.pincode),
+    receiver_pincode: assertIndianPincode(params.consignee?.pincode, 'destination pincode'),
     receiver_city: trim(params.consignee?.city),
     receiver_state: trim(params.consignee?.state),
     receiver_landmark: firstText(params.consignee?.landmark, params.consignee?.locality) || null,
@@ -218,15 +304,8 @@ export const buildExpressFlyOrderPayload = (params: any, pickupAddressId: string
   }
 }
 
-const resolveOrderId = async (response: any, orderNumber: string) => {
-  const direct = firstText(
-    response?.data?._id,
-    response?.data?.order_id,
-    response?.data?.order_info?.order_id,
-    response?._id,
-    response?.order_id,
-  )
-  if (direct) return direct
+const findOrderByNumber = async (orderNumber: string) => {
+  if (!trim(orderNumber)) return null
   const list: any = await request('GET', '/orders', undefined, {
     offset: 0,
     limit: 20,
@@ -236,19 +315,75 @@ const resolveOrderId = async (response: any, orderNumber: string) => {
     shipment_type: false,
     search: orderNumber,
   })
-  const orders = Array.isArray(list?.data?.orders) ? list.data.orders : []
+  const orders = Array.isArray(list?.data?.orders)
+    ? list.data.orders
+    : Array.isArray(list?.data)
+      ? list.data
+      : []
+  return (
+    orders.find(
+      (row: any) =>
+        trim(row?.order_info?.order_no ?? row?.order_no) === trim(orderNumber),
+    ) || null
+  )
+}
+
+const resolveOrderId = async (response: any, orderNumber: string) => {
+  const direct = firstText(
+    response?.data?._id,
+    response?.data?.order_id,
+    response?.data?.order_info?.order_id,
+    response?._id,
+    response?.order_id,
+  )
+  if (direct) return direct
+  const matchingOrder = await findOrderByNumber(orderNumber)
   return firstText(
-    orders.find((row: any) => trim(row?.order_info?.order_no) === orderNumber)?.order_info?.order_id,
-    orders[0]?.order_info?.order_id,
+    matchingOrder?.order_info?.order_id,
+    matchingOrder?._id,
   )
 }
 
 export const expressFlyCreateOrder = async (params: any) => {
   const warehouse = await expressFlyEnsureWarehouse(params)
   const payload = buildExpressFlyOrderPayload(params, warehouse._id)
-  const response: any = await request('POST', '/orders', payload)
+  const existing = await findOrderByNumber(payload.order_no)
+  const existingOrderId = firstText(existing?.order_info?.order_id, existing?._id)
+  if (existingOrderId) {
+    return { orderId: existingOrderId, warehouse, payload, response: existing, recovered: true }
+  }
+  let response: any
+  try {
+    response = await request('POST', '/orders', payload)
+  } catch (error) {
+    const recoveredOrderId = await resolveOrderId(null, payload.order_no).catch(() => '')
+    if (recoveredOrderId) {
+      return {
+        orderId: recoveredOrderId,
+        warehouse,
+        payload,
+        response: null,
+        recovered: true,
+      }
+    }
+    throw error
+  }
+  if (response?.status === 0 || response?.success === false) {
+    throw new Error(firstText(response?.message, response?.error, 'ExpressFly order creation was rejected'))
+  }
   const orderId = await resolveOrderId(response, payload.order_no)
   if (!orderId) throw new Error('ExpressFly order creation did not return an order ID')
+  return { orderId, warehouse, payload, response }
+}
+
+export const expressFlyUpdateOrder = async (orderId: string, params: any) => {
+  if (!trim(orderId)) throw new Error('ExpressFly provider order ID is required')
+  const warehouse = await expressFlyEnsureWarehouse(params)
+  const payload = buildExpressFlyOrderPayload(params, warehouse._id)
+  const response: any = await request('PUT', `/orders/${encodeURIComponent(orderId)}`, payload)
+  if (response?.status === 0 || response?.success === false) {
+    throw new Error(firstText(response?.message, 'ExpressFly order update was rejected'))
+  }
   return { orderId, warehouse, payload, response }
 }
 
@@ -258,8 +393,16 @@ export const expressFlyGetRates = async (orderId: string) => {
   return { response, rates }
 }
 
-export const expressFlyShipOrder = (tempRateId: string) =>
-  request('POST', '/admin/orders/b2c/ship-order', { temp_rate_id: tempRateId })
+export const expressFlyShipOrder = async (tempRateId: string) => {
+  if (!trim(tempRateId)) throw new Error('ExpressFly temporary rate ID is required')
+  const response: any = await request('POST', '/admin/orders/b2c/ship-order', {
+    temp_rate_id: tempRateId,
+  })
+  if (response?.status === 0 || response?.success === false) {
+    throw new Error(firstText(response?.message, response?.error, 'ExpressFly shipment was rejected'))
+  }
+  return response
+}
 
 export const expressFlyGetOrder = (orderId: string) =>
   request('GET', `/orders/${encodeURIComponent(orderId)}`)
