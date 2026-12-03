@@ -365,6 +365,14 @@ export const cancelOrderController = async (req: any, res: Response) => {
 
     let cancellationResult: any = null
     const provider = String(order.integration_type || '').toLowerCase()
+    if (provider === 'expressfly') {
+      return res.status(400).json({
+        success: false,
+        error: 'Manual cancellation required',
+        message:
+          'ExpressFly cancellation is not available in the configured API documentation. Please contact support for manual cancellation. The shipment status and wallet have not been changed.',
+      })
+    }
     if (!['delhivery', 'ekart', 'xpressbees', 'shadowfax', 'amazon', 'velocity'].includes(provider)) {
       return res.status(400).json({
         success: false,

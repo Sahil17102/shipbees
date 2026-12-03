@@ -98,6 +98,7 @@ import {
   normalizeB2CServiceProvider,
   normalizeB2CShippingMode,
 } from './b2cRateCard.service'
+
 import {
   AfterShipTrackingService,
   isAfterShipTrackingConfigured,
@@ -151,6 +152,45 @@ import {
   reserveNextXpressbeesManualAwb,
   XpressbeesManualAwbReservation,
 } from './xpressbeesAwbRange.service'
+
+const EXPRESSFLY_TEST_PLAN_NAME = 'ExpressFly Test'
+
+/**
+ * Demo pricing is deliberately kept outside the seller's normal plan. Access is
+ * additive and explicit so enabling a test seller never replaces their Basic
+ * plan or exposes the demo card to other sellers.
+ */
+const getExpressFlyTestPlanIdForSeller = async (userId?: string | null) => {
+  if (!userId) return null
+
+  try {
+    const result = (await db.execute(sql`
+      SELECT p.id
+      FROM expressfly_test_seller_access access
+      JOIN plans p
+        ON lower(p.name) = lower(${EXPRESSFLY_TEST_PLAN_NAME})
+       AND p.business_type = 'b2c'
+       AND p.is_active = true
+      WHERE access.user_id = ${userId}::uuid
+        AND access.is_active = true
+      LIMIT 1
+    `)) as any
+
+    return result.rows?.[0]?.id ? String(result.rows[0].id) : null
+  } catch (error: any) {
+    // Deployments running application code just before the migration completes
+    // must fail closed. A missing access table never grants demo pricing.
+    if (error?.code === '42P01') return null
+    throw error
+  }
+}
+
+const isExpressFlyRateSelection = (params: {
+  courierId?: number | string | null
+  serviceProvider?: string | null
+}) =>
+  Number(params.courierId) === EXPRESSFLY_COURIER_ID ||
+  normalizeCourierProviderKey(params.serviceProvider) === 'expressfly'
 
 // Load correct .env based on NODE_ENV
 const env = process.env.NODE_ENV || 'development'
@@ -3288,6 +3328,17 @@ export const computeB2CFreightForOrder = async (params: {
     throw new HttpError(400, 'No active plan found for user to compute freight')
   }
 
+  if (isExpressFlyRateSelection(params)) {
+    const expressFlyTestPlanId = await getExpressFlyTestPlanIdForSeller(params.userId)
+    if (!expressFlyTestPlanId) {
+      throw new HttpError(
+        403,
+        'ExpressFly demo pricing is restricted to an approved test seller.',
+      )
+    }
+    activePlanId = expressFlyTestPlanId
+  }
+
   const [originLoc, destLoc] = await Promise.all([
     fetchLocationByPincode(params.originPincode),
     fetchLocationByPincode(params.destinationPincode),
@@ -4037,6 +4088,28 @@ export const fetchAvailableCouriersWithRates = async (
         localRates = localRates.map(canonicalizeB2CLocalRateCard)
       }
 
+      // ExpressFly demo pricing is an additive test entitlement. It must never
+      // be reachable through the default/fallback plan or an anonymous request.
+      if (userId && !planIdOverride) {
+        const expressFlyTestPlanId = await getExpressFlyTestPlanIdForSeller(userId)
+        if (expressFlyTestPlanId && expressFlyTestPlanId !== activePlanId) {
+          const expressFlyTestRates = await fetchResolvedB2CRateCards({
+            planId: expressFlyTestPlanId,
+            zoneId: zoneRow.id,
+            courierId: EXPRESSFLY_COURIER_ID,
+            serviceProvider: 'expressfly',
+          })
+          localRates = [
+            ...localRates.filter(
+              (rate) =>
+                Number(rate.courier_id) !== EXPRESSFLY_COURIER_ID &&
+                normalizeCourierProviderKey(rate.service_provider) !== 'expressfly',
+            ),
+            ...expressFlyTestRates.map(canonicalizeB2CLocalRateCard),
+          ]
+        }
+      }
+
       const visibleRateProviders = new Set<string>()
       for (const rate of localRates) {
         const providerKey = inferProviderFromRateCard(rate)
@@ -4752,6 +4825,7 @@ export const fetchAvailableCouriersWithRates = async (
       shouldRunLiveServiceability &&
       effectiveShipmentType === 'b2c' &&
       enabledProviders.has('expressfly') &&
+      localRateProviders.has('expressfly') &&
       !params.isReverse
     ) {
       const originPincode = normalizePincode(params.origin ?? params.source_pincode)?.toString()
