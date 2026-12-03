@@ -5336,7 +5336,15 @@ export const fetchAvailableCouriersWithRates = async (
           buildServiceabilityRateOptions(r),
         )
 
-        if (providerKey === 'expressfly' && courier?.provider_serviceability?.temp_rate_id) {
+        // Prefer the ShipBees seller rate card when one is configured. The
+        // ExpressFly live quote is still retained on the courier payload for
+        // provider selection and booking; it is only used as the customer
+        // price when no local card exists.
+        if (
+          providerKey === 'expressfly' &&
+          courier?.provider_serviceability?.temp_rate_id &&
+          !applicableRateOptions.length
+        ) {
           const price = courier.provider_serviceability.price_info || {}
           const freight = Math.max(0, Number(price.sub_total ?? 0))
           const codCharge = shouldIncludeCodCharges
