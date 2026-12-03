@@ -192,7 +192,61 @@ const main = async () => {
   process.env.DATABASE_URL ||= 'postgres://mock:mock@127.0.0.1:1/mock'
 
   const expressFly = await import('../models/services/couriers/expressfly.service')
+  const { computeB2CRateCardCharge, computeEffectiveB2CCodCharge } = await import(
+    '../models/services/b2cRateCard.service'
+  )
+  const { BOOKING_WALLET_GST_PERCENT, calculateBookingWalletDebit } = await import(
+    '../utils/bookingWalletDebit'
+  )
   try {
+    const demoFreight = computeB2CRateCardCharge({
+      actual_weight_g: 2100,
+      length_cm: 1,
+      width_cm: 1,
+      height_cm: 1,
+      rateCard: {
+        shippingRateId: 'expressfly-demo-forward',
+        courier_id: 9301,
+        courier_name: 'ExpressFly Logistics',
+        service_provider: 'expressfly',
+        zone_id: 'within-city',
+        type: 'forward',
+        mode: 'surface',
+        cod_charges: 10,
+        cod_percent: 2,
+        other_charges: 0,
+        min_weight: 0.5,
+        base_rate: 10,
+        slabs: [
+          {
+            weight_from: 0,
+            weight_to: 0.5,
+            rate: 10,
+            extra_rate: 10,
+            extra_weight_unit: 0.5,
+          },
+        ],
+      },
+    })
+    assert.equal(demoFreight.chargeable_weight, 2100)
+    assert.equal(demoFreight.freight, 50)
+
+    const demoCodCharge = computeEffectiveB2CCodCharge({
+      cod_charges: 10,
+      cod_percent: 2,
+      order_amount: 100,
+    })
+    assert.equal(demoCodCharge, 10)
+    assert.deepEqual(
+      calculateBookingWalletDebit({
+        paymentType: 'cod',
+        freightCharges: demoFreight.freight,
+        codCharges: demoCodCharge,
+        gstPercent: BOOKING_WALLET_GST_PERCENT,
+      }),
+      { baseAmount: 60, gstPercent: 18, gstAmount: 10.8, totalAmount: 70.8 },
+    )
+
     const quoteParams = buildParams('SBQ-LOCAL-TEST', 'cod')
     const firstQuote = await expressFly.expressFlyQuote(quoteParams)
     assert.equal(firstQuote.orderId, 'order-1')
@@ -241,6 +295,8 @@ const main = async () => {
           'rate retrieval and selected temp rate booking',
           'AWB and status mapping',
           'invalid pincode rejection',
+          '2.10 kg demo slab rounds to five 500 g units',
+          'COD minimum and GST-inclusive wallet debit',
         ],
       }),
     )

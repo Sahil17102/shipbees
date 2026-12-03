@@ -1,5 +1,9 @@
 import { calculateGstBreakup, roundCurrency } from './gst'
 
+// Shipment booking has historically charged 18% GST in the wallet ledger.
+// Keep the quote response and the final debit on the same shared value.
+export const BOOKING_WALLET_GST_PERCENT = 18
+
 const toAmount = (value: unknown) => {
   const parsed = Number(value ?? 0)
   return Number.isFinite(parsed) && parsed > 0 ? parsed : 0

@@ -33,6 +33,7 @@ import {
   resolveDelhiveryShippingMode,
 } from '../utils/delhiveryCourier'
 import { calculateGstBreakup } from '../utils/gst'
+import { BOOKING_WALLET_GST_PERCENT } from '../utils/bookingWalletDebit'
 import { extractOrderAmountFromBody } from '../utils/orderAmount'
 import { getInternationalRateQuote } from './admin/internationalRates.controller'
 import { readConnectionStatus } from '../models/services/internationalCourierCatalog.service'
@@ -196,9 +197,17 @@ const applyGstToCouriers = async (couriers: any[], paymentType?: string) => {
   if (!Array.isArray(couriers) || couriers.length === 0) return []
 
   const paymentSettings = await getPaymentOptions()
-  const gstPercent = Number(paymentSettings.gstPercent ?? 0)
+  const configuredGstPercent = Number(paymentSettings.gstPercent ?? 0)
 
   return couriers.map((courier) => {
+    // ExpressFly booking uses the shipment-wallet GST policy. Returning the
+    // same percentage here prevents a quote from displaying less than the
+    // amount that the booking transaction will debit.
+    const provider = normalizeB2CServiceProvider(
+      courier?.integration_type || courier?.service_provider || courier?.serviceProvider,
+    )
+    const gstPercent =
+      provider === 'expressfly' ? BOOKING_WALLET_GST_PERCENT : configuredGstPercent
     const isReverse = String(paymentType || '').toLowerCase() === 'reverse'
     const activeRateKey = isReverse ? 'rto' : 'forward'
     const breakup = calculateGstBreakup(getCourierBillingBaseAmount(courier, paymentType), gstPercent)

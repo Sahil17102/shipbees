@@ -20,6 +20,7 @@ import {
 import { DelhiveryManifestError, HttpError } from '../../utils/classes'
 import { calculateGstBreakup } from '../../utils/gst'
 import {
+  BOOKING_WALLET_GST_PERCENT,
   calculateBookingWalletDebit,
   resolveGstInclusiveWalletDebit,
 } from '../../utils/bookingWalletDebit'
@@ -206,7 +207,7 @@ const pdfFonts = {
 }
 
 const MAX_MANIFEST_RETRY_ATTEMPTS = 3
-const WALLET_TRANSACTION_GST_PERCENT = 18
+const WALLET_TRANSACTION_GST_PERCENT = BOOKING_WALLET_GST_PERCENT
 export const ORIGINAL_WALLET_DEBIT_REASONS = [
   'B2C Prepaid Order Payment',
   'B2C COD Shipping Charges',
@@ -4092,7 +4093,15 @@ export const fetchAvailableCouriersWithRates = async (
       // be reachable through the default/fallback plan or an anonymous request.
       if (userId && !planIdOverride) {
         const expressFlyTestPlanId = await getExpressFlyTestPlanIdForSeller(userId)
-        if (expressFlyTestPlanId && expressFlyTestPlanId !== activePlanId) {
+        // Fail closed even when a seller was accidentally assigned the test
+        // plan directly. Visibility and booking both depend on the allowlist.
+        localRates = localRates.filter(
+          (rate) =>
+            Number(rate.courier_id) !== EXPRESSFLY_COURIER_ID &&
+            normalizeCourierProviderKey(rate.service_provider) !== 'expressfly',
+        )
+
+        if (expressFlyTestPlanId) {
           const expressFlyTestRates = await fetchResolvedB2CRateCards({
             planId: expressFlyTestPlanId,
             zoneId: zoneRow.id,
@@ -4100,11 +4109,7 @@ export const fetchAvailableCouriersWithRates = async (
             serviceProvider: 'expressfly',
           })
           localRates = [
-            ...localRates.filter(
-              (rate) =>
-                Number(rate.courier_id) !== EXPRESSFLY_COURIER_ID &&
-                normalizeCourierProviderKey(rate.service_provider) !== 'expressfly',
-            ),
+            ...localRates,
             ...expressFlyTestRates.map(canonicalizeB2CLocalRateCard),
           ]
         }
