@@ -87,7 +87,25 @@ export const createB2CShipmentController = async (req: any, res: Response) => {
       error.message?.includes('timeout') || error.code === 'ECONNABORTED'
         ? 'Order creation is taking longer than expected. Please try again or contact support if the issue persists.'
         : error.message || 'Failed to create order. Please try again.'
-    res.status(statusCode).json({ success: false, message: errorMessage })
+    const isExpressFlyProviderWalletError =
+      error?.code === 'EXPRESSFLY_PROVIDER_WALLET_INSUFFICIENT' &&
+      error?.errorSource === 'expressfly_provider_wallet'
+    res.status(statusCode).json({
+      success: false,
+      message: errorMessage,
+      ...(isExpressFlyProviderWalletError
+        ? {
+            code: error.code,
+            error_source: error.errorSource,
+            provider: error.provider,
+            provider_wallet_balance: error.providerWalletBalance,
+            provider_required_amount: error.providerRequiredAmount,
+            provider_recharge_required: error.providerRechargeRequired,
+            provider_order_reusable: error.providerOrderReusable,
+            seller_wallet_charged: error.sellerWalletCharged,
+          }
+        : {}),
+    })
   }
 }
 

@@ -25,6 +25,7 @@ const startMockServer = async () => {
   const warehouses: any[] = []
   const orders = new Map<string, any>()
   let nextOrderId = 1
+  let walletBalance = 1000
 
   const server = http.createServer(async (req, res) => {
     try {
@@ -40,7 +41,10 @@ const startMockServer = async () => {
 
       if (req.method === 'POST' && url.pathname === '/api/unicommerce/authToken') {
         assert.deepEqual(body, { username: 'mock-user', password: 'mock-pass' })
-        return sendJson(res, 200, { token: 'mock-token' })
+        return sendJson(res, 200, {
+          token: 'mock-token',
+          data: { store: { wallet_balance: walletBalance, allow_credit: false } },
+        })
       }
 
       assert.equal(req.headers.authorization, 'mock-token')
@@ -149,6 +153,9 @@ const startMockServer = async () => {
   return {
     baseUrl: `http://127.0.0.1:${address.port}/api`,
     captured,
+    setWalletBalance: (value: number) => {
+      walletBalance = value
+    },
     close: () => new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve())),
   }
 }
@@ -268,12 +275,43 @@ const main = async () => {
     assert.equal(updated.payload.cod_amount, 0)
 
     const rates = await expressFly.expressFlyGetRates(firstQuote.orderId)
-    await expressFly.expressFlyShipOrder(rates.rates[0].temp_rate_id)
+    await expressFly.expressFlyShipOrder(rates.rates[0].temp_rate_id, {
+      requiredAmount: 94.4,
+    })
     const shipped = expressFly.extractExpressFlyShipment(
       await expressFly.expressFlyGetOrder(firstQuote.orderId),
     )
     assert.equal(shipped.awb, '14312345678901')
     assert.equal(shipped.status, 'shipped')
+
+    const shipRequestsBeforeProviderWalletCheck = mock.captured.filter(
+      (request) =>
+        request.method === 'POST' && request.url === '/api/admin/orders/b2c/ship-order',
+    ).length
+    mock.setWalletBalance(-447.22)
+    await assert.rejects(
+      () =>
+        expressFly.expressFlyShipOrder('must-not-be-submitted', {
+          requiredAmount: 202.96,
+        }),
+      (error: any) => {
+        assert.equal(error.code, 'EXPRESSFLY_PROVIDER_WALLET_INSUFFICIENT')
+        assert.equal(error.errorSource, 'expressfly_provider_wallet')
+        assert.equal(error.providerWalletBalance, -447.22)
+        assert.equal(error.providerRequiredAmount, 202.96)
+        assert.equal(error.providerRechargeRequired, 650.18)
+        assert.equal(error.providerOrderReusable, true)
+        assert.equal(error.sellerWalletCharged, false)
+        return true
+      },
+    )
+    assert.equal(
+      mock.captured.filter(
+        (request) =>
+          request.method === 'POST' && request.url === '/api/admin/orders/b2c/ship-order',
+      ).length,
+      shipRequestsBeforeProviderWalletCheck,
+    )
 
     await assert.rejects(
       () =>
@@ -297,6 +335,8 @@ const main = async () => {
           'invalid pincode rejection',
           '2.10 kg demo slab rounds to five 500 g units',
           'COD minimum and GST-inclusive wallet debit',
+          'provider wallet preflight and exact recharge calculation',
+          'insufficient provider wallet never submits ship-order',
         ],
       }),
     )

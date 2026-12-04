@@ -13,8 +13,56 @@ type ExpressFlyConfig = {
   password: string
 }
 
-type TokenEntry = { token: string; expiresAt: number }
+type TokenEntry = {
+  token: string
+  expiresAt: number
+  walletBalance: number | null
+  allowCredit: boolean | null
+}
 const tokenCache = new Map<string, TokenEntry>()
+
+export const EXPRESSFLY_PROVIDER_WALLET_ERROR_CODE =
+  'EXPRESSFLY_PROVIDER_WALLET_INSUFFICIENT'
+
+const roundMoney = (value: number) => Math.round((value + Number.EPSILON) * 100) / 100
+
+const makeProviderWalletError = (params: {
+  balance?: number | null
+  requiredAmount?: number | null
+  providerBody?: unknown
+}) => {
+  const balance = Number(params.balance)
+  const requiredAmount = Number(params.requiredAmount)
+  const hasBalance = Number.isFinite(balance)
+  const hasRequiredAmount = Number.isFinite(requiredAmount) && requiredAmount > 0
+  const rechargeRequired =
+    hasBalance && hasRequiredAmount ? roundMoney(Math.max(0, requiredAmount - balance)) : null
+  const details = [
+    hasBalance ? `Provider balance: INR ${roundMoney(balance).toFixed(2)}.` : '',
+    hasRequiredAmount ? `Required provider amount: INR ${roundMoney(requiredAmount).toFixed(2)}.` : '',
+    rechargeRequired !== null
+      ? `Recharge at least INR ${rechargeRequired.toFixed(2)} before retrying.`
+      : '',
+  ]
+    .filter(Boolean)
+    .join(' ')
+  const error = new Error(
+    `ExpressFly provider wallet balance is insufficient. ${details} Shipbees seller wallet was not charged. The existing pending provider order can be reused after recharge.`.trim(),
+  )
+  ;(error as any).statusCode = 400
+  ;(error as any).code = EXPRESSFLY_PROVIDER_WALLET_ERROR_CODE
+  ;(error as any).errorSource = 'expressfly_provider_wallet'
+  ;(error as any).provider = EXPRESSFLY_PROVIDER
+  ;(error as any).providerWalletBalance = hasBalance ? roundMoney(balance) : null
+  ;(error as any).providerRequiredAmount = hasRequiredAmount
+    ? roundMoney(requiredAmount)
+    : null
+  ;(error as any).providerRechargeRequired = rechargeRequired
+  ;(error as any).providerOrderReusable = true
+  ;(error as any).sellerWalletCharged = false
+  ;(error as any).providerBody = params.providerBody ?? null
+  return error
+}
 
 const trim = (value: unknown) => String(value ?? '').trim()
 const firstText = (...values: unknown[]) => values.map(trim).find(Boolean) || ''
@@ -71,6 +119,9 @@ const providerError = (operation: string, error: unknown): Error => {
     axiosError.message,
     'request failed',
   )
+  if (/wallet\s+balance\s+not\s+enough|insufficient\s+(?:provider\s+)?wallet/i.test(message)) {
+    return makeProviderWalletError({ providerBody: body })
+  }
   const enriched = new Error(
     `ExpressFly ${operation} failed${axiosError.response?.status ? ` (${axiosError.response.status})` : ''}: ${message}`,
   )
@@ -98,7 +149,14 @@ export const expressFlyGetToken = async (forceRefresh = false) => {
       data?.data?.access_token,
     )
     if (!token) throw new Error('ExpressFly did not return an access token')
-    const entry = { token, expiresAt: Date.now() + 23 * 60 * 60 * 1000 }
+    const store = data?.data?.store ?? data?.store ?? null
+    const parsedWalletBalance = Number(store?.wallet_balance)
+    const entry: TokenEntry = {
+      token,
+      expiresAt: Date.now() + 23 * 60 * 60 * 1000,
+      walletBalance: Number.isFinite(parsedWalletBalance) ? parsedWalletBalance : null,
+      allowCredit: typeof store?.allow_credit === 'boolean' ? store.allow_credit : null,
+    }
     tokenCache.set(cacheKey, entry)
     return entry
   } catch (error) {
@@ -393,8 +451,33 @@ export const expressFlyGetRates = async (orderId: string) => {
   return { response, rates }
 }
 
-export const expressFlyShipOrder = async (tempRateId: string) => {
+export const expressFlyGetProviderWalletStatus = async (forceRefresh = true) => {
+  const token = await expressFlyGetToken(forceRefresh)
+  return {
+    balance: token.walletBalance,
+    allowCredit: token.allowCredit,
+  }
+}
+
+export const expressFlyShipOrder = async (
+  tempRateId: string,
+  options: { requiredAmount?: number | null } = {},
+) => {
   if (!trim(tempRateId)) throw new Error('ExpressFly temporary rate ID is required')
+  const requiredAmount = Number(options.requiredAmount)
+  if (Number.isFinite(requiredAmount) && requiredAmount > 0) {
+    const wallet = await expressFlyGetProviderWalletStatus(true)
+    if (
+      wallet.allowCredit === false &&
+      wallet.balance !== null &&
+      wallet.balance < requiredAmount
+    ) {
+      throw makeProviderWalletError({
+        balance: wallet.balance,
+        requiredAmount,
+      })
+    }
+  }
   const response: any = await request('POST', '/admin/orders/b2c/ship-order', {
     temp_rate_id: tempRateId,
   })

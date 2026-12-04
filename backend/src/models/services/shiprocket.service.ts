@@ -9055,7 +9055,9 @@ export const createB2CShipmentService = async (
       let shipError: any = null
       if (!normalizedShipment?.awb) {
         try {
-          shipResponse = await expressFlyShipOrder(selectedRate.temp_rate_id)
+          shipResponse = await expressFlyShipOrder(selectedRate.temp_rate_id, {
+            requiredAmount: Number(selectedRate?.price_info?.total ?? 0) || null,
+          })
         } catch (error) {
           // A timed-out POST can still have been accepted by the provider.
           shipError = error
