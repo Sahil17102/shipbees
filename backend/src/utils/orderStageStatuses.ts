@@ -1,5 +1,5 @@
 export const SHIPMENT_STAGE_STATUSES: Record<string, string[]> = {
-  pending: ['pending', 'new', 'draft'],
+  pending: ['pending', 'new'],
   booked: ['booked', 'shipment_created'],
   pickup_initiated: ['pickup_initiated', 'picked_up', 'pickup_scheduled', 'manifested'],
   manifest_failed: ['manifest_failed'],

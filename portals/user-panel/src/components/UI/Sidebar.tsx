@@ -107,6 +107,11 @@ const navItems: NavItem[] = [
         icon: <FaFileAlt size={ICON_SIZE_FA} />,
       },
       {
+        text: 'Draft Orders',
+        path: '/orders/list?status=draft',
+        icon: <FaFileAlt size={ICON_SIZE_FA} />,
+      },
+      {
         text: 'B2C Orders',
         path: '/orders/b2c/list',
         icon: <FaUser size={ICON_SIZE_FA} />,

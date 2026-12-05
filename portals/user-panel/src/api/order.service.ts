@@ -120,6 +120,20 @@ export const createShipment = async (
   }
 }
 
+export const saveB2COrderDraft = async (
+  data: CreateShipmentParams,
+): Promise<CreateShipmentResponse> => {
+  try {
+    const res = await axiosInstance.post<CreateShipmentResponse>('/orders/b2c/draft', data, {
+      timeout: 60000,
+    })
+    return res.data
+  } catch (error: any) {
+    console.error('Error saving B2C order draft:', error.response?.data || error.message)
+    throw error
+  }
+}
+
 export const bookExistingB2COrderCourier = async (
   orderId: string,
   data: Omit<CreateShipmentParams, 'order_number' | 'order_date' | 'order_amount' | 'order_items'>,

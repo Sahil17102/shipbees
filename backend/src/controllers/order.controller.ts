@@ -109,6 +109,33 @@ export const createB2CShipmentController = async (req: any, res: Response) => {
   }
 }
 
+export const createB2COrderDraftController = async (req: any, res: Response) => {
+  try {
+    const userId = req.user?.sub
+    if (!userId) {
+      return res.status(401).json({ success: false, message: 'Unauthorized' })
+    }
+
+    const draft = await createB2COrderDraftService(req.body || {}, userId)
+    return res.status(201).json({
+      success: true,
+      message: 'Order saved as draft. You can select a courier and book it later.',
+      shipment: draft,
+    })
+  } catch (error: any) {
+    console.error('Error saving B2C order draft:', {
+      userId: req.user?.sub ?? null,
+      orderNumber: req.body?.order_number ?? null,
+      message: error?.message || 'Unknown error',
+    })
+    const statusCode = typeof error?.statusCode === 'number' ? error.statusCode : 500
+    return res.status(statusCode).json({
+      success: false,
+      message: error?.message || 'Failed to save draft order.',
+    })
+  }
+}
+
 export const bookExistingB2COrderController = async (req: any, res: Response) => {
   try {
     const userId = req.user?.sub
@@ -221,7 +248,7 @@ export const createB2CBulkShipmentController = async (req: any, res: Response) =
           success: true,
           shipment,
           message: order?.defer_booking
-            ? 'Order saved to New. Select Ship now when you are ready to book it.'
+            ? 'Order saved as draft. Select Ship now when you are ready to book it.'
             : 'Order created successfully.',
         })
       } catch (error: any) {

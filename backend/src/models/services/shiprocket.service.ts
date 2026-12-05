@@ -6420,8 +6420,8 @@ type ExistingB2COrderBookingOptions = {
   manualRebookAttemptId?: string
 }
 
-// Bulk imports use this path to save a reviewable order without contacting a
-// courier or debiting the wallet. Booking is deliberately a separate action.
+// Save a reviewable order without contacting a courier or debiting the wallet.
+// Booking is deliberately a separate action.
 export const createB2COrderDraftService = async (params: ShipmentParams, userId: string) => {
   await requireMerchantOrderReadiness(userId, { requireMinimumWalletBalance: false })
 
@@ -6452,7 +6452,7 @@ export const createB2COrderDraftService = async (params: ShipmentParams, userId:
       transactionFee: Number(params.transaction_fee ?? 0),
       giftWrap: Number(params.gift_wrap ?? 0),
       discount: Number(params.discount ?? 0),
-      status: 'pending',
+      status: 'draft',
       pickupStatus: 'pending',
       providerLastStatus: 'pending',
       integration_type: String(params.integration_type || 'shipray'),

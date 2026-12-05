@@ -184,6 +184,7 @@ const isMarketplaceSourceOrder = (order: B2COrder) => {
 }
 
 export const statusColorMap: Record<string, 'success' | 'pending' | 'error' | 'info'> = {
+  draft: 'info',
   pending: 'pending',
   booked: 'info',
   manifest_failed: 'error',
@@ -1185,7 +1186,7 @@ const B2COrdersList = () => {
     return (
       !String(row.awb_number || '').trim() &&
       !terminalStatuses.has(status) &&
-      (status === 'pending' || status === 'failed' || status === 'manifest_failed' || isMarketplaceSourceOrder(row))
+      (status === 'draft' || status === 'pending' || status === 'failed' || status === 'manifest_failed' || isMarketplaceSourceOrder(row))
     )
   }
 
@@ -1331,7 +1332,9 @@ const B2COrdersList = () => {
             hasPickupFailure)
         const canTrackShipment = Boolean(String(row.awb_number || '').trim())
         const canSyncTracking = canTrackShipment
-        const isCancelled = String(row.order_status || '').trim().toLowerCase() === 'cancelled'
+        const isCancelled = ['cancelled', 'canceled'].includes(
+          String(row.order_status || '').trim().toLowerCase(),
+        )
         const isDocumentReady = isDocumentGenerationReady(row)
         const isLabelGenerating = documentGenerationRef === `${row.id}-label`
         const isInvoiceGenerating = documentGenerationRef === `${row.id}-invoice`
@@ -1454,7 +1457,7 @@ const B2COrdersList = () => {
                 renderActionItem({
                   key: 'reship-order',
                   icon: <MdLocalShipping />,
-                  label: 'Reship Order',
+                  label: 'Retry with another courier',
                   onClick: () => handleCloneOrder(row, 'reship'),
                   disabled: isManifestingRow || isRetryingRow || isCancellingRow,
                 })}

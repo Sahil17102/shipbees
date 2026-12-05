@@ -17,7 +17,7 @@ import { useLocation, useNavigate } from 'react-router-dom'
 import { fetchAvailableCouriers } from '../../../api/courier'
 import { fetchLocations } from '../../../api/locations'
 import type { CreateShipmentParams } from '../../../api/order.service'
-import { useCreateShipment } from '../../../hooks/Orders/useOrders'
+import { useCreateShipment, useSaveB2COrderDraft } from '../../../hooks/Orders/useOrders'
 import { usePaymentOptions } from '../../../hooks/usePaymentOptions'
 import { getDefaultPickupSlot } from '../../../utils/pickupSchedule'
 import { toast } from '../../UI/Toast'
@@ -129,6 +129,7 @@ export type B2CFormData = {
 
 export default function B2COrderFormSteps({ onClose }: { onClose?: () => void }) {
   const createShipmentMutation = useCreateShipment(onClose)
+  const saveDraftMutation = useSaveB2COrderDraft(onClose)
   const navigate = useNavigate()
   const location = useLocation()
   const [currentStep, setCurrentStep] = useState(0)
@@ -173,6 +174,7 @@ export default function B2COrderFormSteps({ onClose }: { onClose?: () => void })
     control,
     watch,
     setValue,
+    getValues,
     reset,
     handleSubmit,
     trigger,
@@ -296,6 +298,115 @@ export default function B2COrderFormSteps({ onClose }: { onClose?: () => void })
     setValue('volumetricWeight', null)
     setValue('slabs', null)
   }, [setValue])
+
+  const saveDraft = async () => {
+    const productFields = fields.flatMap((_, idx) =>
+      ['productName', 'price', 'quantity'].map(
+        (key) => `products.${idx}.${key}` as keyof B2CFormData,
+      ),
+    )
+    const draftFields: (keyof B2CFormData)[] = [
+      'orderId',
+      'orderDate',
+      'buyerName',
+      'buyerPhone',
+      'address',
+      'pincode',
+      'city',
+      'state',
+      'country',
+      'orderType',
+      ...productFields,
+      'weight',
+      'length',
+      'breadth',
+      'height',
+    ]
+
+    if (!(await trigger(draftFields))) return
+
+    const data = getValues()
+    const normalizedOrderId = String(data.orderId || '').trim()
+    if (!normalizedOrderId) {
+      methods.setError('orderId', { type: 'manual', message: 'Order ID is required' })
+      return
+    }
+
+    const payload: CreateShipmentParams = {
+      order_number: normalizedOrderId,
+      payment_type: data.orderType,
+      order_amount: productTotalWithTax,
+      order_date: data.orderDate,
+      package_weight: Number(data.weight),
+      package_length: Number(data.length),
+      package_breadth: Number(data.breadth),
+      package_height: Number(data.height),
+      shipping_charges: Number(data.shippingCharges ?? 0),
+      freight_charges: 0,
+      courier_cost: undefined,
+      prepaid_amount: data.prepaidAmount,
+      cod_charges: 0,
+      other_charges: 0,
+      transaction_fee: Number(data.transactionFee ?? 0),
+      gift_wrap: Number(data.giftWrap ?? 0),
+      discount: Number(data.discount ?? 0),
+      is_rto_different: data.isRtoSame ? 'no' : 'yes',
+      consignee: {
+        name: data.buyerName,
+        address: data.address,
+        address_line_1: data.address,
+        locality: data.addressLocality || undefined,
+        city: data.city,
+        state: data.state,
+        pincode: data.pincode,
+        email: data.buyerEmail,
+        phone: data.buyerPhone,
+        country: data.country,
+      },
+      pickup_location_id: data.pickupLocationId,
+      pickup: {
+        warehouse_name: data.pickupLocationName ?? '',
+        address: data.pickupAddress ?? '',
+        name: data.pickupLocationPOCName ?? '',
+        phone: data.pickupLocationPOCPhone ?? '',
+        city: data.pickupCity ?? '',
+        state: data.pickupState ?? '',
+        pincode: data.pickupLocationPincode ?? '',
+        pickup_date: data.pickupDate,
+        pickup_time: data.pickupTime,
+      },
+      ...(!data.isRtoSame && {
+        rto: {
+          warehouse_name: data.rtoLocationName ?? '',
+          address: data.rtoAddress ?? '',
+          name: data.rtoLocationPOCName ?? '',
+          phone: data.rtoLocationPOCPhone ?? '',
+          city: data.rtoCity ?? '',
+          state: data.rtoState ?? '',
+          pincode: data.rtoLocationPincode ?? '',
+        },
+      }),
+      order_items: data.products.map((product) => ({
+        name: product.productName,
+        sku: product.sku ?? 'NA',
+        qty: product.quantity,
+        price: product.price,
+        hsn: product.hsnCode ?? '',
+        discount: product.discount ?? 0,
+        tax_rate: product.taxRate ?? 0,
+      })),
+      pickup_date: data.pickupDate,
+      pickup_time: data.pickupTime,
+    }
+
+    saveDraftMutation.mutate(payload, {
+      onSuccess: () => {
+        if (location.pathname === '/orders/create') {
+          navigate('/orders/list?status=draft')
+        }
+      },
+    })
+  }
 
   const onSubmit = async (data: B2CFormData) => {
     try {
@@ -1217,10 +1328,28 @@ export default function B2COrderFormSteps({ onClose }: { onClose?: () => void })
                 <Typography variant="body2" sx={{ color: TEXT_MUTED, fontWeight: 600 }}>
                   {steps[currentStep]}
                 </Typography>
+                <Button
+                  type="button"
+                  variant="outlined"
+                  onClick={saveDraft}
+                  loading={saveDraftMutation.isPending}
+                  disabled={createShipmentMutation.isPending}
+                  size="small"
+                  sx={{
+                    minWidth: { xs: '100%', sm: 130 },
+                    borderColor: alpha(ACCENT, 0.45),
+                    color: ACCENT,
+                    fontWeight: 800,
+                    '&:hover': { borderColor: ACCENT, backgroundColor: alpha(ACCENT, 0.07) },
+                  }}
+                >
+                  Save Draft
+                </Button>
                 {currentStep > 0 && (
                   <Button
                     type="button" // ✅ no accidental submit
                     loading={createShipmentMutation?.isPending}
+                    disabled={saveDraftMutation.isPending}
                     variant="outlined"
                     onClick={prevStep}
                     fullWidth={false}
@@ -1240,6 +1369,7 @@ export default function B2COrderFormSteps({ onClose }: { onClose?: () => void })
                     type="button" // ✅ no accidental submit
                     variant="contained"
                     onClick={nextStep}
+                    disabled={saveDraftMutation.isPending || createShipmentMutation.isPending}
                     size="small"
                     sx={{
                       minWidth: { xs: '100%', sm: 130 },
@@ -1256,6 +1386,7 @@ export default function B2COrderFormSteps({ onClose }: { onClose?: () => void })
                     color="primary"
                     onClick={handleSubmit(onSubmit)} // ✅ react-hook-form submit
                     loading={createShipmentMutation?.isPending}
+                    disabled={saveDraftMutation.isPending}
                     size="small"
                     sx={{
                       minWidth: { xs: '100%', sm: 210 },

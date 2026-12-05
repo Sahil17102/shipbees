@@ -7,7 +7,8 @@ export const b2cShipmentStageGroups: ShipmentStageGroup[] = [
   {
     label: 'Shipment Booking',
     stages: [
-      { label: 'New', value: 'pending', statuses: ['pending', 'new', 'draft'] },
+      { label: 'Drafts', value: 'draft' },
+      { label: 'New', value: 'pending', statuses: ['pending', 'new'] },
       { label: 'Courier Assigned', value: 'booked', statuses: ['booked', 'shipment_created'] },
       { label: 'Pickup & Manifest', value: 'pickup_initiated', statuses: ['pickup_initiated', 'picked_up', 'pickup_scheduled', 'manifested'] },
       { label: 'Manifest Failed', value: 'manifest_failed' },

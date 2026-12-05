@@ -438,11 +438,17 @@ const AllOrders = () => {
 
   const canSelectCourierForOrder = (order: Order) => {
     if (!isB2COrder(order)) return false
-    if (!isMarketplaceSourceOrder(order)) return false
     if (String(order.awb_number || '').trim()) return false
 
     const status = getOrderStatusKey(order)
-    return !terminalB2CStatuses.has(status)
+    return (
+      !terminalB2CStatuses.has(status) &&
+      (status === 'draft' ||
+        status === 'pending' ||
+        status === 'failed' ||
+        status === 'manifest_failed' ||
+        isMarketplaceSourceOrder(order))
+    )
   }
 
   const getProviderKey = (order: Order) => {
@@ -1078,7 +1084,7 @@ const AllOrders = () => {
       canRetryManifest &&
       (getOrderStatusKey(row) === 'manifest_failed' || hasManifestWarning || hasPickupFailure)
     const canTrackShipment = Boolean(String(row.awb_number || '').trim())
-    const isCancelled = getOrderStatusKey(row) === 'cancelled'
+    const isCancelled = ['cancelled', 'canceled'].includes(getOrderStatusKey(row))
     const isDocumentReady = isDocumentGenerationReady(row)
     const isLabelGenerating = documentGenerationRef === `${row.id}-label`
     const isInvoiceGenerating = documentGenerationRef === `${row.id}-invoice`
@@ -1193,7 +1199,7 @@ const AllOrders = () => {
             renderActionItem({
               key: 'reship-order',
               icon: <MdLocalShipping />,
-              label: 'Reship Order',
+              label: 'Retry with another courier',
               onClick: () => handleCloneOrder(row, 'reship'),
               disabled: isManifestingRow || isRetryingRow || isCancellingRow,
             })}
