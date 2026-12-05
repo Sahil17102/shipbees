@@ -797,7 +797,7 @@ export default function B2COrderFormSteps({
                       background: '#f9f9f9',
                     }}
                   >
-                    <OrderDetailsForm />
+                    <OrderDetailsForm prepaidOnly={shipmentScope === 'international'} />
                   </Box>
                 </Box>
 

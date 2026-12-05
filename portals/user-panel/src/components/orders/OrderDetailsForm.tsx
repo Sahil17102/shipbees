@@ -27,7 +27,13 @@ const b2bRovTypes = [
   { key: 'courier', label: 'ROV by Courier' },
 ]
 
-const OrderDetailsForm = ({ shipmentType = 'b2c' }: { shipmentType?: 'b2b' | 'b2c' }) => {
+const OrderDetailsForm = ({
+  shipmentType = 'b2c',
+  prepaidOnly = false,
+}: {
+  shipmentType?: 'b2b' | 'b2c'
+  prepaidOnly?: boolean
+}) => {
   const {
     control,
     clearErrors,
@@ -45,6 +51,7 @@ const OrderDetailsForm = ({ shipmentType = 'b2c' }: { shipmentType?: 'b2b' | 'b2
 
   // Filter order types based on payment options settings
   const orderTypes = useMemo(() => {
+    if (prepaidOnly) return allOrderTypes.filter((type) => type.key === 'prepaid')
     if (!paymentOptions) return allOrderTypes
 
     return allOrderTypes.filter((type) => {
@@ -52,7 +59,7 @@ const OrderDetailsForm = ({ shipmentType = 'b2c' }: { shipmentType?: 'b2b' | 'b2
       if (type.key === 'prepaid') return paymentOptions.prepaidEnabled
       return true
     })
-  }, [paymentOptions])
+  }, [paymentOptions, prepaidOnly])
 
   const currentOrderType = watch('orderType')
   const currentOrderId = String(watch('orderId') || '').trim()
@@ -135,6 +142,10 @@ const OrderDetailsForm = ({ shipmentType = 'b2c' }: { shipmentType?: 'b2b' | 'b2
 
   // If current order type is disabled, reset to first available option
   useEffect(() => {
+    if (prepaidOnly && currentOrderType !== 'prepaid') {
+      setValue('orderType', 'prepaid')
+      return
+    }
     if (paymentOptions && currentOrderType) {
       const isCurrentTypeEnabled =
         (currentOrderType === 'cod' && paymentOptions.codEnabled) ||
@@ -144,7 +155,7 @@ const OrderDetailsForm = ({ shipmentType = 'b2c' }: { shipmentType?: 'b2b' | 'b2
         setValue('orderType', orderTypes[0].key as 'prepaid' | 'cod')
       }
     }
-  }, [paymentOptions, currentOrderType, orderTypes, setValue])
+  }, [paymentOptions, currentOrderType, orderTypes, prepaidOnly, setValue])
 
   return (
     <Grid container spacing={0.65}>
