@@ -643,8 +643,8 @@ const AllOrders = () => {
   }
 
   useEffect(() => {
-    const status = searchParams.get('status') || undefined
-    if (status && selectedTab !== status) {
+    const status = searchParams.get('status') || ''
+    if (selectedTab !== status) {
       setSelectedTab(status)
       setPage(1)
       clearSelection()
