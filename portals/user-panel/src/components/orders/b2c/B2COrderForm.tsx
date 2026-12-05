@@ -29,6 +29,8 @@ import { SelectCourierForm } from '../SelectCourierForm'
 import PackageDetailsForm from './PackageDetailsForm'
 import PackageDimensionsForm from './PackageDimensionsForm'
 
+type ShipmentScope = 'domestic' | 'international'
+
 const ACCENT = '#6B50F6'
 const TEXT_PRIMARY = '#17171A'
 const TEXT_MUTED = '#496189'
@@ -127,7 +129,13 @@ export type B2CFormData = {
   zoneId?: string
 }
 
-export default function B2COrderFormSteps({ onClose }: { onClose?: () => void }) {
+export default function B2COrderFormSteps({
+  onClose,
+  shipmentScope = 'domestic',
+}: {
+  onClose?: () => void
+  shipmentScope?: ShipmentScope
+}) {
   const createShipmentMutation = useCreateShipment(onClose)
   const saveDraftMutation = useSaveB2COrderDraft(onClose)
   const navigate = useNavigate()
@@ -164,9 +172,9 @@ export default function B2COrderFormSteps({ onClose }: { onClose?: () => void })
       expressflyApiName: null,
       pickupDate: defaultPickupSlot.pickupDate,
       pickupTime: defaultPickupSlot.pickupTime,
-      orderType: getDefaultOrderType(),
+      orderType: shipmentScope === 'international' ? 'prepaid' : getDefaultOrderType(),
       selectedMaxSlabWeight: null,
-      country: 'India',
+      country: shipmentScope === 'domestic' ? 'India' : '',
     },
   })
 
@@ -198,6 +206,17 @@ export default function B2COrderFormSteps({ onClose }: { onClose?: () => void })
     | null
 
   useEffect(() => {
+    if (shipmentScope === 'domestic') {
+      setValue('country', 'India', { shouldValidate: true })
+      return
+    }
+    if (getValues('country') === 'India') {
+      setValue('country', '', { shouldValidate: false })
+    }
+    setValue('orderType', 'prepaid', { shouldValidate: true })
+  }, [getValues, setValue, shipmentScope])
+
+  useEffect(() => {
     if (!cloneState?.cloneOrder) return
     reset({
       products: [{ productName: '', price: 0, quantity: 1 }],
@@ -218,18 +237,26 @@ export default function B2COrderFormSteps({ onClose }: { onClose?: () => void })
       expressflyApiName: null,
       pickupDate: defaultPickupSlot.pickupDate,
       pickupTime: defaultPickupSlot.pickupTime,
-      orderType: getDefaultOrderType(),
       selectedMaxSlabWeight: null,
       ...cloneState.cloneOrder,
-      country: cloneState.cloneOrder.country || 'India',
+      orderType:
+        shipmentScope === 'international'
+          ? 'prepaid'
+          : cloneState.cloneOrder.orderType || getDefaultOrderType(),
+      country:
+        shipmentScope === 'domestic' ? 'India' : cloneState.cloneOrder.country || '',
       orderId: `ORD-${Date.now()}`,
       orderDate: new Date().toISOString().slice(0, 10),
     })
-  }, [cloneState?.cloneOrder, defaultPickupSlot.pickupDate, defaultPickupSlot.pickupTime, reset])
+  }, [cloneState?.cloneOrder, defaultPickupSlot.pickupDate, defaultPickupSlot.pickupTime, reset, shipmentScope])
 
   // Ensure orderType is valid based on payment options
   useEffect(() => {
     if (paymentOptions && orderType) {
+      if (shipmentScope === 'international') {
+        if (orderType !== 'prepaid') setValue('orderType', 'prepaid')
+        return
+      }
       const isCurrentTypeEnabled =
         (orderType === 'cod' && paymentOptions.codEnabled) ||
         (orderType === 'prepaid' && paymentOptions.prepaidEnabled)
@@ -243,7 +270,7 @@ export default function B2COrderFormSteps({ onClose }: { onClose?: () => void })
         setValue('orderType', newOrderType)
       }
     }
-  }, [paymentOptions, orderType, setValue])
+  }, [paymentOptions, orderType, setValue, shipmentScope])
 
   const subtotal = fields.reduce(
     (sum, _, idx) =>
@@ -800,7 +827,12 @@ export default function B2COrderFormSteps({ onClose }: { onClose?: () => void })
                             background: '#f9f9f9',
                           }}
                         >
-                          <DeliveryDetailsForm />
+                          {shipmentScope === 'international' && (
+                            <Alert severity="info" sx={{ mb: 0.75, py: 0 }}>
+                              International shipments are prepaid. Select the destination country and enter its postal code and international phone number.
+                            </Alert>
+                          )}
+                          <DeliveryDetailsForm shipmentScope={shipmentScope} />
                         </Box>
                       </Box>
 

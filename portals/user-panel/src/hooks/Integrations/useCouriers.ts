@@ -200,6 +200,7 @@ export const useAvailableCouriersMutation = () => {
         deliveryAddress: params.deliveryAddress,
         deliveryCity: params.deliveryCity,
         deliveryState: params.deliveryState,
+        deliveryCountry: params.deliveryCountry,
         payment_type: params.payment_type,
         order_amount: normalizedOrderAmount,
         cod: params.cod,

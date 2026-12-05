@@ -26,7 +26,13 @@ const addressAutoComplete: Partial<Record<string, string>> = {
   companyName: 'organization',
 }
 
-const DeliveryDetailsForm = ({ type = 'b2c' }: { type?: FormType }) => {
+const DeliveryDetailsForm = ({
+  type = 'b2c',
+  shipmentScope,
+}: {
+  type?: FormType
+  shipmentScope?: 'domestic' | 'international'
+}) => {
   const {
     control,
     setValue,
@@ -38,7 +44,7 @@ const DeliveryDetailsForm = ({ type = 'b2c' }: { type?: FormType }) => {
   } = useFormContext<B2CFormData | B2BFormData>()
 
   const pincode = watch('pincode')
-  const country = watch('country') || 'India'
+  const country = watch('country') || (shipmentScope === 'international' ? '' : 'India')
   const isIndia = country === 'India'
   const normalizedPincode = isIndia
     ? normalizePincode(pincode)
@@ -116,7 +122,7 @@ const DeliveryDetailsForm = ({ type = 'b2c' }: { type?: FormType }) => {
 
   return (
     <Grid container spacing={0.65}>
-      <Grid size={{ xs: 12, sm: 6, md: 4, xl: 2 }}>
+      {shipmentScope !== 'domestic' && <Grid size={{ xs: 12, sm: 6, md: 4, xl: 2 }}>
         <Controller
           name="country"
           control={control}
@@ -130,7 +136,7 @@ const DeliveryDetailsForm = ({ type = 'b2c' }: { type?: FormType }) => {
               size="small"
               label="Country"
               autoComplete="country-name"
-              value={field.value || 'India'}
+              value={field.value || ''}
               error={!!getFieldError('country')}
               helperText={getFieldError('country')}
               onChange={(event) => {
@@ -143,11 +149,14 @@ const DeliveryDetailsForm = ({ type = 'b2c' }: { type?: FormType }) => {
                 }
               }}
             >
-              {SHIPPING_COUNTRIES.map((item) => <MenuItem key={item.code} value={item.name}>{item.name}</MenuItem>)}
+              <MenuItem value="" disabled>Select country</MenuItem>
+              {SHIPPING_COUNTRIES.filter(
+                (item) => shipmentScope !== 'international' || item.name !== 'India',
+              ).map((item) => <MenuItem key={item.code} value={item.name}>{item.name}</MenuItem>)}
             </TextField>
           )}
         />
-      </Grid>
+      </Grid>}
       {fields.map((fieldItem) => {
         const showLoader = fieldItem.name === 'pincode' ? pinFetching : false
         const isOptionalField =

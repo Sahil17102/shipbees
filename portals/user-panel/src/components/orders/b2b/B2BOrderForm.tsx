@@ -477,7 +477,7 @@ export default function B2BOrderForm({ onClose }: { onClose?: () => void }) {
               </FormSectionAccordion>
 
               <FormSectionAccordion title="Recipient Details" icon={<FaUser />} defaultExpanded compact>
-                <DeliveryDetailsForm type="b2b" />
+                <DeliveryDetailsForm type="b2b" shipmentScope="domestic" />
               </FormSectionAccordion>
 
               {/* Boxes */}
