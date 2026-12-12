@@ -28,6 +28,7 @@ import {
 } from '@chakra-ui/react'
 import B2BForm from 'components/Tools/RateCalculator/B2BForm'
 import B2CForm from 'components/Tools/RateCalculator/B2CForm'
+import InternationalForm from 'components/Tools/RateCalculator/InternationalForm'
 import { useAvailableCouriersMutation, useCouriers } from 'hooks/useCouriers'
 import { useLocations } from 'hooks/useLocations'
 import { usePlans } from 'hooks/usePlans'
@@ -35,6 +36,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { BiRupee, BiTachometer } from 'react-icons/bi'
 import { TbDiscountCheck } from 'react-icons/tb'
 import { b2bAdminService } from 'services/b2bAdmin.service'
+import { internationalRatesService } from 'services/internationalRates.service'
 import { getExactLocation, normalizePincodeInput } from 'services/location.service'
 import { GenericTable } from 'views/Dashboard/Tables/components/GenericTable'
 
@@ -330,13 +332,14 @@ export default function RateCalculatorPage() {
   const { mutateAsync, isPending, isError, error } = useAvailableCouriersMutation()
   const [shipmentType, setShipmentType] = useState('b2c')
   const { data: plans, isLoading: loadingPlans } = usePlans({
-    businessType: shipmentType,
+    businessType: shipmentType === 'international' ? 'b2c' : shipmentType,
     status: 'active',
   })
   const { data: courierCatalog = [] } = useCouriers()
   const couriersRef = useRef(null)
   const [availableCouriers, setAvailableCouriers] = useState([])
   const [selectedB2BCourier, setSelectedB2BCourier] = useState('')
+  const [isCalculatingInternational, setIsCalculatingInternational] = useState(false)
 
   const [formData, setFormData] = useState({
     pickupPincode: '',
@@ -366,6 +369,7 @@ export default function RateCalculatorPage() {
     pickupDate: '',
     orderId: '',
     awbNumber: '',
+    countryCode: '',
   })
 
   const handleChange = (field, value) => {
@@ -525,6 +529,23 @@ export default function RateCalculatorPage() {
   const handleSubmit = async (e) => {
     e.preventDefault()
     try {
+      if (shipmentType === 'international') {
+        if (!formData.countryCode || !formData.weight || !formData.length || !formData.width || !formData.height) {
+          throw new Error('Destination, weight and dimensions are required')
+        }
+        setIsCalculatingInternational(true)
+        const result = await internationalRatesService.quote({
+          countryCode: formData.countryCode,
+          actualWeightKg: Number(formData.weight),
+          lengthCm: Number(formData.length),
+          widthCm: Number(formData.width),
+          heightCm: Number(formData.height),
+          pieces: Number(formData.pieceCount || 1),
+          shipmentValue: Number(formData.orderAmount || 0),
+        })
+        setAvailableCouriers(result.data || [])
+        return
+      }
       if (shipmentType === 'b2b') {
         setIsCalculatingB2B(true)
         const courierMeta = courierCatalog.find(
@@ -619,12 +640,43 @@ export default function RateCalculatorPage() {
       if (shipmentType === 'b2b') {
         setIsCalculatingB2B(false)
       }
+      setIsCalculatingInternational(false)
     }
   }
   console.log('availableCouriers', availableCouriers)
 
   const tableConfig =
-    shipmentType === 'b2b'
+    shipmentType === 'international'
+      ? {
+          data: normalizedAvailableCouriers.map((quote, idx) => ({
+            sno: idx + 1,
+            name: quote.courierName,
+            service: quote.serviceType,
+            zone: quote.zoneCode || '—',
+            actualWeight: quote.actualWeightKg,
+            volumetricWeight: quote.volumetricWeightKg,
+            chargeableWeight: quote.chargeableWeightKg,
+            freight: quote.baseFreight + quote.additionalFreight,
+            fuel: quote.fuelSurcharge,
+            customs: quote.handlingFee + quote.customsClearanceFee,
+            insurance: quote.insurance,
+            tax: quote.tax,
+            duties: quote.dutiesMode,
+            edd: quote.estimatedDelivery,
+            total: quote.total,
+          })),
+          captions: ['#', 'Courier', 'Service', 'Zone', 'Actual kg', 'Volumetric kg', 'Chargeable kg', 'Freight', 'Fuel', 'Customs / Handling', 'Insurance', 'GST', 'Duties', 'EDD', 'Total'],
+          columnKeys: ['sno', 'name', 'service', 'zone', 'actualWeight', 'volumetricWeight', 'chargeableWeight', 'freight', 'fuel', 'customs', 'insurance', 'tax', 'duties', 'edd', 'total'],
+          renderers: {
+            zone: (val) => <Badge colorScheme="purple">{val}</Badge>,
+            freight: (val) => formatCurrency(val), fuel: (val) => formatCurrency(val),
+            customs: (val) => formatCurrency(val), insurance: (val) => formatCurrency(val),
+            tax: (val) => formatCurrency(val),
+            duties: (val) => <Badge colorScheme={val === 'DDP' ? 'green' : 'orange'}>{val}</Badge>,
+            total: (val) => <Text fontWeight="bold" color="green.600">{formatCurrency(val)}</Text>,
+          },
+        }
+      : shipmentType === 'b2b'
       ? {
           data: normalizedAvailableCouriers.map((entry, idx) => {
             const chargeSummary = buildB2BChargeSummary(entry)
@@ -866,16 +918,19 @@ export default function RateCalculatorPage() {
             <Tabs
               variant="soft-rounded"
               colorScheme="purple"
-              onChange={(index) => setShipmentType(index === 0 ? 'b2c' : 'b2b')}
+              onChange={(index) => setShipmentType(index === 0 ? 'b2c' : index === 1 ? 'b2b' : 'international')}
             >
               <TabList>
                 <Tab>B2C</Tab>
                 <Tab>B2B</Tab>
+                <Tab>International</Tab>
               </TabList>
             </Tabs>
 
             <Box mt={4}>
-              {shipmentType === 'b2c' ? (
+              {shipmentType === 'international' ? (
+                <InternationalForm formData={formData} onChange={handleChange} />
+              ) : shipmentType === 'b2c' ? (
                 <B2CForm shipmentType="b2c" formData={formData} onChange={handleChange} />
               ) : (
                 <B2BForm
@@ -892,14 +947,16 @@ export default function RateCalculatorPage() {
           </Box>
 
           {/* Shared Fields */}
-          <CommonFields
-            formData={formData}
-            handleChange={handleChange}
-            loadingPickup={loadingPickup}
-            loadingDelivery={loadingDelivery}
-            plans={plans}
-            loadingPlans={loadingPlans}
-          />
+          {shipmentType !== 'international' && (
+            <CommonFields
+              formData={formData}
+              handleChange={handleChange}
+              loadingPickup={loadingPickup}
+              loadingDelivery={loadingDelivery}
+              plans={plans}
+              loadingPlans={loadingPlans}
+            />
+          )}
 
           <HStack justify="flex-end" spacing={4}>
             {normalizedAvailableCouriers.length ? (
@@ -909,7 +966,7 @@ export default function RateCalculatorPage() {
             ) : null}
             <Button
               type="submit"
-              isLoading={isPending || isCalculatingB2B}
+              isLoading={isPending || isCalculatingB2B || isCalculatingInternational}
               colorScheme="purple"
               loadingText="Calculating"
             >
@@ -1004,12 +1061,12 @@ export default function RateCalculatorPage() {
 
       <Box ref={couriersRef}>
         <GenericTable
-          title={shipmentType === 'b2b' ? 'B2B Calculated Rates' : 'B2C Available Couriers'}
+          title={shipmentType === 'international' ? 'International Courier Quotes' : shipmentType === 'b2b' ? 'B2B Calculated Rates' : 'B2C Available Couriers'}
           data={tableConfig.data}
           captions={tableConfig.captions}
           columnKeys={tableConfig.columnKeys}
           renderers={tableConfig.renderers}
-          loading={isPending || isCalculatingB2B}
+          loading={isPending || isCalculatingB2B || isCalculatingInternational}
           paginated={false}
         />
       </Box>

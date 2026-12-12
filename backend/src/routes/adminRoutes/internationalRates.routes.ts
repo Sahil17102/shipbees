@@ -1,5 +1,6 @@
 import { Router } from 'express'
 import {
+  calculateInternationalRateQuote,
   createInternationalZone,
   createInternationalRate,
   deleteInternationalZone,
@@ -24,6 +25,7 @@ import {
 
 const router = Router()
 router.use(requireAuth, isAdminMiddleware)
+router.post('/quote', calculateInternationalRateQuote)
 router.get('/rates', listInternationalRates)
 router.post('/rates', createInternationalRate)
 router.put('/rates/:id', updateInternationalRate)

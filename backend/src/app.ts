@@ -62,6 +62,7 @@ import employeeRoutes from './routes/employee.routes'
 import externalApiRoutes from './routes/externalApi.routes'
 import globalSearchRoutes from './routes/globalSearch.routes'
 import integrationRoutes from './routes/integrationRoutes'
+import internationalRoutes from './routes/international.routes'
 import invoicesRoutes from './routes/invoice.routes'
 import invoicePreferencesRoutes from './routes/invoicePreferences.routes'
 import labelRoutes from './routes/labelPreferences.routes'
@@ -275,6 +276,7 @@ app.use('/api/admin/manual-couriers', adminManualCourierRoutes)
 app.use('/api/admin/indiapost', adminIndiaPostRoutes)
 app.use('/api/admin/crm', adminCrmRoutes)
 app.use('/api/admin/international', adminInternationalRatesRoutes)
+app.use('/api/international', internationalRoutes)
 app.use('/api/admin/billing-preferences', adminBillingPreferencesRoutes)
 app.use('/api/payment-options', paymentOptionsRoutes)
 app.use('/api/weight-reconciliation', weightReconciliationRoutes)

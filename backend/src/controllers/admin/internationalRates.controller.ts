@@ -484,3 +484,101 @@ export const updateInternationalZoneRates = async (req: Request, res: Response) 
     return res.status(message.includes('must be') ? 400 : 500).json({ message })
   }
 }
+
+const internationalEdd: Record<string, string> = {
+  'DHL Express': '3-6 business days',
+  FedEx: '4-7 business days',
+  UPS: '4-8 business days',
+  Aramex: '5-9 business days',
+  'ICL International': '5-10 business days',
+  DilliKing: '6-12 business days',
+}
+
+export const calculateInternationalRateQuote = async (req: Request, res: Response) => {
+  try {
+    await ensureTableAndDefaults()
+    const body = req.body || {}
+    const country = requiredText(body.countryCode || body.country, 'Destination country', 120)
+    const actualWeightKg = toNumber(body.actualWeightKg ?? body.weight, 'Actual weight', 0.01, 10000)
+    const lengthCm = toNumber(body.lengthCm ?? body.length, 'Length', 0.01, 500)
+    const widthCm = toNumber(body.widthCm ?? body.width ?? body.breadth, 'Width', 0.01, 500)
+    const heightCm = toNumber(body.heightCm ?? body.height, 'Height', 0.01, 500)
+    const pieces = Math.floor(toNumber(body.pieces ?? body.pieceCount ?? 1, 'Pieces', 1, 1000))
+    const shipmentValue = toNumber(body.shipmentValue ?? body.orderAmount ?? 0, 'Shipment value', 0)
+    const volumetricWeightKg = (lengthCm * widthCm * heightCm * pieces) / 5000
+    const chargeableWeightKg = Math.max(actualWeightKg, volumetricWeightKg)
+
+    const result = await pool.query(
+      `select r.*, z.code as zone_code, z.name as zone_name
+       from shipray_international_rate_cards r
+       left join shipray_international_zones z on z.id = r.zone_id
+       where r.is_active = true
+         and (upper(r.country_code) = upper($1) or lower(r.country_name) = lower($1))
+       order by r.courier_name`,
+      [country],
+    )
+
+    const quotes = result.rows.map((row: any) => {
+      const rate = serialize(row)
+      const baseWeightKg = Number(rate.baseWeightKg || 0.5)
+      const excessWeightKg = Math.max(0, chargeableWeightKg - baseWeightKg)
+      const billedAdditionalWeightKg = Math.ceil(excessWeightKg * 2) / 2
+      const baseFreight = Number(rate.baseRate)
+      const additionalFreight = billedAdditionalWeightKg * Number(rate.additionalRatePerKg)
+      const freight = baseFreight + additionalFreight
+      const fuelSurcharge = freight * (Number(rate.fuelSurchargePercent) / 100)
+      const insurance = shipmentValue * (Number(rate.insurancePercent) / 100)
+      const handlingFee = Number(rate.handlingFee)
+      const customsClearanceFee = Number(rate.customsClearanceFee)
+      const subtotal = freight + fuelSurcharge + handlingFee + customsClearanceFee + insurance
+      const tax = subtotal * (Number(rate.taxPercent) / 100)
+      const total = subtotal + tax
+      const round = (value: number) => Math.round(value * 100) / 100
+
+      return {
+        id: rate.id,
+        courierName: rate.courierName,
+        serviceType: rate.serviceType,
+        countryCode: rate.countryCode,
+        countryName: rate.countryName,
+        zoneId: rate.zoneId,
+        zoneCode: rate.zoneCode,
+        zoneName: rate.zoneName,
+        currency: rate.currency,
+        dutiesMode: rate.dutiesMode,
+        estimatedDelivery: internationalEdd[rate.courierName] || '5-12 business days',
+        actualWeightKg: round(actualWeightKg),
+        volumetricWeightKg: round(volumetricWeightKg),
+        chargeableWeightKg: round(chargeableWeightKg),
+        baseWeightKg,
+        billedAdditionalWeightKg: round(billedAdditionalWeightKg),
+        baseFreight: round(baseFreight),
+        additionalFreight: round(additionalFreight),
+        freight: round(freight),
+        fuelSurcharge: round(fuelSurcharge),
+        handlingFee: round(handlingFee),
+        customsClearanceFee: round(customsClearanceFee),
+        insurance: round(insurance),
+        subtotal: round(subtotal),
+        tax: round(tax),
+        total: round(total),
+      }
+    }).sort((a: any, b: any) => a.total - b.total)
+
+    return res.json({
+      data: quotes,
+      meta: {
+        country,
+        pieces,
+        actualWeightKg: Math.round(actualWeightKg * 100) / 100,
+        volumetricWeightKg: Math.round(volumetricWeightKg * 100) / 100,
+        chargeableWeightKg: Math.round(chargeableWeightKg * 100) / 100,
+        volumetricDivisor: 5000,
+      },
+    })
+  } catch (error: any) {
+    const message = error?.message || 'Unable to calculate international rates'
+    const validation = message.includes('required') || message.includes('must be')
+    return res.status(validation ? 400 : 500).json({ message })
+  }
+}

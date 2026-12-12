@@ -1,6 +1,10 @@
 import api from './axios'
 
 export const internationalRatesService = {
+  async quote(payload) {
+    const { data } = await api.post('/admin/international/quote', payload)
+    return data
+  },
   async list() {
     const { data } = await api.get('/admin/international/rates')
     return data.data || []

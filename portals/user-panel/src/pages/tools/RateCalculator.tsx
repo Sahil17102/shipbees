@@ -14,6 +14,8 @@ import { BiRupee } from 'react-icons/bi'
 import CourierRateCards from '../../components/CourierRateCard'
 import B2BRateCalculator from '../../components/tools/B2BRateCalculator'
 import B2CRateCalculator from '../../components/tools/B2CRateCalculator'
+import InternationalRateCalculator from '../../components/tools/InternationalRateCalculator'
+import InternationalRateResults from '../../components/tools/InternationalRateResults'
 import CustomIconLoadingButton from '../../components/UI/button/CustomLoadingButton'
 import CustomInput from '../../components/UI/inputs/CustomInput'
 import { SmartTabs } from '../../components/UI/tab/Tabs'
@@ -25,8 +27,9 @@ import {
 import { usePaymentOptions } from '../../hooks/usePaymentOptions'
 import { usePincodeLookup } from '../../hooks/User/usePincodeLookup'
 import { defaultLogo } from '../../utils/constants'
+import { quoteInternationalRates, type InternationalQuote } from '../../api/internationalRates'
 
-type ShipmentType = 'b2b' | 'b2c'
+type ShipmentType = 'b2b' | 'b2c' | 'international'
 
 type RateCalculatorBox = {
   lengthCm: number
@@ -104,6 +107,13 @@ const termsAndConditions = {
       text: 'The Transporter Id are as Follows',
       sub: ['Delhivery B2B is 06AAPCS9575E1ZR'],
     },
+  ],
+  international: [
+    'International quotes are prepaid and calculated from configured destination-zone rate cards.',
+    'Chargeable weight is the higher of actual and volumetric weight (L × W × H × pieces / 5000).',
+    'Fuel surcharge, handling, customs clearance, insurance and GST are included in the displayed estimate.',
+    'DDU means the receiver pays destination duties; DDP means the sender pays duties.',
+    'Final customs duty can vary by HS code, product category, declared value and destination authority.',
   ],
 }
 
@@ -183,6 +193,8 @@ export function RateCalculator() {
   const [availableB2CCouriers, setAvailableB2CCouriers] = useState<any[]>([])
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const [availableB2BQuotes, setAvailableB2BQuotes] = useState<any[]>([])
+  const [internationalQuotes, setInternationalQuotes] = useState<InternationalQuote[]>([])
+  const [isCalculatingInternational, setIsCalculatingInternational] = useState(false)
   const { data: paymentOptions } = usePaymentOptions()
 
   const methods = useForm({
@@ -205,6 +217,7 @@ export function RateCalculator() {
       freightMode: 'fod',
       orderAmount: '', // ✅ added shipment value
       rovType: 'owner',
+      deliveryCountry: '',
     },
   })
 
@@ -240,6 +253,22 @@ export function RateCalculator() {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const onSubmit = async (formData: any) => {
     try {
+      if (shipmentType === 'international') {
+        setIsCalculatingInternational(true)
+        const response = await quoteInternationalRates({
+          countryCode: formData.deliveryCountry,
+          actualWeightKg: Number(formData.weight),
+          lengthCm: Number(formData.length),
+          widthCm: Number(formData.breadth),
+          heightCm: Number(formData.height),
+          pieces: Number(formData.numberOfBoxes || 1),
+          shipmentValue: Number(formData.orderAmount || 0),
+        })
+        setInternationalQuotes(response.data || [])
+        setAvailableB2CCouriers([])
+        setAvailableB2BQuotes([])
+        return
+      }
       // convert to numbers
       const boxSummary = buildB2BBoxSummary(formData.boxes)
       const length =
@@ -305,7 +334,10 @@ export function RateCalculator() {
     } catch (err) {
       setAvailableB2CCouriers([])
       setAvailableB2BQuotes([])
+      setInternationalQuotes([])
       console.error('Failed fetching couriers:', err)
+    } finally {
+      setIsCalculatingInternational(false)
     }
   }
 
@@ -318,6 +350,7 @@ export function RateCalculator() {
   useEffect(() => {
     setAvailableB2CCouriers([])
     setAvailableB2BQuotes([])
+    setInternationalQuotes([])
   }, [shipmentType])
 
   // Set default payment type based on enabled options
@@ -365,13 +398,14 @@ export function RateCalculator() {
             tabs={[
               { label: 'B2C', value: 'b2c' },
               { label: 'B2B', value: 'b2b' },
+              { label: 'International', value: 'international' },
             ]}
           />
 
           <Divider sx={{ my: 2 }} />
 
           {/* Pickup Section */}
-          <Grid container spacing={2}>
+          {shipmentType !== 'international' && <Grid container spacing={2}>
             <Grid size={4}>
               <CustomInput
                 label="Pickup Pincode"
@@ -440,14 +474,16 @@ export function RateCalculator() {
                 postfix={loadingDelivery ? <CircularProgress size={16} /> : null}
               />
             </Grid>
-          </Grid>
+          </Grid>}
 
           <Divider sx={{ my: 2 }} />
 
           {/* Conditional Forms */}
-          {shipmentType === 'b2c' ? <B2CRateCalculator /> : <B2BRateCalculator />}
+          {shipmentType === 'international'
+            ? <InternationalRateCalculator />
+            : shipmentType === 'b2c' ? <B2CRateCalculator /> : <B2BRateCalculator />}
 
-          <Divider sx={{ my: 2 }} />
+          {shipmentType !== 'international' && <><Divider sx={{ my: 2 }} />
           <Controller
             name="paymentType"
             control={methods?.control}
@@ -531,7 +567,7 @@ export function RateCalculator() {
                 </Stack>
               </Stack>
             )}
-          />
+          /></>}
 
           <Divider sx={{ my: 2 }} />
 
@@ -564,18 +600,20 @@ export function RateCalculator() {
           <CustomIconLoadingButton
             text="Calculate Rate"
             loadingText="Calculating Rate.."
-            loading={isPending}
+            loading={isPending || isCalculatingInternational}
             onClick={handleSubmit(onSubmit)}
           ></CustomIconLoadingButton>
         </CardContent>
       </FormProvider>
-      {isPending && (
+      {(isPending || isCalculatingInternational) && (
         <Typography sx={{ color: '#6B50F6', textAlign: 'center', py: 2 }}>
           Loading available couriers...
         </Typography>
       )}
 
-      {isError ? (
+      {shipmentType === 'international' ? (
+        <InternationalRateResults quotes={internationalQuotes} />
+      ) : isError ? (
         <Typography sx={{ color: '#E74C3C', textAlign: 'center', py: 2 }}>
           Failed to fetch couriers: {error?.message ?? 'Unknown error'}
         </Typography>
