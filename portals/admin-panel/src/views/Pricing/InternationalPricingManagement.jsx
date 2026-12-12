@@ -30,6 +30,7 @@ import {
   Tbody,
   Td,
   Text,
+  Textarea,
   Th,
   Thead,
   Tr,
@@ -41,10 +42,13 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   IconEdit,
   IconGlobe,
+  IconMapPin,
   IconPlaneDeparture,
   IconPlus,
   IconSearch,
+  IconSettings,
   IconShieldCheck,
+  IconTrash,
 } from '@tabler/icons-react'
 import { useMemo, useState } from 'react'
 import { internationalRatesService } from '../../services/internationalRates.service'
@@ -78,6 +82,7 @@ const emptyRate = {
   countryCode: '',
   countryName: '',
   region: 'Europe',
+  zoneId: '',
   courierName: '',
   serviceType: 'International Express',
   currency: 'INR',
@@ -101,19 +106,31 @@ const InternationalPricingManagement = () => {
   const softBg = useColorModeValue('purple.50', 'whiteAlpha.100')
   const tableHeadBg = useColorModeValue('gray.50', 'gray.900')
   const { isOpen, onOpen, onClose } = useDisclosure()
+  const { isOpen: isZonesOpen, onOpen: onZonesOpen, onClose: onZonesClose } = useDisclosure()
+  const { isOpen: isZoneEditOpen, onOpen: onZoneEditOpen, onClose: onZoneEditClose } = useDisclosure()
+  const { isOpen: isZoneRatesOpen, onOpen: onZoneRatesOpen, onClose: onZoneRatesClose } = useDisclosure()
   const [editing, setEditing] = useState(null)
   const [isCreating, setIsCreating] = useState(false)
   const [destinationTemplate, setDestinationTemplate] = useState('new')
   const [search, setSearch] = useState('')
   const [region, setRegion] = useState('All regions')
+  const [zone, setZone] = useState('All zones')
   const [courier, setCourier] = useState('All couriers')
   const [status, setStatus] = useState('Active')
   const toast = useToast()
   const queryClient = useQueryClient()
+  const [zoneForm, setZoneForm] = useState({ id: null, code: '', name: '', description: '', countryCodes: [], isActive: true })
+  const [selectedZone, setSelectedZone] = useState(null)
+  const [zoneRateForm, setZoneRateForm] = useState({ ...emptyRate, courierName: '' })
 
   const { data: rates = [], isLoading, isError } = useQuery({
     queryKey: ['international-rates'],
     queryFn: internationalRatesService.list,
+  })
+
+  const { data: zones = [], isLoading: zonesLoading } = useQuery({
+    queryKey: ['international-zones'],
+    queryFn: internationalRatesService.listZones,
   })
 
   const updateRate = useMutation({
@@ -148,6 +165,42 @@ const InternationalPricingManagement = () => {
       }),
   })
 
+  const refreshInternationalPricing = () => {
+    queryClient.invalidateQueries({ queryKey: ['international-rates'] })
+    queryClient.invalidateQueries({ queryKey: ['international-zones'] })
+  }
+
+  const saveZoneMutation = useMutation({
+    mutationFn: (payload) => payload.id
+      ? internationalRatesService.updateZone(payload.id, payload)
+      : internationalRatesService.createZone(payload),
+    onSuccess: () => {
+      refreshInternationalPricing()
+      onZoneEditClose()
+      toast({ title: 'International zone saved', status: 'success', duration: 2500 })
+    },
+    onError: (error) => toast({ title: 'Zone could not be saved', description: error?.response?.data?.message || error.message, status: 'error' }),
+  })
+
+  const deleteZoneMutation = useMutation({
+    mutationFn: internationalRatesService.deleteZone,
+    onSuccess: () => {
+      refreshInternationalPricing()
+      toast({ title: 'International zone deleted', status: 'success', duration: 2500 })
+    },
+    onError: (error) => toast({ title: 'Zone could not be deleted', description: error?.response?.data?.message || error.message, status: 'error' }),
+  })
+
+  const saveZoneRatesMutation = useMutation({
+    mutationFn: ({ id, payload }) => internationalRatesService.updateZoneRates(id, payload),
+    onSuccess: (result) => {
+      refreshInternationalPricing()
+      onZoneRatesClose()
+      toast({ title: `${result.updated || 0} rate cards updated`, status: 'success', duration: 3000 })
+    },
+    onError: (error) => toast({ title: 'Zone rates could not be saved', description: error?.response?.data?.message || error.message, status: 'error' }),
+  })
+
   const regions = useMemo(() => [...new Set(rates.map((item) => item.region))], [rates])
   const couriers = useMemo(() => [...new Set(rates.map((item) => item.courierName))], [rates])
   const destinations = useMemo(() => {
@@ -158,6 +211,7 @@ const InternationalPricingManagement = () => {
           countryCode: item.countryCode,
           countryName: item.countryName,
           region: item.region,
+          zoneId: item.zoneId || '',
         })
       }
     })
@@ -174,11 +228,12 @@ const InternationalPricingManagement = () => {
       return (
         matchesSearch &&
         (region === 'All regions' || item.region === region) &&
+        (zone === 'All zones' || String(item.zoneId || '') === zone) &&
         (courier === 'All couriers' || item.courierName === courier) &&
         (status === 'All' || item.isActive === (status === 'Active'))
       )
     })
-  }, [rates, search, region, courier, status])
+  }, [rates, search, region, zone, courier, status])
 
   const openEditor = (rate) => {
     setIsCreating(false)
@@ -196,7 +251,7 @@ const InternationalPricingManagement = () => {
   const chooseDestination = (code) => {
     setDestinationTemplate(code)
     if (code === 'new') {
-      setEditing((current) => ({ ...current, countryCode: '', countryName: '', region: 'Europe' }))
+      setEditing((current) => ({ ...current, countryCode: '', countryName: '', region: 'Europe', zoneId: '' }))
       return
     }
     const destination = destinations.find((item) => item.countryCode === code)
@@ -204,6 +259,45 @@ const InternationalPricingManagement = () => {
   }
 
   const updateField = (field, value) => setEditing((current) => ({ ...current, [field]: value }))
+
+  const openZoneEditor = (item = null) => {
+    setZoneForm(item
+      ? { ...item, countryCodes: item.countryCodes || [] }
+      : { id: null, code: '', name: '', description: '', countryCodes: [], isActive: true })
+    onZoneEditOpen()
+  }
+
+  const saveZone = () => {
+    if (!zoneForm.code.trim() || !zoneForm.name.trim()) {
+      toast({ title: 'Zone code and name are required', status: 'warning' })
+      return
+    }
+    saveZoneMutation.mutate(zoneForm)
+  }
+
+  const removeZone = (item) => {
+    if (window.confirm(`Delete international zone ${item.name}? Its rate cards will remain unassigned.`)) {
+      deleteZoneMutation.mutate(item.id)
+    }
+  }
+
+  const openZoneRates = (item) => {
+    const current = rates.find((rate) => rate.zoneId === item.id) || emptyRate
+    setSelectedZone(item)
+    setZoneRateForm({ ...emptyRate, ...current, courierName: '' })
+    onZoneRatesOpen()
+  }
+
+  const saveZoneRates = () => {
+    const payload = { ...zoneRateForm }
+    numericFields.forEach(([field]) => { payload[field] = Number(payload[field]) })
+    if (payload.baseWeightKg <= 0 || payload.baseRate <= 0) {
+      toast({ title: 'Base weight and base rate must be greater than zero', status: 'warning' })
+      return
+    }
+    saveZoneRatesMutation.mutate({ id: selectedZone.id, payload })
+  }
+
   const save = () => {
     const payload = { ...editing }
     numericFields.forEach(([field]) => {
@@ -249,6 +343,9 @@ const InternationalPricingManagement = () => {
           <Badge px={4} py={2} borderRadius="full" colorScheme="purple" textTransform="none" fontSize="sm">
             Rates from India · INR
           </Badge>
+          <Button variant="outline" colorScheme="purple" leftIcon={<IconMapPin size={18} />} onClick={onZonesOpen}>
+            Manage zones
+          </Button>
           <Button colorScheme="purple" leftIcon={<IconPlus size={18} />} onClick={openCreator}>
             Add rate card
           </Button>
@@ -288,6 +385,10 @@ const InternationalPricingManagement = () => {
             <option>All regions</option>
             {regions.map((item) => <option key={item}>{item}</option>)}
           </Select>
+          <Select value={zone} onChange={(event) => setZone(event.target.value)} flex="1">
+            <option>All zones</option>
+            {zones.map((item) => <option key={item.id} value={String(item.id)}>{item.code} · {item.name}</option>)}
+          </Select>
           <Select value={courier} onChange={(event) => setCourier(event.target.value)} flex="1">
             <option>All couriers</option>
             {couriers.map((item) => <option key={item}>{item}</option>)}
@@ -306,10 +407,10 @@ const InternationalPricingManagement = () => {
           </Flex>
         ) : (
           <Box overflowX="auto">
-            <Table variant="simple" size="sm" minW="1050px">
+            <Table variant="simple" size="sm" minW="1180px">
               <Thead bg={tableHeadBg}>
                 <Tr>
-                  <Th>Destination</Th><Th>Courier service</Th><Th isNumeric>Base slab</Th>
+                  <Th>Destination</Th><Th>Zone</Th><Th>Courier service</Th><Th isNumeric>Base slab</Th>
                   <Th isNumeric>Additional / kg</Th><Th isNumeric>Fuel</Th><Th isNumeric>Tax</Th>
                   <Th>Duties</Th><Th>Status</Th><Th textAlign="right">Action</Th>
                 </Tr>
@@ -323,6 +424,7 @@ const InternationalPricingManagement = () => {
                         <Box><Text fontWeight="700">{rate.countryName}</Text><Text fontSize="xs" color="gray.500">{rate.region} · {rate.countryCode}</Text></Box>
                       </Flex>
                     </Td>
+                    <Td><Badge colorScheme={rate.zoneId ? 'purple' : 'gray'}>{rate.zoneCode || 'Unassigned'}</Badge></Td>
                     <Td><Text fontWeight="600">{rate.courierName}</Text><Text fontSize="xs" color="gray.500">{rate.serviceType}</Text></Td>
                     <Td isNumeric><Text fontWeight="700">{money(rate.baseRate, rate.currency)}</Text><Text fontSize="xs" color="gray.500">up to {rate.baseWeightKg} kg</Text></Td>
                     <Td isNumeric>{money(rate.additionalRatePerKg, rate.currency)}</Td>
@@ -382,6 +484,15 @@ const InternationalPricingManagement = () => {
                     <GridItem colSpan={{ base: 1, md: 2 }}><FormControl isRequired><FormLabel>Service name</FormLabel><Input value={editing.serviceType} onChange={(e) => updateField('serviceType', e.target.value)} placeholder="e.g. Express Worldwide" /></FormControl></GridItem>
                   </>
                 )}
+                <GridItem colSpan={{ base: 1, md: 2 }}>
+                  <FormControl>
+                    <FormLabel>International zone</FormLabel>
+                    <Select value={editing.zoneId || ''} onChange={(e) => updateField('zoneId', e.target.value)}>
+                      <option value="">Unassigned</option>
+                      {zones.map((item) => <option key={item.id} value={item.id}>{item.code} · {item.name}</option>)}
+                    </Select>
+                  </FormControl>
+                </GridItem>
                 <GridItem><FormControl><FormLabel>Currency</FormLabel><Select value={editing.currency} onChange={(e) => updateField('currency', e.target.value)}><option>INR</option><option>USD</option><option>EUR</option><option>GBP</option></Select></FormControl></GridItem>
                 <GridItem><FormControl><FormLabel>Duties model</FormLabel><Select value={editing.dutiesMode} onChange={(e) => updateField('dutiesMode', e.target.value)}><option value="DDU">DDU · Receiver pays duties</option><option value="DDP">DDP · Sender pays duties</option></Select></FormControl></GridItem>
                 {numericFields.map(([field, label]) => (
@@ -392,6 +503,97 @@ const InternationalPricingManagement = () => {
             )}
           </ModalBody>
           <ModalFooter gap={3}><Button variant="ghost" onClick={onClose}>Cancel</Button><Button colorScheme="purple" onClick={save} isLoading={updateRate.isPending || createRate.isPending}>{isCreating ? 'Add rate card' : 'Save rate card'}</Button></ModalFooter>
+        </ModalContent>
+      </Modal>
+
+      <Modal isOpen={isZonesOpen} onClose={onZonesClose} size="6xl" scrollBehavior="inside">
+        <ModalOverlay />
+        <ModalContent>
+          <ModalHeader>
+            <Flex justify="space-between" align="center" pr={10}>
+              <Flex align="center" gap={2}><IconMapPin size={22} />International zones</Flex>
+              <Button size="sm" colorScheme="purple" leftIcon={<IconPlus size={16} />} onClick={() => openZoneEditor()}>
+                Add zone
+              </Button>
+            </Flex>
+          </ModalHeader>
+          <ModalCloseButton />
+          <ModalBody pb={6}>
+            <Text fontSize="sm" color="gray.600" mb={4}>Group destination countries into zones, then apply one rate setup to every country in that zone.</Text>
+            {zonesLoading ? <Flex justify="center" py={12}><Spinner color="purple.500" /></Flex> : (
+              <Box borderWidth="1px" borderRadius="lg" overflowX="auto">
+                <Table size="sm">
+                  <Thead bg={tableHeadBg}><Tr><Th>Code</Th><Th>Zone</Th><Th>Countries</Th><Th>Rate cards</Th><Th textAlign="right">Actions</Th></Tr></Thead>
+                  <Tbody>
+                    {zones.map((item) => (
+                      <Tr key={item.id}>
+                        <Td><Badge colorScheme="purple">{item.code}</Badge></Td>
+                        <Td><Text fontWeight="700">{item.name}</Text><Text fontSize="xs" color="gray.500">{item.description}</Text></Td>
+                        <Td>{item.countryCount}</Td><Td>{item.rateCount}</Td>
+                        <Td><Flex justify="flex-end" gap={2}>
+                          <Button size="xs" colorScheme="purple" leftIcon={<IconSettings size={14} />} onClick={() => openZoneRates(item)}>Set rates</Button>
+                          <Button size="xs" variant="outline" leftIcon={<IconEdit size={14} />} onClick={() => openZoneEditor(item)}>Edit</Button>
+                          <Button size="xs" variant="ghost" colorScheme="red" leftIcon={<IconTrash size={14} />} onClick={() => removeZone(item)} isLoading={deleteZoneMutation.isPending}>Delete</Button>
+                        </Flex></Td>
+                      </Tr>
+                    ))}
+                  </Tbody>
+                </Table>
+                {!zones.length && <Text textAlign="center" color="gray.500" py={10}>No international zones yet.</Text>}
+              </Box>
+            )}
+          </ModalBody>
+        </ModalContent>
+      </Modal>
+
+      <Modal isOpen={isZoneEditOpen} onClose={onZoneEditClose} size="4xl" scrollBehavior="inside">
+        <ModalOverlay />
+        <ModalContent>
+          <ModalHeader>{zoneForm.id ? 'Edit international zone' : 'Add international zone'}</ModalHeader>
+          <ModalCloseButton />
+          <ModalBody>
+            <Grid templateColumns={{ base: '1fr', md: '1fr 2fr' }} gap={4} mb={5}>
+              <FormControl isRequired><FormLabel>Zone code</FormLabel><Input value={zoneForm.code} maxLength={20} textTransform="uppercase" onChange={(e) => setZoneForm((v) => ({ ...v, code: e.target.value.toUpperCase() }))} placeholder="e.g. Z1" /></FormControl>
+              <FormControl isRequired><FormLabel>Zone name</FormLabel><Input value={zoneForm.name} onChange={(e) => setZoneForm((v) => ({ ...v, name: e.target.value }))} placeholder="e.g. Europe Zone 1" /></FormControl>
+              <GridItem colSpan={{ base: 1, md: 2 }}><FormControl><FormLabel>Description</FormLabel><Textarea value={zoneForm.description} onChange={(e) => setZoneForm((v) => ({ ...v, description: e.target.value }))} /></FormControl></GridItem>
+            </Grid>
+            <FormControl>
+              <FormLabel>Countries in this zone ({zoneForm.countryCodes.length})</FormLabel>
+              <SimpleGrid columns={{ base: 1, sm: 2, md: 3 }} spacing={2} borderWidth="1px" borderRadius="lg" p={4} maxH="320px" overflowY="auto">
+                {destinations.map((item) => (
+                  <Checkbox key={item.countryCode} colorScheme="purple" isChecked={zoneForm.countryCodes.includes(item.countryCode)} onChange={(e) => setZoneForm((current) => ({
+                    ...current,
+                    countryCodes: e.target.checked
+                      ? [...new Set([...current.countryCodes, item.countryCode])]
+                      : current.countryCodes.filter((code) => code !== item.countryCode),
+                  }))}>
+                    {countryFlag(item.countryCode)} {item.countryName} ({item.countryCode})
+                  </Checkbox>
+                ))}
+              </SimpleGrid>
+              <Text fontSize="xs" color="gray.500" mt={2}>A country can belong to one international zone. Reassigning it here moves all of its courier rate cards.</Text>
+            </FormControl>
+          </ModalBody>
+          <ModalFooter gap={3}><Button variant="ghost" onClick={onZoneEditClose}>Cancel</Button><Button colorScheme="purple" onClick={saveZone} isLoading={saveZoneMutation.isPending}>Save zone</Button></ModalFooter>
+        </ModalContent>
+      </Modal>
+
+      <Modal isOpen={isZoneRatesOpen} onClose={onZoneRatesClose} size="3xl" scrollBehavior="inside">
+        <ModalOverlay />
+        <ModalContent>
+          <ModalHeader>Set rates · {selectedZone?.code} {selectedZone?.name}</ModalHeader>
+          <ModalCloseButton />
+          <ModalBody>
+            <Text fontSize="sm" color="gray.600" mb={5}>Apply these values to all countries in this zone. Select a courier to update only that courier, or leave it on all couriers.</Text>
+            <Grid templateColumns={{ base: '1fr', md: 'repeat(2, 1fr)' }} gap={5}>
+              <GridItem colSpan={{ base: 1, md: 2 }}><FormControl><FormLabel>Courier scope</FormLabel><Select value={zoneRateForm.courierName || ''} onChange={(e) => setZoneRateForm((v) => ({ ...v, courierName: e.target.value }))}><option value="">All couriers in this zone</option>{couriers.map((item) => <option key={item}>{item}</option>)}</Select></FormControl></GridItem>
+              <GridItem><FormControl><FormLabel>Currency</FormLabel><Select value={zoneRateForm.currency} onChange={(e) => setZoneRateForm((v) => ({ ...v, currency: e.target.value }))}><option>INR</option><option>USD</option><option>EUR</option><option>GBP</option></Select></FormControl></GridItem>
+              <GridItem><FormControl><FormLabel>Duties model</FormLabel><Select value={zoneRateForm.dutiesMode} onChange={(e) => setZoneRateForm((v) => ({ ...v, dutiesMode: e.target.value }))}><option value="DDU">DDU · Receiver pays duties</option><option value="DDP">DDP · Sender pays duties</option></Select></FormControl></GridItem>
+              {numericFields.map(([field, label]) => <GridItem key={field}><FormControl isRequired={field === 'baseWeightKg' || field === 'baseRate'}><FormLabel>{label}</FormLabel><Input type="number" min={field === 'baseWeightKg' || field === 'baseRate' ? '0.01' : '0'} step="0.01" value={zoneRateForm[field]} onChange={(e) => setZoneRateForm((v) => ({ ...v, [field]: e.target.value }))} /></FormControl></GridItem>)}
+              <GridItem colSpan={{ base: 1, md: 2 }}><Checkbox colorScheme="purple" isChecked={zoneRateForm.isActive} onChange={(e) => setZoneRateForm((v) => ({ ...v, isActive: e.target.checked }))}>Keep updated rate cards active</Checkbox></GridItem>
+            </Grid>
+          </ModalBody>
+          <ModalFooter gap={3}><Button variant="ghost" onClick={onZoneRatesClose}>Cancel</Button><Button colorScheme="purple" onClick={saveZoneRates} isLoading={saveZoneRatesMutation.isPending}>Apply zone rates</Button></ModalFooter>
         </ModalContent>
       </Modal>
     </Box>

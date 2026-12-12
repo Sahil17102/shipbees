@@ -1,7 +1,12 @@
 import { Router } from 'express'
 import {
+  createInternationalZone,
   createInternationalRate,
+  deleteInternationalZone,
+  listInternationalZones,
   listInternationalRates,
+  updateInternationalZone,
+  updateInternationalZoneRates,
   updateInternationalRate,
 } from '../../controllers/admin/internationalRates.controller'
 import { isAdminMiddleware } from '../../middlewares/isAdmin'
@@ -22,6 +27,11 @@ router.use(requireAuth, isAdminMiddleware)
 router.get('/rates', listInternationalRates)
 router.post('/rates', createInternationalRate)
 router.put('/rates/:id', updateInternationalRate)
+router.get('/zones', listInternationalZones)
+router.post('/zones', createInternationalZone)
+router.put('/zones/:id', updateInternationalZone)
+router.put('/zones/:id/rates', updateInternationalZoneRates)
+router.delete('/zones/:id', deleteInternationalZone)
 router.get('/serviceability', listInternationalServiceability)
 router.get('/serviceability/postal-codes', listInternationalPostalCodes)
 router.get('/serviceability/sync', getInternationalPostalSyncStatus)

@@ -15,4 +15,29 @@ export const internationalRatesService = {
     const { data } = await api.put(`/admin/international/rates/${id}`, payload)
     return data.data
   },
+
+  async listZones() {
+    const { data } = await api.get('/admin/international/zones')
+    return data.data || []
+  },
+
+  async createZone(payload) {
+    const { data } = await api.post('/admin/international/zones', payload)
+    return data.data
+  },
+
+  async updateZone(id, payload) {
+    const { data } = await api.put(`/admin/international/zones/${id}`, payload)
+    return data.data
+  },
+
+  async deleteZone(id) {
+    const { data } = await api.delete(`/admin/international/zones/${id}`)
+    return data
+  },
+
+  async updateZoneRates(id, payload) {
+    const { data } = await api.put(`/admin/international/zones/${id}/rates`, payload)
+    return data
+  },
 }

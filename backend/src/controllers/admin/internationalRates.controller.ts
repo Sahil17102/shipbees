@@ -37,7 +37,35 @@ const regionBase: Record<string, number> = {
   Asia: 1650,
 }
 
+const zoneCodes: Record<string, string> = {
+  Europe: 'EU',
+  'North America': 'NA',
+  Oceania: 'OC',
+  'Middle East': 'ME',
+  Asia: 'AS',
+  'South America': 'SA',
+  Africa: 'AF',
+}
+
 const ensureTableAndDefaults = async () => {
+  await pool.query(`
+    create table if not exists shipray_international_zones (
+      id bigserial primary key,
+      code varchar(20) not null unique,
+      name varchar(120) not null,
+      description varchar(300) not null default '',
+      is_active boolean not null default true,
+      created_at timestamptz not null default now(),
+      updated_at timestamptz not null default now()
+    );
+    create table if not exists shipray_international_zone_settings (
+      id smallint primary key default 1 check (id = 1),
+      defaults_seeded boolean not null default false
+    );
+    insert into shipray_international_zone_settings (id, defaults_seeded)
+    values (1, false) on conflict (id) do nothing;
+  `)
+
   await pool.query(`
     create table if not exists shipray_international_rate_cards (
       id bigserial primary key,
@@ -63,6 +91,8 @@ const ensureTableAndDefaults = async () => {
     )
   `)
 
+  await pool.query(`alter table shipray_international_rate_cards add column if not exists zone_id bigint`)
+
   const values: unknown[] = []
   const rows: string[] = []
   countries.forEach(([code, name, region], countryIndex) => {
@@ -86,6 +116,40 @@ const ensureTableAndDefaults = async () => {
      on conflict (country_code, courier_name, service_type) do nothing`,
     values,
   )
+
+
+  const seedState = await pool.query(
+    `select defaults_seeded from shipray_international_zone_settings where id = 1`,
+  )
+  if (!seedState.rows[0]?.defaults_seeded) {
+    const client = await pool.connect()
+    try {
+      await client.query('begin')
+      for (const region of Object.keys(regionBase)) {
+        const zoneResult = await client.query(
+          `insert into shipray_international_zones (code, name, description)
+           values ($1, $2, $3)
+           on conflict (code) do update set name = excluded.name
+           returning id`,
+          [zoneCodes[region] || region.slice(0, 2).toUpperCase(), region, `${region} destinations`],
+        )
+        await client.query(
+          `update shipray_international_rate_cards set zone_id = $1
+           where region = $2 and zone_id is null`,
+          [zoneResult.rows[0].id, region],
+        )
+      }
+      await client.query(
+        `update shipray_international_zone_settings set defaults_seeded = true where id = 1`,
+      )
+      await client.query('commit')
+    } catch (error) {
+      await client.query('rollback')
+      throw error
+    } finally {
+      client.release()
+    }
+  }
 }
 
 export const getInternationalRateQuote = async (country: string, courierName: string) => {
@@ -117,6 +181,9 @@ const serialize = (row: any) => ({
   countryCode: row.country_code,
   countryName: row.country_name,
   region: row.region,
+  zoneId: row.zone_id ? Number(row.zone_id) : null,
+  zoneCode: row.zone_code || null,
+  zoneName: row.zone_name || null,
   courierName: row.courier_name,
   serviceType: row.service_type,
   currency: row.currency,
@@ -174,8 +241,10 @@ export const listInternationalRates = async (_req: Request, res: Response) => {
   try {
     await ensureTableAndDefaults()
     const result = await pool.query(
-      `select * from shipray_international_rate_cards
-       order by region, country_name, courier_name`,
+      `select r.*, z.code as zone_code, z.name as zone_name
+       from shipray_international_rate_cards r
+       left join shipray_international_zones z on z.id = r.zone_id
+       order by coalesce(z.name, r.region), r.country_name, r.courier_name`,
     )
     return res.json({ data: result.rows.map(serialize) })
   } catch (error: any) {
@@ -190,14 +259,14 @@ export const createInternationalRate = async (req: Request, res: Response) => {
     const rate = parseRatePayload(req.body || {})
     const result = await pool.query(
       `insert into shipray_international_rate_cards
-        (country_code, country_name, region, courier_name, service_type, currency,
+        (country_code, country_name, region, zone_id, courier_name, service_type, currency,
          base_weight_kg, base_rate, additional_rate_per_kg, fuel_surcharge_percent,
          handling_fee, customs_clearance_fee, insurance_percent, tax_percent,
          duties_mode, is_active)
-       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
        returning *`,
       [
-        rate.countryCode, rate.countryName, rate.region, rate.courierName,
+        rate.countryCode, rate.countryName, rate.region, req.body?.zoneId || null, rate.courierName,
         rate.serviceType, rate.currency, rate.baseWeightKg, rate.baseRate,
         rate.additionalRatePerKg, rate.fuelSurchargePercent, rate.handlingFee,
         rate.customsClearanceFee, rate.insurancePercent, rate.taxPercent,
@@ -230,8 +299,8 @@ export const updateInternationalRate = async (req: Request, res: Response) => {
         currency = $1, base_weight_kg = $2, base_rate = $3,
         additional_rate_per_kg = $4, fuel_surcharge_percent = $5,
         handling_fee = $6, customs_clearance_fee = $7, insurance_percent = $8,
-        tax_percent = $9, duties_mode = $10, is_active = $11, updated_at = now()
-       where id = $12 returning *`,
+        tax_percent = $9, duties_mode = $10, is_active = $11, zone_id = $12, updated_at = now()
+       where id = $13 returning *`,
       [
         String(body.currency || 'INR').toUpperCase().slice(0, 3),
         toNumber(body.baseWeightKg, 'Base weight', 0.01, 1000),
@@ -244,6 +313,7 @@ export const updateInternationalRate = async (req: Request, res: Response) => {
         toNumber(body.taxPercent, 'Tax', 0, 100),
         dutiesMode,
         body.isActive !== false,
+        body.zoneId || null,
         id,
       ],
     )
@@ -251,6 +321,166 @@ export const updateInternationalRate = async (req: Request, res: Response) => {
     return res.json({ data: serialize(result.rows[0]) })
   } catch (error: any) {
     const message = error?.message || 'Unable to update international rate'
+    return res.status(message.includes('must be') ? 400 : 500).json({ message })
+  }
+}
+
+const parseCountryCodes = (value: unknown) => {
+  if (!Array.isArray(value)) return []
+  return [...new Set(value.map((item) => String(item || '').trim().toUpperCase()))]
+    .filter((code) => /^[A-Z]{2}$/.test(code))
+}
+
+const serializeZone = (row: any) => ({
+  id: Number(row.id),
+  code: row.code,
+  name: row.name,
+  description: row.description || '',
+  isActive: row.is_active,
+  countryCodes: Array.isArray(row.country_codes) ? row.country_codes : [],
+  countryCount: Number(row.country_count || 0),
+  rateCount: Number(row.rate_count || 0),
+})
+
+export const listInternationalZones = async (_req: Request, res: Response) => {
+  try {
+    await ensureTableAndDefaults()
+    const result = await pool.query(
+      `select z.*,
+        coalesce(array_agg(distinct r.country_code) filter (where r.country_code is not null), '{}') as country_codes,
+        count(distinct r.country_code) as country_count,
+        count(r.id) as rate_count
+       from shipray_international_zones z
+       left join shipray_international_rate_cards r on r.zone_id = z.id
+       group by z.id
+       order by z.code`,
+    )
+    return res.json({ data: result.rows.map(serializeZone) })
+  } catch (error: any) {
+    return res.status(500).json({ message: error?.message || 'Unable to load international zones' })
+  }
+}
+
+const saveInternationalZone = async (id: number | null, body: any) => {
+  await ensureTableAndDefaults()
+  const code = requiredText(body.code, 'Zone code', 20).toUpperCase()
+  if (!/^[A-Z0-9_-]+$/.test(code)) throw new Error('Zone code must use letters, numbers, hyphen or underscore')
+  const name = requiredText(body.name, 'Zone name', 120)
+  const description = String(body.description || '').trim().slice(0, 300)
+  const countryCodes = parseCountryCodes(body.countryCodes)
+  const client = await pool.connect()
+  try {
+    await client.query('begin')
+    const result = id
+      ? await client.query(
+        `update shipray_international_zones
+         set code = $1, name = $2, description = $3, is_active = $4, updated_at = now()
+         where id = $5 returning *`,
+        [code, name, description, body.isActive !== false, id],
+      )
+      : await client.query(
+        `insert into shipray_international_zones (code, name, description, is_active)
+         values ($1, $2, $3, $4) returning *`,
+        [code, name, description, body.isActive !== false],
+      )
+    if (!result.rowCount) throw new Error('International zone not found')
+    const zoneId = Number(result.rows[0].id)
+    await client.query(`update shipray_international_rate_cards set zone_id = null where zone_id = $1`, [zoneId])
+    if (countryCodes.length) {
+      await client.query(
+        `update shipray_international_rate_cards set zone_id = $1 where country_code = any($2::text[])`,
+        [zoneId, countryCodes],
+      )
+    }
+    await client.query('commit')
+    return { ...serializeZone(result.rows[0]), countryCodes }
+  } catch (error) {
+    await client.query('rollback')
+    throw error
+  } finally {
+    client.release()
+  }
+}
+
+export const createInternationalZone = async (req: Request, res: Response) => {
+  try {
+    const zone = await saveInternationalZone(null, req.body || {})
+    return res.status(201).json({ data: zone })
+  } catch (error: any) {
+    if (error?.code === '23505') return res.status(409).json({ message: 'This international zone code already exists' })
+    const message = error?.message || 'Unable to create international zone'
+    return res.status(message.includes('required') || message.includes('must use') ? 400 : 500).json({ message })
+  }
+}
+
+export const updateInternationalZone = async (req: Request, res: Response) => {
+  try {
+    const id = Number(req.params.id)
+    if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ message: 'Invalid zone ID' })
+    const zone = await saveInternationalZone(id, req.body || {})
+    return res.json({ data: zone })
+  } catch (error: any) {
+    if (error?.code === '23505') return res.status(409).json({ message: 'This international zone code already exists' })
+    const message = error?.message || 'Unable to update international zone'
+    return res.status(message.includes('required') || message.includes('must use') ? 400 : 500).json({ message })
+  }
+}
+
+export const deleteInternationalZone = async (req: Request, res: Response) => {
+  const client = await pool.connect()
+  try {
+    await ensureTableAndDefaults()
+    const id = Number(req.params.id)
+    if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ message: 'Invalid zone ID' })
+    await client.query('begin')
+    await client.query(`update shipray_international_rate_cards set zone_id = null where zone_id = $1`, [id])
+    const result = await client.query(`delete from shipray_international_zones where id = $1`, [id])
+    await client.query('commit')
+    if (!result.rowCount) return res.status(404).json({ message: 'International zone not found' })
+    return res.json({ success: true })
+  } catch (error: any) {
+    await client.query('rollback')
+    return res.status(500).json({ message: error?.message || 'Unable to delete international zone' })
+  } finally {
+    client.release()
+  }
+}
+
+export const updateInternationalZoneRates = async (req: Request, res: Response) => {
+  try {
+    await ensureTableAndDefaults()
+    const id = Number(req.params.id)
+    if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ message: 'Invalid zone ID' })
+    const body = req.body || {}
+    const dutiesMode = String(body.dutiesMode || '').toUpperCase()
+    if (!['DDU', 'DDP'].includes(dutiesMode)) throw new Error('Duties mode must be DDU or DDP')
+    const courierName = String(body.courierName || '').trim()
+    const result = await pool.query(
+      `update shipray_international_rate_cards set
+        currency = $1, base_weight_kg = $2, base_rate = $3,
+        additional_rate_per_kg = $4, fuel_surcharge_percent = $5,
+        handling_fee = $6, customs_clearance_fee = $7, insurance_percent = $8,
+        tax_percent = $9, duties_mode = $10, is_active = $11, updated_at = now()
+       where zone_id = $12 and ($13 = '' or lower(courier_name) = lower($13))`,
+      [
+        String(body.currency || 'INR').toUpperCase().slice(0, 3),
+        toNumber(body.baseWeightKg, 'Base weight', 0.01, 1000),
+        toNumber(body.baseRate, 'Base rate', 0.01),
+        toNumber(body.additionalRatePerKg, 'Additional rate'),
+        toNumber(body.fuelSurchargePercent, 'Fuel surcharge', 0, 100),
+        toNumber(body.handlingFee, 'Handling fee'),
+        toNumber(body.customsClearanceFee, 'Customs clearance fee'),
+        toNumber(body.insurancePercent, 'Insurance', 0, 100),
+        toNumber(body.taxPercent, 'Tax', 0, 100),
+        dutiesMode,
+        body.isActive !== false,
+        id,
+        courierName,
+      ],
+    )
+    return res.json({ success: true, updated: result.rowCount })
+  } catch (error: any) {
+    const message = error?.message || 'Unable to update zone rates'
     return res.status(message.includes('must be') ? 400 : 500).json({ message })
   }
 }
