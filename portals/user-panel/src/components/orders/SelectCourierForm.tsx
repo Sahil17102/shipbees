@@ -208,6 +208,17 @@ export const SelectCourierForm = ({ shipment_type }: { shipment_type: 'b2b' | 'b
 
   const getCourierOptionKey = (courier: any) =>
     String(courier?.courier_option_key ?? courier?.id ?? courier?.courier_id ?? '')
+  const getCourierProviderLabel = (courier: any) => {
+    const provider = String(
+      courier?.integration_type ??
+        courier?.service_provider ??
+        courier?.serviceProvider ??
+        courier?.provider ??
+        '',
+    ).toLowerCase()
+    if (provider.includes('shadowfax')) return 'Shadowfax'
+    return ''
+  }
   const isCourierBookingUnavailable = (courier: any) =>
     courier?.booking_available === false ||
     courier?.can_book === false ||
@@ -850,6 +861,7 @@ export const SelectCourierForm = ({ shipment_type }: { shipment_type: 'b2b' | 'b
               const activeLocalRate = getActiveLocalRate(courier)
               const zoneDisplay = getZoneDisplayName(courier)
               const courierOptionKey = getCourierOptionKey(courier)
+              const courierProviderLabel = getCourierProviderLabel(courier)
               const bookingUnavailable = isCourierBookingUnavailable(courier)
               const bookingBlockedReason = getCourierBookingBlockedReason(courier)
               const isSelected = selectedCourierOptionKey
@@ -991,6 +1003,13 @@ export const SelectCourierForm = ({ shipment_type }: { shipment_type: 'b2b' | 'b
                             <Typography sx={{ fontWeight: 800, color: TEXT_PRIMARY }}>
                               {getCourierDisplayName(courier)}
                             </Typography>
+                            {courierProviderLabel && (
+                              <Chip
+                                size="small"
+                                label={courierProviderLabel}
+                                sx={{ bgcolor: '#FFF4E8', color: '#C2410C', fontWeight: 800 }}
+                              />
+                            )}
                             {courier?.tag === 'fastest' && (
                               <Chip
                                 size="small"

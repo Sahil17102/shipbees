@@ -55,7 +55,49 @@ import {
   readConnectionStatus,
 } from '../../models/services/internationalCourierCatalog.service'
 
-const ADMIN_VISIBLE_COURIER_PROVIDERS = ['delhivery', 'velocity', 'expressfly', 'dilliking', 'icl']
+const ADMIN_VISIBLE_COURIER_PROVIDERS = [
+  'delhivery',
+  'velocity',
+  'expressfly',
+  'shadowfax',
+  'dilliking',
+  'icl',
+]
+
+const getAdminCourierConnection = (
+  provider: string,
+  credential?: Partial<typeof courier_credentials.$inferSelect> | null,
+) => {
+  if (provider === 'shadowfax') {
+    const configured = Boolean(credential?.apiBase && credential?.apiKey)
+    return {
+      credentialsConfigured: configured,
+      connectionStatus: configured ? 'connected' : 'setup_required',
+      connected: configured,
+      connectionCheckedAt: '',
+    }
+  }
+
+  if (INTERNATIONAL_COURIER_PROVIDERS.includes(provider as any)) {
+    const configured = provider === 'icl'
+      ? Boolean(credential?.username && credential?.clientId && credential?.password)
+      : Boolean(credential?.username && credential?.password)
+    const connection = readConnectionStatus(credential?.metadata)
+    return {
+      credentialsConfigured: configured,
+      connectionStatus: connection.connectionStatus,
+      connected: connection.connected,
+      connectionCheckedAt: connection.connectionCheckedAt,
+    }
+  }
+
+  return {
+    credentialsConfigured: null,
+    connectionStatus: 'not_applicable',
+    connected: null,
+    connectionCheckedAt: '',
+  }
+}
 
 export interface ShippingRateFilters {
   courier_name?: string[]
@@ -170,17 +212,19 @@ export const getAllCouriersController = async (req: Request, res: Response) => {
       .where(inArray(couriers.serviceProvider, ADMIN_VISIBLE_COURIER_PROVIDERS))
       .orderBy(desc(couriers.createdAt))
 
-    const credentialRows = await db.select({ provider: courier_credentials.provider, metadata: courier_credentials.metadata })
-      .from(courier_credentials).where(inArray(courier_credentials.provider, ['dilliking', 'icl']))
-    const connections = new Map(credentialRows.map((row) => [row.provider, readConnectionStatus(row.metadata)]))
+    const credentialRows = await db.select().from(courier_credentials)
+      .where(inArray(courier_credentials.provider, ['dilliking', 'icl', 'shadowfax']))
+    const credentials = new Map(credentialRows.map((row) => [row.provider, row]))
     res.json({ success: true, data: courierList.map((courier) => {
-      const connection = connections.get(courier.serviceProvider)
-      const isInternational = INTERNATIONAL_COURIER_PROVIDERS.includes(courier.serviceProvider as any)
+      const connection = getAdminCourierConnection(
+        courier.serviceProvider,
+        credentials.get(courier.serviceProvider),
+      )
       return {
         ...courier,
-        connectionStatus: connection?.connectionStatus || (isInternational ? 'setup_required' : 'not_applicable'),
-        connected: connection?.connected ?? (isInternational ? false : null),
-        connectionCheckedAt: connection?.connectionCheckedAt || '',
+        connectionStatus: connection.connectionStatus,
+        connected: connection.connected,
+        connectionCheckedAt: connection.connectionCheckedAt,
       }
     }) })
   } catch (err) {
@@ -239,16 +283,18 @@ export const getAllCouriersListController = async (req: Request, res: Response) 
       .where(whereCondition)
       .orderBy(desc(couriers.createdAt))
 
-    const credentialRows = await db.select({ provider: courier_credentials.provider, metadata: courier_credentials.metadata })
-      .from(courier_credentials).where(inArray(courier_credentials.provider, ['dilliking', 'icl']))
-    const connections = new Map(credentialRows.map((row) => [row.provider, readConnectionStatus(row.metadata)]))
+    const credentialRows = await db.select().from(courier_credentials)
+      .where(inArray(courier_credentials.provider, ['dilliking', 'icl', 'shadowfax']))
+    const credentials = new Map(credentialRows.map((row) => [row.provider, row]))
     res.json({ success: true, data: courierList.map((courier) => {
-      const connection = connections.get(courier.serviceProvider)
-      const isInternational = INTERNATIONAL_COURIER_PROVIDERS.includes(courier.serviceProvider as any)
+      const connection = getAdminCourierConnection(
+        courier.serviceProvider,
+        credentials.get(courier.serviceProvider),
+      )
       return {
         ...courier,
-        connectionStatus: connection?.connectionStatus || (isInternational ? 'setup_required' : 'not_applicable'),
-        connected: connection?.connected ?? (isInternational ? false : null),
+        connectionStatus: connection.connectionStatus,
+        connected: connection.connected,
       }
     }) })
   } catch (err) {
@@ -354,25 +400,22 @@ export const getServiceProvidersController = async (req: Request, res: Response)
       username: courier_credentials.username,
       password: courier_credentials.password,
       clientId: courier_credentials.clientId,
+      apiBase: courier_credentials.apiBase,
+      apiKey: courier_credentials.apiKey,
       metadata: courier_credentials.metadata,
-    }).from(courier_credentials).where(inArray(courier_credentials.provider, ['dilliking', 'icl']))
+    }).from(courier_credentials).where(inArray(courier_credentials.provider, ['dilliking', 'icl', 'shadowfax']))
     const credentialMap = new Map(credentialRows.map((row) => [row.provider, row]))
     const providers = allowedProviders.map((provider) => {
       const credential = credentialMap.get(provider)
-      const configured = provider === 'icl'
-        ? Boolean(credential?.username && credential?.clientId && credential?.password)
-        : provider === 'dilliking'
-          ? Boolean(credential?.username && credential?.password)
-          : null
-      const connection = readConnectionStatus(credential?.metadata)
+      const connection = getAdminCourierConnection(provider, credential)
       return {
         serviceProvider: provider,
         totalCouriers: byProvider.get(provider)?.totalCouriers ?? 0,
         enabledCouriers: byProvider.get(provider)?.enabledCouriers ?? 0,
         isEnabled: byProvider.get(provider)?.isEnabled ?? false,
-        credentialsConfigured: configured,
-        connectionStatus: configured === null ? 'not_applicable' : connection.connectionStatus,
-        connected: configured === null ? null : connection.connected,
+        credentialsConfigured: connection.credentialsConfigured,
+        connectionStatus: connection.connectionStatus,
+        connected: connection.connected,
         connectionCheckedAt: connection.connectionCheckedAt,
       }
     })
