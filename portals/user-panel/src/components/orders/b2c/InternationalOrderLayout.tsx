@@ -1,0 +1,260 @@
+import {
+  Accordion,
+  AccordionDetails,
+  AccordionSummary,
+  Checkbox,
+  Chip,
+  FormControlLabel,
+  Grid,
+  MenuItem,
+  Paper,
+  Stack,
+  TextField,
+  Typography,
+  alpha,
+} from '@mui/material'
+import type {
+  Control,
+  FieldArrayWithId,
+  UseFieldArrayAppend,
+  UseFieldArrayRemove,
+} from 'react-hook-form'
+import { Controller } from 'react-hook-form'
+import { FaChevronDown, FaFileInvoice, FaGlobeAsia, FaMapMarkerAlt } from 'react-icons/fa'
+import DeliveryDetailsForm from '../DeliveryDetailsForm'
+import OrderDetailsForm from '../OrderDetailsForm'
+import PickupLocationForm from '../PickupLocationForm'
+import PackageDetailsForm from './PackageDetailsForm'
+import PackageDimensionsForm from './PackageDimensionsForm'
+import type { B2CFormData } from './B2COrderForm'
+
+const NAVY = '#1d3154'
+const ACCENT = '#6B50F6'
+const BORDER = '#d9deea'
+
+type Props = {
+  control: Control<B2CFormData>
+  fields: FieldArrayWithId<B2CFormData, 'products', 'id'>[]
+  append: UseFieldArrayAppend<B2CFormData, 'products'>
+  remove: UseFieldArrayRemove
+  subtotal: number
+  productTax: number
+  totalOrderValue: number
+}
+
+const Section = ({ title, children }: { title: string; children: React.ReactNode }) => (
+  <Paper
+    elevation={0}
+    sx={{
+      position: 'relative',
+      border: `1px solid ${BORDER}`,
+      borderRadius: 2,
+      p: { xs: 1, md: 1.15 },
+      pt: 1.6,
+      height: '100%',
+      bgcolor: '#fff',
+      boxShadow: '0 4px 12px rgba(29,49,84,.07)',
+    }}
+  >
+    <Typography
+      component="span"
+      sx={{
+        position: 'absolute',
+        top: -13,
+        left: 12,
+        px: 1.25,
+        py: 0.35,
+        borderRadius: 5,
+        bgcolor: NAVY,
+        color: '#fff',
+        fontSize: '0.76rem',
+        fontWeight: 800,
+      }}
+    >
+      {title}
+    </Typography>
+    {children}
+  </Paper>
+)
+
+const compactFieldSx = {
+  '& .MuiInputBase-root': { minHeight: 36, fontSize: '0.78rem' },
+  '& .MuiInputBase-input': { py: 0.72 },
+  '& .MuiInputLabel-root': { fontSize: '0.76rem' },
+} as const
+
+const Money = ({ value }: { value: number }) =>
+  value.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+
+export default function InternationalOrderLayout({
+  control,
+  fields,
+  append,
+  remove,
+  subtotal,
+  productTax,
+  totalOrderValue,
+}: Props) {
+  return (
+    <Stack gap={1.45} sx={{ pt: 0.7 }}>
+      <Stack direction="row" alignItems="center" justifyContent="space-between" flexWrap="wrap" gap={1}>
+        <Stack direction="row" gap={0.7} alignItems="center">
+          <Chip label="AWB" size="small" sx={{ bgcolor: NAVY, color: '#fff', fontWeight: 800 }} />
+          <Chip label="International" size="small" variant="outlined" sx={{ color: ACCENT, fontWeight: 800 }} />
+        </Stack>
+        <Stack direction="row" gap={0.7} alignItems="center" color="text.secondary">
+          <FaGlobeAsia color={ACCENT} />
+          <Typography variant="caption" fontWeight={700}>ICL international booking</Typography>
+        </Stack>
+      </Stack>
+
+      <Section title="Account Details">
+        <Grid container spacing={0.8} alignItems="flex-start">
+          <Grid size={{ xs: 12, lg: 9 }}><OrderDetailsForm prepaidOnly /></Grid>
+          <Grid size={{ xs: 12, sm: 6, lg: 3 }}>
+            <Controller
+              name="internationalBusinessType"
+              control={control}
+              render={({ field }) => (
+                <TextField {...field} select fullWidth size="small" label="Business Type" value={field.value || ''} sx={compactFieldSx}>
+                  <MenuItem value="B2C">B2C</MenuItem>
+                  <MenuItem value="Sample">Sample</MenuItem>
+                  <MenuItem value="Commercial">Commercial</MenuItem>
+                  <MenuItem value="Gift">Gift</MenuItem>
+                </TextField>
+              )}
+            />
+          </Grid>
+        </Grid>
+      </Section>
+
+      <Grid container spacing={1.35} alignItems="stretch">
+        <Grid size={{ xs: 12, xl: 4 }}>
+          <Section title="Shipper Details">
+            <Stack gap={0.65}>
+              <Stack direction="row" gap={0.6} alignItems="center" color="text.secondary">
+                <FaMapMarkerAlt color={ACCENT} size={13} />
+                <Typography variant="caption" fontWeight={700}>Origin / pickup warehouse</Typography>
+              </Stack>
+              <PickupLocationForm compact />
+            </Stack>
+          </Section>
+        </Grid>
+
+        <Grid size={{ xs: 12, xl: 5 }}>
+          <Section title="Consignee Details">
+            <DeliveryDetailsForm shipmentScope="international" />
+          </Section>
+        </Grid>
+
+        <Grid size={{ xs: 12, xl: 3 }}>
+          <Section title="Services Details">
+            <Stack gap={0.75}>
+              <TextField fullWidth disabled size="small" label="Vendor" value="ICL International" sx={compactFieldSx} />
+              <TextField fullWidth disabled size="small" label="Service" value="International Priority" sx={compactFieldSx} />
+              <TextField fullWidth disabled size="small" label="Product" value="DOX / NON-DOX" sx={compactFieldSx} />
+              <Grid container spacing={0.65}>
+                <Grid size={8}>
+                  <TextField fullWidth disabled size="small" label="Shipment Value" value={totalOrderValue.toFixed(2)} sx={compactFieldSx} />
+                </Grid>
+                <Grid size={4}>
+                  <TextField fullWidth disabled size="small" label="Currency" value="INR" sx={compactFieldSx} />
+                </Grid>
+              </Grid>
+              <Stack direction="row" flexWrap="wrap" gap={0.2}>
+                <Controller name="internationalCommercial" control={control} render={({ field }) => (
+                  <FormControlLabel control={<Checkbox size="small" checked={Boolean(field.value)} onChange={(_, value) => field.onChange(value)} />} label="Commercial" sx={{ '& .MuiTypography-root': { fontSize: '0.74rem' } }} />
+                )} />
+                <Controller name="internationalSelfInvoice" control={control} render={({ field }) => (
+                  <FormControlLabel control={<Checkbox size="small" checked={Boolean(field.value)} onChange={(_, value) => field.onChange(value)} />} label="Self invoice" sx={{ '& .MuiTypography-root': { fontSize: '0.74rem' } }} />
+                )} />
+              </Stack>
+            </Stack>
+          </Section>
+        </Grid>
+      </Grid>
+
+      <Accordion defaultExpanded disableGutters elevation={0} sx={accordionSx}>
+        <AccordionSummary expandIcon={<FaChevronDown size={12} />}><Typography fontWeight={800} fontSize="0.82rem">Click here to enter Pieces details</Typography></AccordionSummary>
+        <AccordionDetails><PackageDimensionsForm /></AccordionDetails>
+      </Accordion>
+
+      <Accordion defaultExpanded disableGutters elevation={0} sx={accordionSx}>
+        <AccordionSummary expandIcon={<FaChevronDown size={12} />}>
+          <Stack direction="row" gap={0.7} alignItems="center"><FaFileInvoice color={NAVY} /><Typography fontWeight={800} fontSize="0.82rem">Click here to enter performa details</Typography></Stack>
+        </AccordionSummary>
+        <AccordionDetails>
+          <Section title="Manifest GST Detail">
+            <Grid container spacing={0.7} sx={{ mb: 1 }}>
+              {[
+                ['invoiceTerms', 'Term of Invoice'],
+                ['invoiceNumber', 'Invoice No.'],
+                ['invoiceDate', 'Invoice Date'],
+                ['exportReason', 'Export Reason'],
+              ].map(([name, label]) => (
+                <Grid key={name} size={{ xs: 12, sm: 6, lg: 3 }}>
+                  <Controller name={name as keyof B2CFormData} control={control} render={({ field }) => (
+                    <TextField {...field} value={field.value ?? ''} fullWidth size="small" type={name === 'invoiceDate' ? 'date' : 'text'} label={label} InputLabelProps={name === 'invoiceDate' ? { shrink: true } : undefined} sx={compactFieldSx} />
+                  )} />
+                </Grid>
+              ))}
+            </Grid>
+            <PackageDetailsForm control={control} fields={fields} append={append} remove={remove} />
+          </Section>
+        </AccordionDetails>
+      </Accordion>
+
+      <Accordion disableGutters elevation={0} sx={accordionSx}>
+        <AccordionSummary expandIcon={<FaChevronDown size={12} />}><Typography fontWeight={800} fontSize="0.82rem">Click here to enter Charge details</Typography></AccordionSummary>
+        <AccordionDetails>
+          <Grid container spacing={0.7}>
+            {[
+              ['Product subtotal', subtotal],
+              ['Product tax', productTax],
+              ['Total amount', totalOrderValue],
+            ].map(([label, amount]) => (
+              <Grid key={String(label)} size={{ xs: 12, sm: 4 }}>
+                <Paper variant="outlined" sx={{ p: 1, borderColor: alpha(NAVY, 0.18) }}>
+                  <Typography variant="caption" color="text.secondary">{label}</Typography>
+                  <Typography fontWeight={800}>Rs <Money value={Number(amount)} /></Typography>
+                </Paper>
+              </Grid>
+            ))}
+          </Grid>
+        </AccordionDetails>
+      </Accordion>
+
+      <Section title="Shipment Details">
+        <Grid container spacing={0.75}>
+          {[
+            ['shipmentReference', 'Reference No.'],
+            ['shipmentContent', 'Content'],
+            ['shipmentInstruction', 'Instruction'],
+          ].map(([name, label]) => (
+            <Grid key={name} size={{ xs: 12, md: 4 }}>
+              <Controller name={name as keyof B2CFormData} control={control} render={({ field }) => (
+                <TextField {...field} value={field.value ?? ''} fullWidth size="small" label={label} sx={compactFieldSx} />
+              )} />
+            </Grid>
+          ))}
+        </Grid>
+      </Section>
+
+      <Paper variant="outlined" sx={{ p: 1, borderStyle: 'dashed', borderColor: alpha(ACCENT, 0.35), bgcolor: alpha(ACCENT, 0.025) }}>
+        <Typography variant="caption" fontWeight={700} color="text.secondary">
+          KYC documents from your verified ShipBees account are attached automatically to the international booking.
+        </Typography>
+      </Paper>
+    </Stack>
+  )
+}
+
+const accordionSx = {
+  border: `1px solid ${BORDER}`,
+  borderRadius: '8px !important',
+  overflow: 'hidden',
+  '&:before': { display: 'none' },
+  '& .MuiAccordionSummary-root': { minHeight: 38, bgcolor: '#eef0f4', px: 1.2 },
+  '& .MuiAccordionSummary-content': { my: 0.7 },
+  '& .MuiAccordionDetails-root': { p: 1.1 },
+} as const

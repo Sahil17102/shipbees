@@ -28,6 +28,7 @@ import PickupLocationForm from '../PickupLocationForm'
 import { SelectCourierForm } from '../SelectCourierForm'
 import PackageDetailsForm from './PackageDetailsForm'
 import PackageDimensionsForm from './PackageDimensionsForm'
+import InternationalOrderLayout from './InternationalOrderLayout'
 
 type ShipmentScope = 'domestic' | 'international'
 
@@ -127,6 +128,16 @@ export type B2CFormData = {
   slabs?: number | null
   zone?: string
   zoneId?: string
+  internationalBusinessType?: string
+  internationalCommercial?: boolean
+  internationalSelfInvoice?: boolean
+  invoiceTerms?: string
+  invoiceNumber?: string
+  invoiceDate?: string
+  exportReason?: string
+  shipmentReference?: string
+  shipmentContent?: string
+  shipmentInstruction?: string
 }
 
 export default function B2COrderFormSteps({
@@ -786,6 +797,18 @@ export default function B2COrderFormSteps({
             {/* Step content */}
             {currentStep === 0 && (
               <Stack gap={0.75} mb={0.75}>
+                {shipmentScope === 'international' ? (
+                  <InternationalOrderLayout
+                    control={control}
+                    fields={fields}
+                    append={append}
+                    remove={remove}
+                    subtotal={subtotal}
+                    productTax={productTax}
+                    totalOrderValue={totalOrderValue}
+                  />
+                ) : (
+                  <>
                 {/* Order Information */}
                 <Box>
                   <Stack direction="row" alignItems="center" gap={0.6} sx={{ mb: 0.4 }}>
@@ -807,7 +830,7 @@ export default function B2COrderFormSteps({
                       background: '#f9f9f9',
                     }}
                   >
-                    <OrderDetailsForm prepaidOnly={shipmentScope === 'international'} />
+                    <OrderDetailsForm />
                   </Box>
                 </Box>
 
@@ -837,11 +860,6 @@ export default function B2COrderFormSteps({
                             background: '#f9f9f9',
                           }}
                         >
-                          {shipmentScope === 'international' && (
-                            <Alert severity="info" sx={{ mb: 0.75, py: 0 }}>
-                              International shipments are prepaid. Select the destination country and enter its postal code and international phone number.
-                            </Alert>
-                          )}
                           <DeliveryDetailsForm shipmentScope={shipmentScope} />
                         </Box>
                       </Box>
@@ -1337,6 +1355,8 @@ export default function B2COrderFormSteps({
                     </Stack>
                   </Grid>
                 </Grid>
+                  </>
+                )}
               </Stack>
             )}
 
