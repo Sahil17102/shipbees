@@ -21,7 +21,7 @@ import type {
 } from 'react-hook-form'
 import { Controller } from 'react-hook-form'
 import { FaChevronDown, FaFileInvoice, FaGlobeAsia, FaMapMarkerAlt } from 'react-icons/fa'
-import DeliveryDetailsForm from '../DeliveryDetailsForm'
+import { SHIPPING_COUNTRIES } from '../../../constants/internationalCountries'
 import OrderDetailsForm from '../OrderDetailsForm'
 import PickupLocationForm from '../PickupLocationForm'
 import PackageDetailsForm from './PackageDetailsForm'
@@ -86,6 +86,103 @@ const compactFieldSx = {
 const Money = ({ value }: { value: number }) =>
   value.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 
+const ConsigneeFields = ({ control }: { control: Control<B2CFormData> }) => {
+  const fields: Array<{
+    name: keyof B2CFormData
+    label: string
+    required?: boolean
+    full?: boolean
+    type?: string
+  }> = [
+    { name: 'buyerName', label: 'Company Name', required: true, full: true },
+    { name: 'consigneeContactName', label: 'Contact Name' },
+    { name: 'address', label: 'Address 1', required: true },
+    { name: 'addressLocality', label: 'Address 2', full: true },
+    { name: 'pincode', label: 'Pincode / ZIP', required: true },
+    { name: 'city', label: 'City', required: true },
+    { name: 'state', label: 'State', required: true },
+    { name: 'consigneeTelephone', label: 'Telephone' },
+    { name: 'buyerPhone', label: 'Mobile No.', required: true },
+    { name: 'buyerEmail', label: 'E-Mail', type: 'email' },
+    { name: 'consigneeIecNumber', label: 'IEC No.' },
+    { name: 'consigneeDocumentNumber', label: 'Document No.' },
+  ]
+
+  return (
+    <Grid container spacing={0.55}>
+      <Grid size={{ xs: 12, sm: 8 }}>
+        <Controller
+          name="country"
+          control={control}
+          rules={{ required: 'Country is required' }}
+          render={({ field, fieldState }) => (
+            <TextField
+              {...field}
+              select
+              fullWidth
+              required
+              size="small"
+              label="Destination"
+              value={field.value || ''}
+              error={!!fieldState.error}
+              helperText={fieldState.error?.message}
+              sx={compactFieldSx}
+            >
+              {SHIPPING_COUNTRIES.filter((country) => country.name !== 'India').map((country) => (
+                <MenuItem key={country.code} value={country.name}>{country.name}</MenuItem>
+              ))}
+            </TextField>
+          )}
+        />
+      </Grid>
+      <Grid size={{ xs: 12, sm: 4 }}>
+        <Controller
+          name="consigneeDocumentType"
+          control={control}
+          render={({ field }) => (
+            <TextField {...field} select fullWidth size="small" label="Doc Type" value={field.value || ''} sx={compactFieldSx}>
+              <MenuItem value="Passport">Passport</MenuItem>
+              <MenuItem value="Tax ID">Tax ID</MenuItem>
+              <MenuItem value="Other">Other</MenuItem>
+            </TextField>
+          )}
+        />
+      </Grid>
+      {fields.map((item) => (
+        <Grid key={item.name} size={{ xs: 12, sm: item.full ? 12 : 6 }}>
+          <Controller
+            name={item.name}
+            control={control}
+            rules={{
+              ...(item.required ? { required: `${item.label} is required` } : {}),
+              ...(item.name === 'buyerPhone'
+                ? { pattern: { value: /^\+?[0-9 -]{7,16}$/, message: 'Enter a valid phone number' } }
+                : {}),
+              ...(item.name === 'pincode'
+                ? { pattern: { value: /^[A-Z0-9][A-Z0-9 -]{1,11}$/i, message: 'Enter a valid postal code' } }
+                : {}),
+            }}
+            render={({ field, fieldState }) => (
+              <TextField
+                {...field}
+                value={field.value ?? ''}
+                fullWidth
+                required={item.required}
+                size="small"
+                type={item.type || 'text'}
+                label={item.label}
+                error={!!fieldState.error}
+                helperText={fieldState.error?.message}
+                sx={compactFieldSx}
+              />
+            )}
+          />
+        </Grid>
+      ))}
+    </Grid>
+  )
+}
+
 export default function InternationalOrderLayout({
   control,
   fields,
@@ -129,7 +226,7 @@ export default function InternationalOrderLayout({
       </Section>
 
       <Grid container spacing={1.35} alignItems="stretch">
-        <Grid size={{ xs: 12, xl: 4 }}>
+        <Grid size={{ xs: 12, lg: 4 }}>
           <Section title="Shipper Details">
             <Stack gap={0.65}>
               <Stack direction="row" gap={0.6} alignItems="center" color="text.secondary">
@@ -141,13 +238,13 @@ export default function InternationalOrderLayout({
           </Section>
         </Grid>
 
-        <Grid size={{ xs: 12, xl: 5 }}>
+        <Grid size={{ xs: 12, lg: 5 }}>
           <Section title="Consignee Details">
-            <DeliveryDetailsForm shipmentScope="international" />
+            <ConsigneeFields control={control} />
           </Section>
         </Grid>
 
-        <Grid size={{ xs: 12, xl: 3 }}>
+        <Grid size={{ xs: 12, lg: 3 }}>
           <Section title="Services Details">
             <Stack gap={0.75}>
               <TextField fullWidth disabled size="small" label="Vendor" value="ICL International" sx={compactFieldSx} />

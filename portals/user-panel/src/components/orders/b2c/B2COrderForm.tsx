@@ -138,6 +138,11 @@ export type B2CFormData = {
   shipmentReference?: string
   shipmentContent?: string
   shipmentInstruction?: string
+  consigneeContactName?: string
+  consigneeTelephone?: string
+  consigneeIecNumber?: string
+  consigneeDocumentType?: string
+  consigneeDocumentNumber?: string
 }
 
 export default function B2COrderFormSteps({
