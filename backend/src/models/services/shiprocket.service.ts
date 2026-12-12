@@ -4453,6 +4453,7 @@ export const fetchAvailableCouriersWithRates = async (
 
     let shadowfaxAvailable = false
     let shadowfaxResp: any = null
+    let shadowfaxRateQuote: any = null
     let shadowfaxEDD = '3-5 Days'
     if (shouldRunLiveServiceability && enabledProviders.has('shadowfax')) {
       const shadowfax = new ShadowfaxService()
@@ -4480,6 +4481,40 @@ export const fetchAvailableCouriersWithRates = async (
               })
 
           shadowfaxAvailable = shadowfaxResp.serviceable === true
+          if (shadowfaxAvailable && !isReverseShipment) {
+            try {
+              const weightGrams = normalizeServiceabilityWeightToGrams(params.weight)
+              shadowfaxRateQuote = await shadowfax.getForwardRate({
+                origin: originPincode,
+                destination: destinationPincode,
+                weightKg: weightGrams > 0 ? weightGrams / 1000 : 1,
+              })
+              const freight = Number(shadowfaxRateQuote?.shipping_rate)
+              const gst = Number(shadowfaxRateQuote?.gst)
+              if (
+                String(shadowfaxRateQuote?.message || '').toLowerCase() === 'success' &&
+                Number.isFinite(freight) &&
+                freight > 0
+              ) {
+                shadowfaxResp = {
+                  ...shadowfaxResp,
+                  rate: freight,
+                  shipping_rate: freight,
+                  provider_gst_amount: Number.isFinite(gst) ? gst : 0,
+                  provider_total: freight + (Number.isFinite(gst) ? gst : 0),
+                  zone: shadowfaxRateQuote?.zone || null,
+                  live_rate_available: true,
+                  rate_quote: shadowfaxRateQuote,
+                }
+              }
+            } catch (rateError: any) {
+              console.warn('[Serviceability] Shadowfax live rate unavailable', {
+                origin: originPincode,
+                destination: destinationPincode,
+                message: rateError?.message || rateError,
+              })
+            }
+          }
           if (shadowfaxResp?.tat && Number(shadowfaxResp.tat) > 0) {
             shadowfaxEDD = `${Number(shadowfaxResp.tat)} Days`
           }
@@ -5499,6 +5534,70 @@ export const fetchAvailableCouriersWithRates = async (
             rate: freight,
             max_slab_weight: null,
             rate_card_fallback: null,
+          }]
+        }
+
+        if (
+          providerKey === 'shadowfax' &&
+          !applicableRateOptions.length &&
+          Number(courier?.provider_serviceability?.shipping_rate ?? courier?.provider_serviceability?.rate) > 0
+        ) {
+          const freight = Number(
+            courier.provider_serviceability.shipping_rate ?? courier.provider_serviceability.rate,
+          )
+          const providerGst = Math.max(
+            0,
+            Number(courier.provider_serviceability.provider_gst_amount ?? 0),
+          )
+          const liveRate = {
+            rate: freight,
+            cod_charges: 0,
+            cod_percent: 0,
+            other_charges: 0,
+            total_charges: freight,
+            provider_gst_amount: providerGst,
+            mode: courier?.provider_serviceability?.service_mode || shadowfaxRequestedService,
+            min_weight: Number(params.weight ?? 0),
+            zone_id: approxZone?.id || null,
+            zone:
+              courier?.provider_serviceability?.zone ||
+              approxZone?.name ||
+              approxZone?.code ||
+              null,
+            zone_code: approxZone?.code || null,
+            zone_name: approxZone?.name || null,
+            chargeable_weight: chargeableWeight,
+            volumetric_weight: null,
+            slabs: null,
+            max_slab_weight: null,
+            matched_by: 'shadowfax_live_quote',
+          }
+
+          return [{
+            ...courier,
+            courier_option_key: `${courier.id}__shadowfax__live`,
+            name: courierDisplayName,
+            displayName: courierDisplayName,
+            localRates: { forward: liveRate },
+            approxZone,
+            zone: liveRate.zone,
+            zone_id: liveRate.zone_id,
+            zone_code: liveRate.zone_code,
+            zone_name: liveRate.zone_name,
+            shipping_mode:
+              courier?.provider_serviceability?.service_mode || shadowfaxRequestedService,
+            service_mode:
+              courier?.provider_serviceability?.service_mode || shadowfaxRequestedService,
+            courier_cost_estimate: freight + providerGst,
+            freight_charges: freight,
+            cod_charges: 0,
+            other_charges: 0,
+            total_charges: freight,
+            chargeable_weight: chargeableWeight,
+            volumetric_weight: null,
+            rate: freight,
+            max_slab_weight: null,
+            rate_card_fallback: 'shadowfax_live_quote',
           }]
         }
 

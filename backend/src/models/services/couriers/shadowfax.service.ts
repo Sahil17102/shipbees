@@ -831,6 +831,29 @@ export class ShadowfaxService {
     }
   }
 
+  async getForwardRate(params: {
+    origin: string | number
+    destination: string | number
+    weightKg?: number
+  }) {
+    const originPincode = Number(params.origin)
+    const destinationPincode = Number(params.destination)
+    const weight = Number(params.weightKg)
+
+    if (!Number.isInteger(originPincode) || !Number.isInteger(destinationPincode)) {
+      throw new HttpError(400, 'Valid Shadowfax origin and destination pincodes are required.')
+    }
+
+    const payload: Record<string, any> = {
+      origin_pincode: originPincode,
+      destination_pincode: destinationPincode,
+      service: 'forward',
+    }
+    if (Number.isFinite(weight) && weight > 0) payload.weight = weight
+
+    return this.post('/v1/clients/rate_calculator/', payload)
+  }
+
   async generateForwardAwb(count = 1) {
     return this.post('/v3/clients/generate_marketplace_awb/', { count })
   }

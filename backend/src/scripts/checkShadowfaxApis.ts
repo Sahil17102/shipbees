@@ -173,6 +173,19 @@ const startMockShadowfaxServer = async () => {
         return sendJson(res, 200, [])
       }
 
+      if (req.method === 'POST' && parsed.pathname === '/v1/clients/rate_calculator/') {
+        assert.equal(body?.origin_pincode, 122001)
+        assert.equal(body?.destination_pincode, 400001)
+        assert.equal(body?.weight, 0.5)
+        assert.equal(body?.service, 'forward')
+        return sendJson(res, 200, {
+          message: 'Success',
+          zone: 'CD',
+          shipping_rate: '59.00',
+          gst: '10.62',
+        })
+      }
+
       if (req.method === 'POST' && parsed.pathname === '/v3/clients/generate_marketplace_awb/') {
         assert.equal(body?.count, 1)
         return sendJson(res, 200, {
@@ -584,6 +597,15 @@ const main = async () => {
     assertJsonResponse('generateForwardAwb', forwardAwb)
     assert.equal(forwardAwb?.data?.awb_numbers?.[0], 'SFXPREALLOCATEDFW')
 
+    const forwardRate = await shadowfax.getForwardRate({
+      origin: '122001',
+      destination: '400001',
+      weightKg: 0.5,
+    })
+    assertJsonResponse('getForwardRate', forwardRate)
+    assert.equal(forwardRate?.shipping_rate, '59.00')
+    assert.equal(forwardRate?.gst, '10.62')
+
     const reverseAwb = await shadowfax.generateReverseAwb(1)
     assertJsonResponse('generateReverseAwb', reverseAwb)
     assert.equal(reverseAwb?.data?.awb_numbers?.[0], 'SFXPREALLOCATEDREV')
@@ -723,6 +745,9 @@ const main = async () => {
       ).length,
       forwardAwbCalls: mock.captured.filter(
         (req) => req.url === '/v3/clients/generate_marketplace_awb/',
+      ).length,
+      rateQuoteCalls: mock.captured.filter(
+        (req) => req.url === '/v1/clients/rate_calculator/',
       ).length,
       reverseAwbCalls: mock.captured.filter(
         (req) => req.url === '/v3/clients/orders/generate_awb/',
