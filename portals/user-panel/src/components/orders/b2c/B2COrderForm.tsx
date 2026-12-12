@@ -297,7 +297,13 @@ export default function B2COrderFormSteps({
   // Calculate total order value (customer-facing)
   // Includes: subtotal + item tax + shipping + transaction_fee + gift_wrap - discount
   const totalOrderValue = productTotalWithTax + shippingCharges + transactionFee + giftWrap - discount
-  const totalCollectable = totalOrderValue - prepaidAmount
+  const effectivePrepaidAmount =
+    orderType === 'prepaid' ? Math.max(totalOrderValue, 0) : prepaidAmount
+  const totalCollectable =
+    orderType === 'cod' ? Math.max(totalOrderValue - prepaidAmount, 0) : 0
+  // Prepaid shipments still need their invoice value for rate lookup and booking.
+  const courierOrderAmount =
+    orderType === 'cod' ? totalCollectable : Math.max(totalOrderValue, 0)
 
   useEffect(() => {
     setValue('courierPartner', '')
@@ -371,7 +377,8 @@ export default function B2COrderFormSteps({
       shipping_charges: Number(data.shippingCharges ?? 0),
       freight_charges: 0,
       courier_cost: undefined,
-      prepaid_amount: data.prepaidAmount,
+      prepaid_amount:
+        data.orderType === 'prepaid' ? Math.max(totalOrderValue, 0) : data.prepaidAmount,
       cod_charges: 0,
       other_charges: 0,
       transaction_fee: Number(data.transactionFee ?? 0),
@@ -479,7 +486,7 @@ export default function B2COrderFormSteps({
             deliveryCity: data.city,
             deliveryState: data.state,
             payment_type: shipmentPaymentType,
-            order_amount: totalCollectable,
+            order_amount: courierOrderAmount,
             cod: shipmentPaymentType === 'cod' ? 1 : 0,
             weight: data.weight,
             length: data.length,
@@ -547,7 +554,10 @@ export default function B2COrderFormSteps({
         shipping_charges: Number(data?.shippingCharges ?? 0), // What seller charges customer
         freight_charges: Number(data?.forwardCharges ?? 0), // What platform charges seller (based on rate card)
         courier_cost: data?.courierCost ? Number(data.courierCost) : undefined, // Estimated courier cost from serviceability (what platform pays courier)
-        prepaid_amount: data?.prepaidAmount,
+        prepaid_amount:
+          shipmentPaymentType === 'prepaid'
+            ? Math.max(totalOrderValue, 0)
+            : data?.prepaidAmount,
         is_rto_different: data?.isRtoSame ? 'no' : 'yes',
         discount: data.discount ?? 0,
         integration_type: data?.integrationType,
@@ -695,8 +705,8 @@ export default function B2COrderFormSteps({
   const prevStep = () => setCurrentStep((prev) => Math.max(prev - 1, 0))
 
   useEffect(() => {
-    setValue('orderAmount', totalCollectable, { shouldValidate: true })
-  }, [setValue, totalCollectable])
+    setValue('orderAmount', courierOrderAmount, { shouldValidate: true })
+  }, [courierOrderAmount, setValue])
 
   useEffect(() => {
     register('courierPartnerId', {
@@ -1024,11 +1034,18 @@ export default function B2COrderFormSteps({
                               render={({ field }) => (
                                 <TextField
                                   {...field}
+                                  value={orderType === 'prepaid' ? effectivePrepaidAmount : field.value}
                                   fullWidth
                                   type="number"
                                   label="Prepaid Amount"
                                   size="small"
                                   variant="outlined"
+                                  disabled={orderType === 'prepaid'}
+                                  helperText={
+                                    orderType === 'prepaid'
+                                      ? 'Full order value is already paid'
+                                      : 'Amount already received from the buyer'
+                                  }
                                   InputProps={{
                                     startAdornment: (
                                       <Typography sx={{ color: ACCENT, fontSize: '0.9rem', mr: 1 }}>
@@ -1222,7 +1239,7 @@ export default function B2COrderFormSteps({
                                   sx={{ color: '#B42318', fontWeight: 600, fontSize: '0.8rem' }}
                                 >
                                   -Rs{' '}
-                                  {prepaidAmount.toLocaleString('en-IN', {
+                                  {effectivePrepaidAmount.toLocaleString('en-IN', {
                                     minimumFractionDigits: 2,
                                     maximumFractionDigits: 2,
                                   })}
