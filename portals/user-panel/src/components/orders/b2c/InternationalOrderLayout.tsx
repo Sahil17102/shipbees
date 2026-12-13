@@ -19,8 +19,13 @@ import type {
   UseFieldArrayAppend,
   UseFieldArrayRemove,
 } from 'react-hook-form'
-import { Controller } from 'react-hook-form'
+import { Controller, useFormContext } from 'react-hook-form'
+import { useEffect, useState } from 'react'
 import { FaChevronDown, FaFileInvoice, FaGlobeAsia, FaMapMarkerAlt } from 'react-icons/fa'
+import {
+  getInternationalCourierCatalog,
+  type InternationalCourierCatalogItem,
+} from '../../../api/internationalRates'
 import { SHIPPING_COUNTRIES } from '../../../constants/internationalCountries'
 import OrderDetailsForm from '../OrderDetailsForm'
 import PickupLocationForm from '../PickupLocationForm'
@@ -192,6 +197,29 @@ export default function InternationalOrderLayout({
   productTax,
   totalOrderValue,
 }: Props) {
+  const { watch, setValue } = useFormContext<B2CFormData>()
+  const [courierCatalog, setCourierCatalog] = useState<InternationalCourierCatalogItem[]>([])
+  const [catalogLoading, setCatalogLoading] = useState(true)
+  const selectedCourierName = watch('internationalCourierName') || ''
+  const selectedCourier = courierCatalog.find((item) => item.courierName === selectedCourierName)
+
+  useEffect(() => {
+    let active = true
+    getInternationalCourierCatalog()
+      .then((items) => {
+        if (active) setCourierCatalog(items)
+      })
+      .catch(() => {
+        if (active) setCourierCatalog([])
+      })
+      .finally(() => {
+        if (active) setCatalogLoading(false)
+      })
+    return () => {
+      active = false
+    }
+  }, [])
+
   return (
     <Stack gap={1.45} sx={{ pt: 0.7 }}>
       <Stack direction="row" alignItems="center" justifyContent="space-between" flexWrap="wrap" gap={1}>
@@ -201,7 +229,7 @@ export default function InternationalOrderLayout({
         </Stack>
         <Stack direction="row" gap={0.7} alignItems="center" color="text.secondary">
           <FaGlobeAsia color={ACCENT} />
-          <Typography variant="caption" fontWeight={700}>ICL international booking</Typography>
+          <Typography variant="caption" fontWeight={700}>Choose your international courier</Typography>
         </Stack>
       </Stack>
 
@@ -247,8 +275,46 @@ export default function InternationalOrderLayout({
         <Grid size={{ xs: 12, lg: 3 }}>
           <Section title="Services Details">
             <Stack gap={0.75}>
-              <TextField fullWidth disabled size="small" label="Vendor" value="ICL International" sx={compactFieldSx} />
-              <TextField fullWidth disabled size="small" label="Service" value="International Priority" sx={compactFieldSx} />
+              <Controller
+                name="internationalCourierName"
+                control={control}
+                rules={{ required: 'Select an international courier' }}
+                render={({ field, fieldState }) => (
+                  <TextField
+                    {...field}
+                    select
+                    required
+                    fullWidth
+                    size="small"
+                    label="Courier / Vendor"
+                    value={field.value || ''}
+                    disabled={catalogLoading}
+                    error={!!fieldState.error}
+                    helperText={fieldState.error?.message || (catalogLoading ? 'Loading active couriers...' : 'Choose any active international courier')}
+                    onChange={(event) => {
+                      const courierName = event.target.value
+                      const selected = courierCatalog.find((item) => item.courierName === courierName)
+                      field.onChange(courierName)
+                      setValue('internationalServiceType', selected?.serviceType || '', { shouldValidate: true })
+                    }}
+                    sx={compactFieldSx}
+                  >
+                    {courierCatalog.map((item) => (
+                      <MenuItem key={`${item.courierName}-${item.serviceType}`} value={item.courierName}>
+                        {item.courierName}
+                      </MenuItem>
+                    ))}
+                  </TextField>
+                )}
+              />
+              <TextField
+                fullWidth
+                disabled
+                size="small"
+                label="Service"
+                value={selectedCourier?.serviceType || watch('internationalServiceType') || ''}
+                sx={compactFieldSx}
+              />
               <TextField fullWidth disabled size="small" label="Product" value="DOX / NON-DOX" sx={compactFieldSx} />
               <Grid container spacing={0.65}>
                 <Grid size={8}>

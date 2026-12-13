@@ -50,7 +50,7 @@ import { parseDelhiveryTrackingTimestamp } from '../../utils/delhiveryTrackingTi
 import { getBucketName } from '../../utils/functions'
 import { normalizeShipmentDateInput, parseShipmentDate } from '../../utils/shipmentDate'
 import { splitIclAddress } from '../../utils/iclPayload'
-import { getIclVendorCode, getIclVendorDisplayName } from '../../utils/iclVendor'
+import { getIclVendorCodeForCourier, getIclVendorDisplayName } from '../../utils/iclVendor'
 import { db } from '../client'
 import { b2b_orders } from '../schema/b2bOrders'
 import { b2c_orders } from '../schema/b2cOrders'
@@ -6361,6 +6361,7 @@ export interface ShipmentParams {
   selected_rate_card_id?: string
   selected_max_slab_weight?: number
   courier_option_key?: string
+  international_service_type?: string
   amazon_request_token?: string
   amazon_rate_id?: string
   amazon_service_id?: string
@@ -9249,7 +9250,10 @@ export const createB2CShipmentService = async (
       const content = items.map((item) => String(item.name || '').trim()).filter(Boolean).join(', ').slice(0, 200) || 'General merchandise'
       const invoiceNumber = String(params.invoice_number || params.order_number).trim()
       const invoiceDate = dayjs(params.invoice_date || params.order_date || new Date()).format('DD/MM/YYYY')
-      const serviceName = String(process.env.ICL_SERVICE_NAME || 'INTERNATIONAL PRIORITY').trim()
+      const selectedInternationalCourier = String(params.courier_partner || 'ICL International').trim()
+      const serviceName = String(
+        params.international_service_type || process.env.ICL_SERVICE_NAME || 'INTERNATIONAL PRIORITY',
+      ).trim()
       const [shipperKyc] = await db
         .select({
           gstin: kyc.gstin,
@@ -9311,7 +9315,7 @@ export const createB2CShipmentService = async (
         discount: 0,
         prepaidAmount: 0,
         orderType: 'prepaid',
-        courierName: 'ICL International',
+        courierName: selectedInternationalCourier,
         courierId: String(params.courier_id || 9102),
         companyName: String(params.company?.name || params.pickup?.warehouse_name || 'Shipper'),
         companyGST: String(params.company?.gst || ''),
@@ -9337,7 +9341,7 @@ export const createB2CShipmentService = async (
         params.consignee?.address,
         params.consignee?.address_2 || params.consignee?.locality,
       )
-      const iclVendorCode = getIclVendorCode()
+      const iclVendorCode = getIclVendorCodeForCourier(selectedInternationalCourier)
       const iclVendorName = getIclVendorDisplayName(iclVendorCode)
       const iclPayload = {
         CustomerRefNo: params.order_number,

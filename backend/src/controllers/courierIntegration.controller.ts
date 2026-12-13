@@ -35,9 +35,9 @@ import {
 import { calculateGstBreakup } from '../utils/gst'
 import { BOOKING_WALLET_GST_PERCENT } from '../utils/bookingWalletDebit'
 import { extractOrderAmountFromBody } from '../utils/orderAmount'
-import { getInternationalRateQuote } from './admin/internationalRates.controller'
+import { getInternationalRateQuotes } from './admin/internationalRates.controller'
 import { readConnectionStatus } from '../models/services/internationalCourierCatalog.service'
-import { getIclVendorCode, getIclVendorDisplayName } from '../utils/iclVendor'
+import { getIclVendorCodeForCourier, getIclVendorDisplayName } from '../utils/iclVendor'
 import {
   getManualB2BRateOptions,
   getManualB2CRateOptions,
@@ -692,40 +692,55 @@ const getInternationalCourierOptions = async (
   const connection = readConnectionStatus(credential?.metadata)
   if (!iclCourier?.isEnabled || !connection.connected) return []
 
-  const rate = await getInternationalRateQuote(deliveryCountry, 'ICL International')
-  if (!rate) return []
+  const preferredCourier = String(
+    body.international_courier ?? body.internationalCourier ?? '',
+  ).trim()
+  const allRates = await getInternationalRateQuotes(deliveryCountry)
+  const rates = preferredCourier
+    ? allRates.filter((rate) => rate.courierName.toLowerCase() === preferredCourier.toLowerCase())
+    : allRates
+  if (!rates.length) return []
 
   const rawWeight = Number(body.weight || 0)
-  const weightKg = Math.max(0.001, rawWeight > 50 ? rawWeight / 1000 : rawWeight)
-  const excessKg = Math.max(0, weightKg - Number(rate.baseWeightKg || 0.5))
-  const billedExcessKg = Math.ceil(excessKg * 2) / 2
-  const freight = Number(rate.baseRate) + billedExcessKg * Number(rate.additionalRatePerKg)
-  const fuel = freight * (Number(rate.fuelSurchargePercent) / 100)
-  const insurance = Number(orderAmount || 0) * (Number(rate.insurancePercent) / 100)
-  const preTax = freight + fuel + Number(rate.handlingFee) + Number(rate.customsClearanceFee) + insurance
-  const tax = preTax * (Number(rate.taxPercent) / 100)
-  const total = Math.round((preTax + tax) * 100) / 100
+  const actualWeightKg = Math.max(0.001, rawWeight > 50 ? rawWeight / 1000 : rawWeight)
+  const pieces = Math.max(1, Number(body.piece_count ?? body.pieces ?? 1) || 1)
+  const volumetricWeightKg = (
+    Math.max(0, Number(body.length || 0)) *
+    Math.max(0, Number(body.breadth ?? body.width ?? 0)) *
+    Math.max(0, Number(body.height || 0)) * pieces
+  ) / 5000
+  const weightKg = Math.max(actualWeightKg, volumetricWeightKg)
   const prepaidOnly = String(body.payment_type || '').toLowerCase() !== 'cod'
-  const vendorCode = getIclVendorCode()
-  const vendorName = getIclVendorDisplayName(vendorCode)
 
-  return [{
+  return rates.map((rate) => {
+    const excessKg = Math.max(0, weightKg - Number(rate.baseWeightKg || 0.5))
+    const billedExcessKg = Math.ceil(excessKg * 2) / 2
+    const freight = Number(rate.baseRate) + billedExcessKg * Number(rate.additionalRatePerKg)
+    const fuel = freight * (Number(rate.fuelSurchargePercent) / 100)
+    const insurance = Number(orderAmount || 0) * (Number(rate.insurancePercent) / 100)
+    const preTax = freight + fuel + Number(rate.handlingFee) + Number(rate.customsClearanceFee) + insurance
+    const tax = preTax * (Number(rate.taxPercent) / 100)
+    const total = Math.round((preTax + tax) * 100) / 100
+    const vendorCode = getIclVendorCodeForCourier(rate.courierName)
+
+    return {
     id: 9102,
     courier_id: 9102,
-    name: vendorName,
-    displayName: vendorName,
+    name: rate.courierName,
+    displayName: rate.courierName,
     service_label: `${rate.serviceType} · ${rate.countryName}`,
     booking_provider: 'ICL International',
+    underlying_courier: getIclVendorDisplayName(vendorCode),
     vendor_code: vendorCode,
     courier_option_key: `9102__icl__${rate.id}`,
     integration_type: 'icl',
     serviceProvider: 'icl',
-    edd: '5-10 Days',
+    edd: '5-12 Days',
     cod: false,
     prepaid: true,
     booking_available: prepaidOnly,
     can_book: prepaidOnly,
-    booking_blocked_reason: prepaidOnly ? null : 'ICL international shipments must be prepaid.',
+    booking_blocked_reason: prepaidOnly ? null : 'International shipments must be prepaid.',
     rate: total,
     freight_charges: total,
     other_charges: 0,
@@ -734,9 +749,19 @@ const getInternationalCourierOptions = async (
     total_charges: total,
     wallet_debit_amount: total,
     chargeable_weight: Math.round(weightKg * 1000),
-    localRates: { forward: { rate: total, chargeable_weight: Math.round(weightKg * 1000) } },
+    volumetric_weight: Math.round(volumetricWeightKg * 1000),
+    zone_code: rate.zoneCode,
+    zone_name: rate.zoneName,
+    localRates: {
+      forward: {
+        rate: total,
+        chargeable_weight: Math.round(weightKg * 1000),
+        volumetric_weight: Math.round(volumetricWeightKg * 1000),
+      },
+    },
     international_rate: rate,
-  }]
+    }
+  }).sort((a, b) => a.total_charges - b.total_charges)
 }
 
 export const fetchAvailableCouriers = async (req: Request, res: Response) => {

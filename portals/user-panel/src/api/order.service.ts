@@ -87,6 +87,7 @@ export interface CreateShipmentParams {
   chargedWeight?: number | null
   volumetricWeight?: number | null
   courier_option_key?: string
+  international_service_type?: string
   amazon_request_token?: string
   amazon_rate_id?: string
   amazon_service_id?: string

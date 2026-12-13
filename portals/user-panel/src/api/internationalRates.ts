@@ -38,3 +38,14 @@ export const quoteInternationalRates = async (payload: InternationalQuoteInput) 
   const { data } = await api.post('/international/quote', payload)
   return data as { data: InternationalQuote[]; meta: Record<string, number | string> }
 }
+
+export type InternationalCourierCatalogItem = {
+  courierName: string
+  serviceType: string
+  destinations: number
+}
+
+export const getInternationalCourierCatalog = async () => {
+  const { data } = await api.get('/international/couriers')
+  return (data?.data || []) as InternationalCourierCatalogItem[]
+}

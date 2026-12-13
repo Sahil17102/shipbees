@@ -129,6 +129,8 @@ export type B2CFormData = {
   zone?: string
   zoneId?: string
   internationalBusinessType?: string
+  internationalCourierName?: string
+  internationalServiceType?: string
   internationalCommercial?: boolean
   internationalSelfInvoice?: boolean
   invoiceTerms?: string
@@ -191,6 +193,8 @@ export default function B2COrderFormSteps({
       orderType: shipmentScope === 'international' ? 'prepaid' : getDefaultOrderType(),
       selectedMaxSlabWeight: null,
       country: shipmentScope === 'domestic' ? 'India' : '',
+      internationalCourierName: '',
+      internationalServiceType: '',
     },
   })
 
@@ -626,6 +630,7 @@ export default function B2COrderFormSteps({
         courier_id: Number(data.courierPartnerId),
         courier_partner: data.courierPartner,
         courier_option_key: data.courierOptionKey,
+        international_service_type: data.internationalServiceType,
         amazon_request_token: amazonRequestToken,
         amazon_rate_id: amazonRateId,
         amazon_service_id: amazonServiceId,
@@ -682,6 +687,9 @@ export default function B2COrderFormSteps({
         'breadth',
         'height',
       ]
+      if (shipmentScope === 'international') {
+        step1Fields.push('internationalCourierName')
+      }
 
       const baseValid = await trigger(step1Fields)
       if (!baseValid) return false

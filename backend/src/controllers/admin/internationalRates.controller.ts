@@ -168,6 +168,44 @@ export const getInternationalRateQuote = async (country: string, courierName: st
   return result.rows[0] ? serialize(result.rows[0]) : null
 }
 
+export const getInternationalRateQuotes = async (country: string) => {
+  await ensureTableAndDefaults()
+  const normalizedCountry = String(country || '').trim()
+  if (!normalizedCountry) return []
+  const result = await pool.query(
+    `select r.*, z.code as zone_code, z.name as zone_name
+     from shipray_international_rate_cards r
+     left join shipray_international_zones z on z.id = r.zone_id
+     where r.is_active = true
+       and (upper(r.country_code) = upper($1) or lower(r.country_name) = lower($1))
+     order by r.courier_name, r.service_type`,
+    [normalizedCountry],
+  )
+  return result.rows.map(serialize)
+}
+
+export const listInternationalCourierCatalog = async (_req: Request, res: Response) => {
+  try {
+    await ensureTableAndDefaults()
+    const result = await pool.query(
+      `select courier_name, service_type, count(*)::int as destinations
+       from shipray_international_rate_cards
+       where is_active = true
+       group by courier_name, service_type
+       order by courier_name, service_type`,
+    )
+    return res.json({
+      data: result.rows.map((row: any) => ({
+        courierName: row.courier_name,
+        serviceType: row.service_type,
+        destinations: Number(row.destinations),
+      })),
+    })
+  } catch (error: any) {
+    return res.status(500).json({ message: error?.message || 'Unable to load international couriers' })
+  }
+}
+
 const toNumber = (value: unknown, field: string, min = 0, max = Number.MAX_SAFE_INTEGER) => {
   const parsed = Number(value)
   if (!Number.isFinite(parsed) || parsed < min || parsed > max) {
