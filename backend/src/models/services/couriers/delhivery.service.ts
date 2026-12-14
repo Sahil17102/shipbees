@@ -79,6 +79,17 @@ export const buildDelhiveryWarehouseAlias = (name: unknown, stableKey?: unknown)
   return `${baseName.slice(0, maxBaseLength).trim()}-${suffix}`
 }
 
+// Delhivery documents a 256-character field limit and rejects these characters in
+// manifestation data. Normalize merchant-entered text before it reaches their API so
+// one product/address cannot make an otherwise valid seller shipment fail internally.
+export const sanitizeDelhiveryManifestText = (value: unknown, maxLength = 256): string =>
+  String(value ?? '')
+    .trim()
+    .replace(/[&%#;\\]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .slice(0, maxLength)
+    .trim()
+
 const DELHIVERY_LTL_TOKEN_REFRESH_BUFFER_MS = 5 * 60 * 1000
 const DELHIVERY_LTL_TOKEN_FALLBACK_LIFETIME_MS = 24 * 60 * 60 * 1000
 
@@ -2836,6 +2847,8 @@ export class DelhiveryService {
         if (!value) return ''
         return String(value).trim()
       }
+      const sanitizeManifestText = (value?: unknown, maxLength = 256) =>
+        sanitizeDelhiveryManifestText(value, maxLength)
       const sanitizePhone = (value?: string | null) => {
         const digits = String(value || '').replace(/\\D/g, '')
         return digits.length >= 10 ? digits.slice(-10) : digits
@@ -2911,12 +2924,14 @@ export class DelhiveryService {
           ? pickupAddressParts.join(', ')
           : sanitizeString(pickup.warehouse_name)
 
-      const sellerName = sanitizeString(params.company?.name || pickup.name || 'Shipray')
-      const sellerGst = sanitizeString(params.company?.gst || pickup.gst_number || '')
+      const sellerName = sanitizeManifestText(params.company?.name || pickup.name || 'Shipray')
+      const sellerGst = sanitizeManifestText(params.company?.gst || pickup.gst_number || '', 32)
       const productNames = orderItems
-        .map((item) => sanitizeString(item?.name))
+        .map((item) => sanitizeManifestText(item?.name, 100))
         .filter((name) => name.length > 0)
-      const productsDesc = productNames.length ? productNames.join(', ') : 'General Merchandise'
+      const productsDesc = sanitizeManifestText(
+        productNames.length ? productNames.join(', ') : 'General Merchandise',
+      )
 
       const consigneePhone = sanitizePhone(consignee.phone)
       if (!consigneePhone) {
@@ -2956,26 +2971,26 @@ export class DelhiveryService {
       const manifestShipment: Record<string, any> = {
         order: orderNumber,
         order_date: orderDate,
-        name: sanitizeString(consignee.name),
+        name: sanitizeManifestText(consignee.name),
         phone: consigneePhone,
-        add: sanitizeString(consignee.address),
-        city: sanitizeString(consignee.city),
-        state: sanitizeString(consignee.state),
+        add: sanitizeManifestText(consignee.address),
+        city: sanitizeManifestText(consignee.city),
+        state: sanitizeManifestText(consignee.state),
         pin: sanitizePincode(consignee.pincode),
         country: 'India',
         payment_mode: paymentMode,
         cod_amount: codAmount,
         total_amount: orderAmount,
         products_desc: productsDesc,
-        hsn_code: hsnCodes.join(', '),
+        hsn_code: sanitizeManifestText(hsnCodes.join(', '), 100),
         weight: packageWeightGrams,
         shipment_length: Number(params.package_length ?? 10),
         shipment_width: Number(params.package_breadth ?? 10),
         shipment_height: Number(params.package_height ?? 10),
         seller_name: sellerName,
-        seller_add: pickupAddress,
-        seller_city: sanitizeString(pickup.city),
-        seller_state: sanitizeString(pickup.state),
+        seller_add: sanitizeManifestText(pickupAddress),
+        seller_city: sanitizeManifestText(pickup.city),
+        seller_state: sanitizeManifestText(pickup.state),
         seller_pin: sanitizePincode(pickup.pincode),
         seller_phone: pickupPhone,
         seller_gst_tin: sellerGst,
@@ -2983,16 +2998,16 @@ export class DelhiveryService {
         invoice_reference: resolvedInvoiceNumber,
         invoice_date: invoiceDate,
         pickup_location: pickupLocationName,
-        pickup_address: pickupAddress,
-        pickup_city: sanitizeString(pickup.city),
-        pickup_state: sanitizeString(pickup.state),
+        pickup_address: sanitizeManifestText(pickupAddress),
+        pickup_city: sanitizeManifestText(pickup.city),
+        pickup_state: sanitizeManifestText(pickup.state),
         pickup_pin: sanitizePincode(pickup.pincode),
         pickup_phone: pickupPhone,
         pickup_country: 'India',
         pickup_date: pickupDate || undefined,
         pickup_time: pickupTime || undefined,
         shipping_mode: shippingMode,
-        client_name: this.clientName || sellerName,
+        client_name: sanitizeManifestText(this.clientName || sellerName),
         client_gst_tin: sellerGst,
         waybill: waybill || undefined,
       }
@@ -3084,11 +3099,17 @@ export class DelhiveryService {
           pickup_pin: sanitizePincode(pickup.pincode),
         })
 
-        await this.createWarehouse({
+        const pickupEmailCandidate = sanitizeString(
+          (pickup as any).email || (pickup as any).contactEmail,
+        ).toLowerCase()
+        const warehouseResponse = await this.createWarehouse({
           name: payload.pickup_location.name,
           registered_name: sellerName,
           phone: pickupPhone,
-          address: pickupAddress,
+          email: /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(pickupEmailCandidate)
+            ? pickupEmailCandidate
+            : 'noreply@shipbees.in',
+          address: sanitizeManifestText(pickupAddress),
           city: sanitizeString(pickup.city),
           pin: sanitizePincode(pickup.pincode),
           country: sanitizeString(pickup.country) || 'India',
@@ -3098,6 +3119,13 @@ export class DelhiveryService {
           return_state: sanitizeString(returnAddress?.state || pickup.state),
           return_country: sanitizeString(returnAddress?.country || pickup.country) || 'India',
         })
+
+        if (!warehouseResponse || warehouseResponse.success === false) {
+          const warehouseFailure =
+            extractProviderErrorMessage(warehouseResponse) ||
+            'Delhivery did not activate the pickup warehouse.'
+          throw new HttpError(502, warehouseFailure)
+        }
 
         res = await this.postFormEncoded('/api/cmu/create.json', payload)
         responseData = res.data
@@ -3147,16 +3175,21 @@ export class DelhiveryService {
         responseData?.serviceable === false ||
         !successPackage
       ) {
-        console.error('❌ Delhivery manifest rejected', {
-          order: orderNumber,
-          response: responseData,
-          packageFailures: packageFailuresWithRemarks,
-        })
+        console.error(
+          '❌ Delhivery manifest rejected',
+          JSON.stringify(
+            {
+              order: orderNumber,
+              upload_wbn: responseData?.upload_wbn ?? null,
+              response: responseData,
+              packageFailures: packageFailuresWithRemarks,
+            },
+            null,
+            2,
+          ),
+        )
 
         const failureReason =
-          responseData?.message ||
-          responseData?.status_message ||
-          normalizeRemarks(responseData?.rmk).join(' | ') ||
           packageFailuresWithRemarks
             .map((pkg) => {
               const joinedRemarks = pkg.remarks.join(' | ')
@@ -3170,6 +3203,9 @@ export class DelhiveryService {
             })
             .filter(Boolean)
             .join(' | ') ||
+          responseData?.message ||
+          responseData?.status_message ||
+          normalizeRemarks(responseData?.rmk).join(' | ') ||
           'Delhivery reported a failure during shipment creation.'
         throw new DelhiveryManifestError(502, failureReason, responseData)
       }

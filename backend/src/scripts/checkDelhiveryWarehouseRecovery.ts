@@ -3,6 +3,7 @@ import {
   buildDelhiveryWarehouseAlias,
   DelhiveryService,
   isDelhiveryClientWarehouseMissingResponse,
+  sanitizeDelhiveryManifestText,
 } from '../models/services/couriers/delhivery.service'
 
 async function main() {
@@ -27,6 +28,11 @@ async function main() {
     buildDelhiveryWarehouseAlias('kajal', 'be6852e3-1500-4598-b725-86d91290954e'),
     'the same nickname at two seller addresses must not share a Delhivery warehouse',
   )
+  assert.equal(
+    sanitizeDelhiveryManifestText('Fragile & glass # 100%; handle\\care'),
+    'Fragile glass 100 handle care',
+  )
+  assert.equal(sanitizeDelhiveryManifestText('x'.repeat(300)).length, 256)
 
   const service = new DelhiveryService() as any
   const requests: unknown[] = []
@@ -94,6 +100,7 @@ async function main() {
   assert.equal(warehouses.length, 1, 'missing pickup warehouse must be registered once')
   assert.equal(warehouses[0].name, 'Sahil Mittal-be6852e315')
   assert.equal(warehouses[0].pin, '126116')
+  assert.equal(warehouses[0].email, 'noreply@shipbees.in')
   assert.equal(result.packages[0].waybill, 'TEST-AWB-1')
 
   console.log('Delhivery warehouse recovery check passed')
