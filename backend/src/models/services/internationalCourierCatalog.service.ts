@@ -12,16 +12,21 @@ const INTERNATIONAL_COURIERS = [
 
 export const ensureInternationalCourierCatalog = async () => {
   for (const courier of INTERNATIONAL_COURIERS) {
+    const [existing] = await db.select({ id: couriers.id })
+      .from(couriers)
+      .where(eq(couriers.id, courier.id))
+      .limit(1)
+    if (existing) {
+      await db.update(couriers).set({
+        name: courier.name,
+        serviceProvider: courier.serviceProvider,
+      }).where(eq(couriers.id, courier.id))
+      continue
+    }
     await db.insert(couriers).values({
       ...courier,
       isEnabled: true,
       businessType: ['b2c', 'b2b'],
-    }).onConflictDoUpdate({
-      target: couriers.id,
-      set: {
-        name: courier.name,
-        serviceProvider: courier.serviceProvider,
-      },
     })
   }
 }
