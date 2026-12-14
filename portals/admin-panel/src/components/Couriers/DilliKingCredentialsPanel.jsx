@@ -41,17 +41,17 @@ const DilliKingCredentialsPanel = ({ credentials }) => {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['courierCredentials'] })
       setForm((current) => ({ ...current, password: '' }))
-      toast({ title: 'DilliKing credentials saved securely', status: 'success' })
+      toast({ title: 'Self Network credentials saved securely', status: 'success' })
     },
-    onError: (error) => toast({ title: 'Could not save DilliKing credentials', description: error.message, status: 'error' }),
+    onError: (error) => toast({ title: 'Could not save Self Network credentials', description: error.message, status: 'error' }),
   })
   const testMutation = useMutation({
     mutationFn: testDilliKingCredentials,
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['courierCredentials'] })
-      toast({ title: 'DilliKing authentication successful', status: 'success' })
+      toast({ title: 'Self Network authentication successful', status: 'success' })
     },
-    onError: (error) => toast({ title: 'DilliKing authentication failed', description: error.message, status: 'error' }),
+    onError: (error) => toast({ title: 'Self Network authentication failed', description: error.message, status: 'error' }),
   })
   const trackingMutation = useMutation({
     mutationFn: trackDilliKingShipment,
@@ -64,7 +64,7 @@ const DilliKingCredentialsPanel = ({ credentials }) => {
       <Flex justify="space-between" align={{ base: 'flex-start', md: 'center' }} gap={3} mb={5} direction={{ base: 'column', md: 'row' }}>
         <Flex align="center" gap={3}>
           <Flex w="40px" h="40px" borderRadius="lg" bg="purple.600" color="white" align="center" justify="center"><IconPlaneDeparture size={22} /></Flex>
-          <Box><Text fontWeight="800">DilliKing International API</Text><Text fontSize="sm" color="gray.600">Token login · AWB generation · live tracking</Text></Box>
+          <Box><Text fontWeight="800">Self Network API</Text><Text fontSize="sm" color="gray.600">Token login · AWB generation · live tracking</Text></Box>
         </Flex>
         <Badge colorScheme={credentials?.connected ? 'green' : credentials?.configured ? 'orange' : 'red'} px={3} py={1} borderRadius="full">
           {credentials?.connected ? 'Connected' : credentials?.configured ? 'Test required' : 'Setup required'}
@@ -85,7 +85,7 @@ const DilliKingCredentialsPanel = ({ credentials }) => {
       <Box bg="white" borderRadius="lg" p={4} mt={5} borderWidth="1px" borderColor="purple.100">
         <Text fontWeight="700" mb={3}>Tracking test</Text>
         <Flex gap={3} direction={{ base: 'column', md: 'row' }}>
-          <Input value={airwayBill} onChange={(e) => setAirwayBill(e.target.value)} placeholder="Enter DilliKing AWB" />
+          <Input value={airwayBill} onChange={(e) => setAirwayBill(e.target.value)} placeholder="Enter Self Network AWB" />
           <Button leftIcon={<IconRoute size={17} />} colorScheme="blue" minW="150px" onClick={() => trackingMutation.mutate(airwayBill)} isLoading={trackingMutation.isPending} isDisabled={!airwayBill.trim()}>Track AWB</Button>
         </Flex>
         {tracking && <VStack align="stretch" spacing={1} mt={4} p={3} bg="gray.50" borderRadius="md"><Text fontSize="xs" fontWeight="700" color="gray.500">LATEST API RESPONSE</Text><Text fontSize="sm" whiteSpace="pre-wrap">{JSON.stringify(tracking, null, 2)}</Text></VStack>}

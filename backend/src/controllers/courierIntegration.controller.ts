@@ -683,26 +683,40 @@ const getInternationalCourierOptions = async (
   ).trim() || 'India'
   if (deliveryCountry.toLowerCase() === 'india') return null
 
-  const [[iclCourier], [credential]] = await Promise.all([
-    db.select({ id: couriers.id, name: couriers.name, isEnabled: couriers.isEnabled })
+  const [catalogCouriers, credentials] = await Promise.all([
+    db.select({ id: couriers.id, name: couriers.name, serviceProvider: couriers.serviceProvider, isEnabled: couriers.isEnabled })
       .from(couriers)
-      .where(and(eq(couriers.id, 9102), eq(couriers.serviceProvider, 'icl')))
-      .limit(1),
-    db.select({ metadata: courier_credentials.metadata })
+      .where(and(
+        sql`${couriers.id} in (9101, 9102)`,
+        sql`${couriers.serviceProvider} in ('dilliking', 'icl')`,
+      )),
+    db.select({ provider: courier_credentials.provider, metadata: courier_credentials.metadata })
       .from(courier_credentials)
-      .where(eq(courier_credentials.provider, 'icl'))
-      .limit(1),
+      .where(inArray(courier_credentials.provider, ['dilliking', 'icl'])),
   ])
-  const connection = readConnectionStatus(credential?.metadata)
-  if (!iclCourier?.isEnabled || !connection.connected) return []
+  const connectedProviders = new Set(
+    credentials
+      .filter((credential) => readConnectionStatus(credential.metadata).connected)
+      .map((credential) => credential.provider),
+  )
+  const activeCouriers = catalogCouriers.filter((courier) =>
+    courier.isEnabled && connectedProviders.has(courier.serviceProvider),
+  )
+  if (!activeCouriers.length) return []
 
   const preferredCourier = String(
     body.international_courier ?? body.internationalCourier ?? '',
   ).trim()
+  const preferredService = String(
+    body.international_service_type ?? body.internationalServiceType ?? '',
+  ).trim()
   const allRates = await getInternationalRateQuotes(deliveryCountry)
-  const rates = preferredCourier
-    ? allRates.filter((rate) => rate.courierName.toLowerCase() === preferredCourier.toLowerCase())
+  const courierRates = preferredCourier
+    ? allRates.filter((rate) => getInternationalCourierDisplayName(rate.courierName).toLowerCase() === preferredCourier.toLowerCase() || rate.courierName.toLowerCase() === preferredCourier.toLowerCase())
     : allRates
+  const rates = preferredService
+    ? courierRates.filter((rate) => rate.serviceType.toLowerCase() === preferredService.toLowerCase())
+    : courierRates
   if (!rates.length) return []
 
   const rawWeight = Number(body.weight || 0)
@@ -716,7 +730,9 @@ const getInternationalCourierOptions = async (
   const weightKg = Math.max(actualWeightKg, volumetricWeightKg)
   const prepaidOnly = String(body.payment_type || '').toLowerCase() !== 'cod'
 
-  return rates.map((rate) => {
+  return rates.filter((rate) => activeCouriers.some((courier) =>
+    courier.serviceProvider === (rate.courierName.toLowerCase() === 'dilliking' ? 'dilliking' : 'icl'),
+  )).map((rate) => {
     const excessKg = Math.max(0, weightKg - Number(rate.baseWeightKg || 0.5))
     const billedExcessKg = Math.ceil(excessKg * 2) / 2
     const freight = Number(rate.baseRate) + billedExcessKg * Number(rate.additionalRatePerKg)
@@ -727,18 +743,23 @@ const getInternationalCourierOptions = async (
     const total = Math.round((preTax + tax) * 100) / 100
     const vendorCode = getIclVendorCodeForCourier(rate.courierName)
 
+    const isDilliKing = rate.courierName.toLowerCase() === 'dilliking'
+    const courierId = isDilliKing ? 9101 : 9102
+    const provider = isDilliKing ? 'dilliking' : 'icl'
+    const displayName = getInternationalCourierDisplayName(rate.courierName)
+
     return {
-    id: 9102,
-    courier_id: 9102,
-    name: getInternationalCourierDisplayName(rate.courierName),
-    displayName: getInternationalCourierDisplayName(rate.courierName),
+    id: courierId,
+    courier_id: courierId,
+    name: displayName,
+    displayName,
     service_label: `${rate.serviceType} · ${rate.countryName}`,
-    booking_provider: 'FedEx',
+    booking_provider: displayName,
     underlying_courier: getIclVendorDisplayName(vendorCode),
     vendor_code: vendorCode,
-    courier_option_key: `9102__icl__${rate.id}`,
-    integration_type: 'icl',
-    serviceProvider: 'icl',
+    courier_option_key: `${courierId}__${provider}__${rate.id}`,
+    integration_type: provider,
+    serviceProvider: provider,
     edd: '5-12 Days',
     cod: false,
     prepaid: true,

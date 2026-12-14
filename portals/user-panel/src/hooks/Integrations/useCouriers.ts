@@ -65,6 +65,7 @@ export interface UseAvailableCouriersParams {
   shadowfax_forward_mode?: 'marketplace' | 'warehouse'
   shadowfax_service_mode?: 'regular' | 'surface'
   international_courier?: string
+  international_service_type?: string
 }
 
 export const useAvailableCouriers = (params: UseAvailableCouriersParams) => {
@@ -138,6 +139,7 @@ export const useAvailableCouriers = (params: UseAvailableCouriersParams) => {
       params?.freight_mode,
       params?.rov_type,
       params?.international_courier,
+      params?.international_service_type,
     ],
     queryFn: () =>
       fetchAvailableCouriers({
@@ -171,6 +173,7 @@ export const useAvailableCouriers = (params: UseAvailableCouriersParams) => {
         freight_mode: params.freight_mode,
         rov_type: params.rov_type,
         international_courier: params.international_courier,
+        international_service_type: params.international_service_type,
         breadth,
         height,
       }),
@@ -222,6 +225,7 @@ export const useAvailableCouriersMutation = () => {
         freight_mode: params.freight_mode,
         rov_type: params.rov_type,
         international_courier: params.international_courier,
+        international_service_type: params.international_service_type,
       })
     },
     retry: 1,

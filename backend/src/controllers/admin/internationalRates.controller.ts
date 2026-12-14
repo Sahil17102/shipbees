@@ -30,6 +30,15 @@ const couriers = [
   { name: 'Aramex', service: 'Priority Parcel Express', multiplier: 0.94 },
 ]
 
+const getDilliKingServices = (countryCode: string) => {
+  const code = String(countryCode || '').toUpperCase()
+  if (code === 'AU') return ['Australia Direct']
+  if (code === 'NZ') return ['New Zealand Direct']
+  if (code === 'CA') return ['Toronto']
+  if (code === 'GB') return ['UK']
+  return ['International Express']
+}
+
 const regionBase: Record<string, number> = {
   Europe: 2150,
   'North America': 2350,
@@ -98,14 +107,30 @@ const ensureTableAndDefaults = async () => {
   const rows: string[] = []
   countries.forEach(([code, name, region], countryIndex) => {
     couriers.forEach((courier, courierIndex) => {
+      const services = courier.name === 'DilliKing' ? getDilliKingServices(code) : [courier.service]
+      services.forEach((service) => {
       const offset = (countryIndex % 5) * 55
       const baseRate = Math.round((regionBase[region] + offset) * courier.multiplier)
       const extraRate = Math.round(baseRate * 0.72)
       const start = values.length
-      values.push(code, name, region, courier.name, courier.service, baseRate, extraRate, 18 + courierIndex * 1.5, 125 + courierIndex * 25)
+      values.push(code, name, region, courier.name, service, baseRate, extraRate, 18 + courierIndex * 1.5, 125 + courierIndex * 25)
       rows.push(`($${start + 1}, $${start + 2}, $${start + 3}, $${start + 4}, $${start + 5}, 'INR', 0.50, $${start + 6}, $${start + 7}, $${start + 8}, $${start + 9}, 350, 1, 18, 'DDU', true)`)
+      })
     })
   })
+
+  await pool.query(`
+    update shipray_international_rate_cards
+       set service_type = case country_code
+         when 'AU' then 'Australia Direct'
+         when 'NZ' then 'New Zealand Direct'
+         when 'CA' then 'Toronto'
+         when 'GB' then 'UK'
+         else 'International Express'
+       end
+     where lower(courier_name) = 'dilliking'
+       and service_type = 'International Express'
+  `)
 
   await pool.query(
     `insert into shipray_international_rate_cards
@@ -117,6 +142,7 @@ const ensureTableAndDefaults = async () => {
      on conflict (country_code, courier_name, service_type) do nothing`,
     values,
   )
+
 
 
   const seedState = await pool.query(

@@ -71,7 +71,7 @@ const ServiceProviders = () => {
           ) : (
             providers.map((p) => (
               <Tr key={p.serviceProvider}>
-                <Td textTransform="capitalize">{p.serviceProvider === 'icl' ? 'FedEx' : p.serviceProvider}</Td>
+                <Td textTransform="capitalize">{p.serviceProvider === 'icl' ? 'FedEx' : p.serviceProvider === 'dilliking' ? 'Self Network' : p.serviceProvider}</Td>
                 <Td isNumeric>{p.totalCouriers}</Td>
                 <Td isNumeric>{p.enabledCouriers}</Td>
                 <Td>

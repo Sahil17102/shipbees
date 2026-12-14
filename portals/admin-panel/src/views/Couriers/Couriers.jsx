@@ -77,7 +77,10 @@ const Couriers = () => {
   ]
 
   const renderers = {
-    serviceProvider: (value) => (String(value || '').toLowerCase() === 'icl' ? 'FedEx' : value),
+    serviceProvider: (value) => {
+      const normalized = String(value || '').toLowerCase()
+      return normalized === 'icl' ? 'FedEx' : normalized === 'dilliking' ? 'Self Network' : value
+    },
     connectionStatus: (value) => {
       const label = value === 'connected'
         ? 'Connected'

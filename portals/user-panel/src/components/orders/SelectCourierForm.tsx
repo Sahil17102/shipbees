@@ -51,6 +51,7 @@ export const SelectCourierForm = ({ shipment_type }: { shipment_type: 'b2b' | 'b
   const deliveryState = watch('state') ?? ''
   const deliveryCountry = watch('country') ?? 'India'
   const internationalCourier = watchFormValue('internationalCourierName') ?? ''
+  const internationalServiceType = watchFormValue('internationalServiceType') ?? ''
   const length = watch('length') ?? 0
   const breadth = watch('breadth') ?? 0
   const height = watch('height') ?? 0
@@ -187,6 +188,7 @@ export const SelectCourierForm = ({ shipment_type }: { shipment_type: 'b2b' | 'b
     ...(preferredShadowfaxForwardMode ? { shadowfax_forward_mode: preferredShadowfaxForwardMode } : {}),
     shadowfax_service_mode: selectedShadowfaxServiceMode ?? undefined,
     international_courier: internationalCourier || undefined,
+    international_service_type: internationalServiceType || undefined,
     ...(shipment_type === 'b2b'
       ? {
           length: b2bMaxLength,

@@ -91,6 +91,15 @@ const compactFieldSx = {
 const Money = ({ value }: { value: number }) =>
   value.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 
+const getSelfNetworkServices = (country: string) => {
+  const normalized = String(country || '').trim().toLowerCase()
+  if (normalized === 'australia') return ['Australia Direct']
+  if (normalized === 'new zealand') return ['New Zealand Direct']
+  if (normalized === 'canada') return ['Toronto']
+  if (normalized === 'united kingdom') return ['UK']
+  return ['International Express']
+}
+
 const ConsigneeFields = ({ control }: { control: Control<B2CFormData> }) => {
   const fields: Array<{
     name: keyof B2CFormData
@@ -201,7 +210,12 @@ export default function InternationalOrderLayout({
   const [courierCatalog, setCourierCatalog] = useState<InternationalCourierCatalogItem[]>([])
   const [catalogLoading, setCatalogLoading] = useState(true)
   const selectedCourierName = watch('internationalCourierName') || ''
+  const destinationCountry = watch('country') || ''
   const selectedCourier = courierCatalog.find((item) => item.courierName === selectedCourierName)
+  const selectedCourierIsSelfNetwork = selectedCourierName.toLowerCase() === 'dilliking'
+  const serviceOptions = selectedCourierIsSelfNetwork
+    ? getSelfNetworkServices(destinationCountry)
+    : [...new Set(courierCatalog.filter((item) => item.courierName === selectedCourierName).map((item) => item.serviceType))]
 
   useEffect(() => {
     let active = true
@@ -293,9 +307,13 @@ export default function InternationalOrderLayout({
                     helperText={fieldState.error?.message || (catalogLoading ? 'Loading active couriers...' : 'Choose any active international courier')}
                     onChange={(event) => {
                       const courierName = event.target.value
-                      const selected = courierCatalog.find((item) => item.courierName === courierName)
+                      const nextIsSelfNetwork = courierName.toLowerCase() === 'dilliking'
+                      const nextServices = nextIsSelfNetwork
+                        ? getSelfNetworkServices(destinationCountry)
+                        : [...new Set(courierCatalog.filter((item) => item.courierName === courierName).map((item) => item.serviceType))]
+                      const selected = courierCatalog.find((item) => item.courierName === courierName && item.serviceType === nextServices[0])
                       field.onChange(courierName)
-                      setValue('internationalServiceType', selected?.serviceType || '', { shouldValidate: true })
+                      setValue('internationalServiceType', selected?.serviceType || nextServices[0] || '', { shouldValidate: true })
                     }}
                     sx={compactFieldSx}
                   >
@@ -307,13 +325,30 @@ export default function InternationalOrderLayout({
                   </TextField>
                 )}
               />
-              <TextField
-                fullWidth
-                disabled
-                size="small"
-                label="Service"
-                value={selectedCourier?.serviceType || watch('internationalServiceType') || ''}
-                sx={compactFieldSx}
+              <Controller
+                name="internationalServiceType"
+                control={control}
+                rules={{ required: 'Select a service' }}
+                render={({ field, fieldState }) => (
+                  <TextField
+                    {...field}
+                    select
+                    fullWidth
+                    required
+                    size="small"
+                    label="Service"
+                    value={field.value || selectedCourier?.serviceType || ''}
+                    disabled={!selectedCourierName || serviceOptions.length === 0}
+                    error={!!fieldState.error}
+                    helperText={fieldState.error?.message}
+                    onChange={(event) => field.onChange(event.target.value)}
+                    sx={compactFieldSx}
+                  >
+                    {serviceOptions.map((service) => (
+                      <MenuItem key={service} value={service}>{service}</MenuItem>
+                    ))}
+                  </TextField>
+                )}
               />
               <TextField fullWidth disabled size="small" label="Product" value="DOX / NON-DOX" sx={compactFieldSx} />
               <Grid container spacing={0.65}>

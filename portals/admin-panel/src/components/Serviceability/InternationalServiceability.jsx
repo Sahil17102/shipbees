@@ -40,11 +40,12 @@ import { useDebounce } from '../../hooks/useDebounce'
 import { internationalServiceabilityService } from '../../services/internationalServiceability.service'
 
 const emptyRule = {
-  countryCode: '', countryName: '', region: 'Europe', courierName: 'DilliKing',
+  countryCode: '', countryName: '', region: 'Europe', courierName: 'Self Network',
   postalPattern: '', postalFormat: '', postalExample: '', coverageType: 'custom', isActive: true,
 }
 
 const flag = (code = '') => code.toUpperCase().split('').map((letter) => String.fromCodePoint(127397 + letter.charCodeAt(0))).join('')
+const displayCourierName = (value) => String(value || '').toLowerCase() === 'dilliking' ? 'Self Network' : value
 
 const InternationalServiceability = () => {
   const queryClient = useQueryClient()
@@ -178,7 +179,7 @@ const InternationalServiceability = () => {
             <Thead bg="gray.50"><Tr><Th>Country</Th><Th>Courier</Th><Th>Postal format</Th><Th>Example</Th><Th>Coverage</Th><Th>Status</Th><Th textAlign="right">Actions</Th></Tr></Thead>
             <Tbody>{filtered.map((rule) => <Tr key={rule.id}>
               <Td><Flex gap={2} align="center"><Text fontSize="lg">{flag(rule.countryCode)}</Text><Box><Text fontWeight="700">{rule.countryName}</Text><Text fontSize="xs" color="gray.500">{rule.region} · {rule.countryCode}</Text></Box></Flex></Td>
-              <Td>{rule.courierName}</Td><Td><Text fontWeight="600">{rule.postalFormat}</Text><Text fontFamily="mono" fontSize="xs" color="gray.500">{rule.postalPattern}</Text></Td><Td>{rule.postalExample}</Td>
+              <Td>{displayCourierName(rule.courierName)}</Td><Td><Text fontWeight="600">{rule.postalFormat}</Text><Text fontFamily="mono" fontSize="xs" color="gray.500">{rule.postalPattern}</Text></Td><Td>{rule.postalExample}</Td>
               <Td><Badge colorScheme="purple">{rule.coverageType}</Badge></Td><Td><Badge colorScheme={rule.isActive ? 'green' : 'gray'}>{rule.isActive ? 'Active' : 'Paused'}</Badge></Td>
               <Td textAlign="right"><Button size="xs" mr={2} leftIcon={<IconEdit size={14} />} onClick={() => openEdit(rule)}>Edit</Button><Button size="xs" colorScheme="red" variant="ghost" leftIcon={<IconTrash size={14} />} onClick={() => window.confirm(`Remove ${rule.countryName} postal rule?`) && deleteMutation.mutate(rule.id)}>Remove</Button></Td>
             </Tr>)}</Tbody>

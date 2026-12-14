@@ -124,6 +124,7 @@ import { EkartService } from './couriers/ekart.service'
 import { ShadowfaxService } from './couriers/shadowfax.service'
 import { XpressbeesService } from './couriers/xpressbees.service'
 import { IclInternationalService } from './couriers/iclInternational.service'
+import { DilliKingService } from './couriers/dilliking.service'
 import {
   buildIndiaPostArticleFromShipment,
   IndiaPostService,
@@ -8190,6 +8191,7 @@ export const createB2CShipmentService = async (
     provider_reference?: string
     provider_request_id?: string
     provider_service?: string
+    service_type?: string
     provider_mode?: string
     booking_provider?: string
     underlying_courier?: string
@@ -8229,13 +8231,14 @@ export const createB2CShipmentService = async (
       'amazon',
       'indiapost',
       'velocity',
+      'dilliking',
       'icl',
       'expressfly',
       'manual',
     ]
     if (!requestedIntegrationType || !allowedIntegrationTypes.includes(requestedIntegrationType)) {
       throw new Error(
-        `Invalid integration_type: ${params.integration_type}. Supported values: delhivery, ekart, xpressbees, shadowfax, amazon, indiapost, velocity, expressfly, icl, manual.`,
+        `Invalid integration_type: ${params.integration_type}. Supported values: delhivery, ekart, xpressbees, shadowfax, amazon, indiapost, velocity, dilliking, expressfly, icl, manual.`,
       )
     }
 
@@ -8247,6 +8250,7 @@ export const createB2CShipmentService = async (
       | 'amazon'
       | 'indiapost'
       | 'velocity'
+      | 'dilliking'
       | 'icl'
       | 'expressfly'
       | 'manual'
@@ -8265,6 +8269,8 @@ export const createB2CShipmentService = async (
                   ? 'India Post'
                   : integrationType === 'velocity'
                     ? 'Velocity Shipping'
+                  : integrationType === 'dilliking'
+                    ? 'Self Network'
                   : integrationType === 'icl'
                     ? 'FedEx'
                     : integrationType === 'expressfly'
@@ -9249,6 +9255,91 @@ export const createB2CShipmentService = async (
           warehouse_id: created.warehouse?._id || null,
           recovered_existing_awb: shipResponse?.recovered === true,
         },
+      }
+    } else if (integrationType === 'dilliking') {
+      if (isReverseShipment) {
+        throw new HttpError(400, 'Self Network international reverse booking is not supported.')
+      }
+      if (params.payment_type === 'cod') {
+        throw new HttpError(400, 'Self Network international shipments must be prepaid.')
+      }
+
+      const countryCodes: Record<string, string> = {
+        australia: 'AU', canada: 'CA', 'new zealand': 'NZ', 'united kingdom': 'GB', uk: 'GB',
+      }
+      const consigneeCountry = String(params.consignee?.country || '').trim()
+      const destinationCode = countryCodes[consigneeCountry.toLowerCase()] || consigneeCountry.toUpperCase()
+      if (!/^[A-Z]{2}$/.test(destinationCode) || destinationCode === 'IN') {
+        throw new HttpError(400, 'Select a valid international destination country for Self Network.')
+      }
+
+      const items = Array.isArray(params.order_items) ? params.order_items : []
+      const pieces = Math.max(1, items.reduce((sum, item) => sum + Number(item.qty ?? item.quantity ?? 1), 0))
+      const shipmentValue = Math.max(1, Number(params.order_amount || items.reduce(
+        (sum, item) => sum + Number(item.price || 0) * Number(item.qty ?? item.quantity ?? 1),
+        0,
+      )))
+      const weightKg = Math.max(0.001, normalizeServiceabilityWeightToGrams(params.package_weight ?? params.weight ?? 0) / 1000)
+      const serviceName = String(params.international_service_type || 'International Express').trim()
+      const toParty = (party: any, fallbackName: string, fallbackCountry: string) => ({
+        name: String(party?.name || fallbackName).trim(),
+        company: String(party?.company_name || '').trim(),
+        address: [party?.address, party?.address_2].map((value) => String(value || '').trim()).filter(Boolean).join(', '),
+        city: String(party?.city || '').trim(),
+        state: String(party?.state || '').trim(),
+        postal_code: String(party?.pincode || '').trim(),
+        country: String(party?.country || fallbackCountry).trim(),
+        phone: String(party?.phone || '').trim(),
+        email: String(party?.email || '').trim(),
+      })
+      const dillikingPayload = {
+        destination_country: destinationCode,
+        service: serviceName,
+        currency: 'INR',
+        shipment_value: shipmentValue,
+        pieces,
+        shipper: toParty(params.pickup, params.company?.name || 'Shipper', 'IN'),
+        consignee: toParty(params.consignee, 'Consignee', destinationCode),
+        boxes: [{
+          length: Number(params.package_length ?? params.length ?? 1) || 1,
+          width: Number(params.package_breadth ?? params.breadth ?? 1) || 1,
+          height: Number(params.package_height ?? params.height ?? 1) || 1,
+          weight: weightKg,
+          quantity: pieces,
+        }],
+        items: items.map((item) => ({
+          name: String(item.name || 'Product').trim() || 'Product',
+          sku: String(item.sku || '').trim(),
+          quantity: Math.max(1, Number(item.qty ?? item.quantity ?? 1) || 1),
+          price: Math.max(0, Number(item.price || 0) || 0),
+          hs_code: String(item.hsn || item.hsnCode || '').trim(),
+        })),
+      }
+      shipmentData = await new DilliKingService().createAwb(dillikingPayload)
+      const dillikingResponse = shipmentData?.data || shipmentData?.Response || shipmentData || {}
+      const dillikingAwb = String(
+        dillikingResponse?.awb || dillikingResponse?.airway_bill || dillikingResponse?.waybill ||
+        dillikingResponse?.awb_number || dillikingResponse?.tracking_number || '',
+      ).trim()
+      if (!dillikingAwb) throw new HttpError(502, 'Self Network shipment creation failed: AWB was not returned')
+      shipmentSuccessPackage = { waybill: dillikingAwb }
+      providerCourierCost = params?.courier_cost ? Number(params.courier_cost) : null
+      shipmentMeta = {
+        shipment_id: dillikingAwb,
+        awb_number: dillikingAwb,
+        courier_name: 'Self Network',
+        courier_id: params.courier_id ? Number(params.courier_id) : 9101,
+        label: dillikingResponse?.label || dillikingResponse?.label_url || undefined,
+        manifest: undefined,
+        courier_cost: providerCourierCost,
+        sort_code: null,
+        provider_reference: dillikingAwb,
+        provider_request_id: params.order_number,
+        provider_service: serviceName,
+        provider_mode: 'international',
+        booking_provider: 'Self Network',
+        underlying_courier: 'DilliKing',
+        service_type: serviceName,
       }
     } else if (integrationType === 'icl') {
       if (isReverseShipment) {

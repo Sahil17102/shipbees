@@ -23,7 +23,10 @@ export const getIclVendorCode = () => String(process.env.ICL_VENDOR_NAME || 'FDX
 
 export const getInternationalCourierDisplayName = (courierName: unknown) => {
   const value = String(courierName || '').trim()
-  return value.toLowerCase() === 'icl international' ? 'FedEx' : value
+  const normalized = value.toLowerCase()
+  if (normalized === 'icl international') return 'FedEx'
+  if (normalized === 'dilliking' || normalized === 'dilliking international') return 'Self Network'
+  return value
 }
 
 export const getIclVendorCodeForCourier = (courierName: unknown) => {
