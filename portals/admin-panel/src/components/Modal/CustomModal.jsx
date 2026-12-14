@@ -41,9 +41,12 @@ const CustomModal = ({
       isCentered
       scrollBehavior="inside"
       motionPreset="slideInBottom"
+      zIndex={2000}
     >
-      <ModalOverlay bg="rgba(2, 6, 23, 0.55)" backdropFilter="blur(7px)" />
+      <ModalOverlay zIndex={2000} bg="rgba(2, 6, 23, 0.55)" backdropFilter="blur(7px)" />
       <ModalContent
+        position="relative"
+        zIndex={2001}
         w={width ? width : undefined}
         maxW={width ? width : undefined}
         bg={bg}
