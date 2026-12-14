@@ -17,13 +17,10 @@ import { useEffect, useState } from 'react'
 import CustomModal from './CustomModal'
 
 const normalizeProvider = (value) => String(value || '').trim().toLowerCase()
-const RATE_CARD_PROVIDER_ALLOWLIST = new Set(['delhivery', 'manual', 'velocity'])
 const isCourierEnabled = (courier = {}) => courier.isEnabled !== false && courier.is_enabled !== false
 const isRateCardAllowedCourier = (courier = {}) =>
   isCourierEnabled(courier) &&
-  RATE_CARD_PROVIDER_ALLOWLIST.has(
-    normalizeProvider(courier.serviceProvider || courier.service_provider || ''),
-  )
+  Boolean(normalizeProvider(courier.serviceProvider || courier.service_provider || ''))
 const normalizeMode = (value) => {
   const raw = String(value || '').trim().toLowerCase()
   if (!raw) return ''

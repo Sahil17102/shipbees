@@ -33,13 +33,10 @@ import { fetchAllCouriersList } from 'services/courier.service'
 import { PlansService } from 'services/plan.service'
 
 const normalizeProvider = (value) => String(value || '').trim().toLowerCase()
-const RATE_CARD_PROVIDER_ALLOWLIST = new Set(['delhivery', 'manual', 'velocity'])
 const isCourierEnabled = (courier = {}) => courier.isEnabled !== false && courier.is_enabled !== false
 const isRateCardAllowedCourier = (courier = {}) =>
   isCourierEnabled(courier) &&
-  RATE_CARD_PROVIDER_ALLOWLIST.has(
-    normalizeProvider(courier.serviceProvider || courier.service_provider || ''),
-  )
+  Boolean(normalizeProvider(courier.serviceProvider || courier.service_provider || ''))
 const makeCourierKey = (courierId, serviceProvider) =>
   `${courierId || ''}__${normalizeProvider(serviceProvider)}`
 
