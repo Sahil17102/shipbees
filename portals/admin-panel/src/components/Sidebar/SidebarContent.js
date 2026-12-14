@@ -188,7 +188,7 @@ const SidebarContent = ({ logoText, routes, sidebarWidth, onHoverChange }) => {
       left="0"
       top="0"
       transition="width 0.2s ease"
-      zIndex="1500"
+      zIndex="1000"
       onMouseEnter={() => {
         setIsHovered(true)
         onHoverChange?.(true)
