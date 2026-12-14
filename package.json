@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "scripts": {
-    "build": "node -e \"require('fs').accessSync('dist/index.html')\"",
-    "build:production-frontends": "bash scripts/build-production-frontends.sh"
+    "build": "node scripts/build-production-frontends.mjs",
+    "build:production-frontends": "node scripts/build-production-frontends.mjs"
   }
 }
