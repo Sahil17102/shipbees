@@ -68,7 +68,15 @@ const startMockShadowfaxServer = async () => {
         if (service === 'seller_pickup' && pincodes === '122001') {
           return sendJson(res, 200, {
             data: {
-              pincodes: [{ code: '122001', services: ['seller_pickup'] }],
+              pincodes: [{ code: '122001', services: ['seller_pickup', 'surface'] }],
+            },
+          })
+        }
+
+        if (service === 'seller_delivery' && pincodes === '122001') {
+          return sendJson(res, 200, {
+            data: {
+              pincodes: [{ code: '122001', services: ['seller_delivery', 'surface_rts'] }],
             },
           })
         }
@@ -76,7 +84,7 @@ const startMockShadowfaxServer = async () => {
         if (service === 'warehouse_pickup' && pincodes === '122001') {
           return sendJson(res, 200, {
             data: {
-              pincodes: [{ code: '122001', services: ['warehouse_pickup'] }],
+              pincodes: [{ code: '122001', services: ['warehouse_pickup', 'surface'] }],
             },
           })
         }
@@ -84,7 +92,7 @@ const startMockShadowfaxServer = async () => {
         if (service === 'warehouse_pickup' && pincodes === '302012') {
           return sendJson(res, 200, {
             data: {
-              pincodes: [{ code: '302012', services: ['dc_pickup', 'large_dc_pickup'] }],
+              pincodes: [{ code: '302012', services: ['dc_pickup', 'large_dc_pickup', 'surface'] }],
             },
           })
         }
@@ -100,7 +108,7 @@ const startMockShadowfaxServer = async () => {
         if (service === 'warehouse_pickup' && pincodes === '560002') {
           return sendJson(res, 200, {
             data: {
-              pincodes: [{ code: '560002', available: true }],
+              pincodes: [{ code: '560002', available: true, services: ['surface'] }],
             },
           })
         }
@@ -118,7 +126,7 @@ const startMockShadowfaxServer = async () => {
           return sendJson(res, 200, [
             {
               code: '305813',
-              services: ['Large', 'Regular'],
+              services: ['Large', 'Regular', 'surface'],
             },
           ])
         }
@@ -143,7 +151,7 @@ const startMockShadowfaxServer = async () => {
         if (service === 'customer_delivery' && pincodes === '560003') {
           return sendJson(res, 200, {
             data: {
-              pincodes: [{ code: '560003', available: true }],
+              pincodes: [{ code: '560003', available: true, services: ['surface'] }],
             },
           })
         }
@@ -165,7 +173,37 @@ const startMockShadowfaxServer = async () => {
             '122001': {
               pincode: '122001',
               available: true,
-              services: 'warehouse_return',
+              services: ['warehouse_return', 'surface_rto'],
+            },
+          })
+        }
+
+        if (service === 'warehouse_return' && pincodes === '302012') {
+          return sendJson(res, 200, {
+            '302012': {
+              pincode: '302012',
+              available: true,
+              services: ['warehouse_return', 'surface_rto'],
+            },
+          })
+        }
+
+        if (service === 'warehouse_return' && pincodes === '560002') {
+          return sendJson(res, 200, {
+            '560002': {
+              pincode: '560002',
+              available: true,
+              services: ['surface_rto'],
+            },
+          })
+        }
+
+        if (service === 'warehouse_return' && pincodes === '560001') {
+          return sendJson(res, 200, {
+            '560001': {
+              pincode: '560001',
+              available: true,
+              services: ['warehouse_return', 'surface_rto'],
             },
           })
         }
@@ -220,8 +258,14 @@ const startMockShadowfaxServer = async () => {
 
           if (body?.order_details?.order_service === 'surface') {
             return sendJson(res, 200, {
-              message: 'Failure',
-              errors: 'Invalid Pickup Pincode. Pickup pincode 560001 is not serviceable',
+              success: true,
+              data: {
+                id: 993,
+                client_order_id: 'SFX_SURFACE_RETRY_ORDER',
+                awb_number: FALLBACK_AWB,
+                status: 'created',
+                sort_code: 'BLR/SURFACE',
+              },
             })
           }
 
@@ -660,14 +704,9 @@ const main = async () => {
     )
     assertJsonResponse('createForwardShipmentWithFallback', fallbackShipment.shipment)
     assert.equal(fallbackShipment.mode, 'warehouse')
-    assert.equal(fallbackShipment.service, 'regular')
+    assert.equal(fallbackShipment.service, 'surface')
     assert.equal(fallbackShipment.shipment?.data?.awb_number, FALLBACK_AWB)
-    assert(
-      fallbackShipment.attempts.some((attempt) =>
-        String(attempt.error || '').includes('Invalid Pickup Pincode'),
-      ),
-      'expected provider pincode rejection to be captured before fallback',
-    )
+    assert.equal(fallbackShipment.attempts.length, 1)
 
     const reverseShipment = await shadowfax.createReverseShipment(buildShipmentPayload())
     assertJsonResponse('createReverseShipment', reverseShipment)

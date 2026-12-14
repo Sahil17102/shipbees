@@ -1149,6 +1149,44 @@ const isProviderBalanceIssue = (message: string) => {
   )
 }
 
+const money = (value: number) => Number(value.toFixed(2))
+
+/**
+ * Keep wallet validation errors actionable and consistent across every B2C
+ * booking path.  `requiredAmount` is the complete seller-wallet debit (not a
+ * shortfall); `shortfall` is calculated only when the available balance is
+ * known locally.
+ */
+const createWalletInsufficientError = ({
+  context,
+  availableBalance,
+  requiredAmount,
+  gstPercent,
+  gstAmount,
+}: {
+  context: string
+  availableBalance: number
+  requiredAmount: number
+  gstPercent: number
+  gstAmount: number
+}) => {
+  const available = money(Math.max(0, Number(availableBalance) || 0))
+  const required = money(Math.max(0, Number(requiredAmount) || 0))
+  const shortfall = money(Math.max(0, required - available))
+  const error: any = new HttpError(
+    402,
+    `Insufficient ShipBees wallet balance for ${context}. Available: ₹${available.toFixed(2)}. Required: ₹${required.toFixed(2)} (including ${Number(gstPercent || 0).toFixed(2)}% GST; GST ₹${money(Number(gstAmount) || 0).toFixed(2)}). Shortfall: ₹${shortfall.toFixed(2)}.`,
+  )
+  error.code = 'SHIPBEES_WALLET_INSUFFICIENT'
+  error.errorSource = 'shipbees_wallet'
+  error.walletBalance = available
+  error.requiredAmount = required
+  error.shortfall = shortfall
+  error.gstPercent = Number(gstPercent || 0)
+  error.gstAmount = money(Number(gstAmount) || 0)
+  return error
+}
+
 const persistPickupFailureForOrders = async ({
   orderIds,
   pickupError,
@@ -8153,7 +8191,13 @@ export const createB2CShipmentService = async (
           gst_amount: estimatedWalletGstAmount,
           gst_included_in_wallet_debit: true,
         })
-        throw new Error(errorMessage)
+        throw createWalletInsufficientError({
+          context: errorMessage.replace(/^Insufficient wallet balance for\s*/i, ''),
+          availableBalance: walletBalance,
+          requiredAmount: estimatedWalletDebit,
+          gstPercent: configuredGstPercent,
+          gstAmount: estimatedWalletGstAmount,
+        })
       }
     }
   }
@@ -10115,7 +10159,13 @@ export const createB2CShipmentService = async (
         })
 
         if (walletBalance < walletDebit) {
-          throw new Error('Insufficient wallet balance for reverse shipment')
+          throw createWalletInsufficientError({
+            context: 'reverse shipment',
+            availableBalance: walletBalance,
+            requiredAmount: walletDebit,
+            gstPercent: configuredGstPercent,
+            gstAmount: walletGstAmount,
+          })
         }
       } else if (params.payment_type === 'prepaid') {
         // Prepaid: Seller wallet debited for freight charges + other charges (all courier costs)
@@ -10147,7 +10197,13 @@ export const createB2CShipmentService = async (
         })
 
         if (walletBalance < walletDebit) {
-          throw new Error('Insufficient wallet balance for prepaid order')
+          throw createWalletInsufficientError({
+            context: 'prepaid order',
+            availableBalance: walletBalance,
+            requiredAmount: walletDebit,
+            gstPercent: configuredGstPercent,
+            gstAmount: walletGstAmount,
+          })
         }
       } else {
         // COD: Seller wallet debited for freight charges + other charges + COD charges
@@ -10180,7 +10236,13 @@ export const createB2CShipmentService = async (
         })
 
         if (walletBalance < walletDebit) {
-          throw new Error('Insufficient wallet balance for COD service charges')
+          throw createWalletInsufficientError({
+            context: 'COD service charges',
+            availableBalance: walletBalance,
+            requiredAmount: walletDebit,
+            gstPercent: configuredGstPercent,
+            gstAmount: walletGstAmount,
+          })
         }
       }
 
@@ -10202,13 +10264,17 @@ export const createB2CShipmentService = async (
         gstAmount: walletGstAmount,
       })
       if (walletBalance < finalWalletDebit) {
-        throw new Error(
-          isReverseShipment
-            ? 'Insufficient wallet balance for reverse shipment'
+        throw createWalletInsufficientError({
+          context: isReverseShipment
+            ? 'reverse shipment'
             : params.payment_type === 'prepaid'
-            ? 'Insufficient wallet balance for prepaid order'
-            : 'Insufficient wallet balance for COD service charges',
-        )
+              ? 'prepaid order'
+              : 'COD service charges',
+          availableBalance: walletBalance,
+          requiredAmount: finalWalletDebit,
+          gstPercent: configuredGstPercent,
+          gstAmount: walletGstAmount,
+        })
       }
 
       const orderPersistencePayload = {

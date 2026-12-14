@@ -495,6 +495,36 @@ const extractShadowfaxProviderFailure = (payload: any) => {
   return String(errors || message || 'Shadowfax rejected the shipment request')
 }
 
+const parseShadowfaxWalletRequirement = (message: unknown) => {
+  const text = String(message || '')
+  if (!/wallet\s+balance/i.test(text) || !/required/i.test(text)) return null
+  const client = text.match(/client\s+([0-9]+)/i)?.[1] || null
+  const requiredMatch = text.match(/required\s*:\s*[₹rs\.\s]*([0-9]+(?:\.[0-9]+)?)/i)
+  const required = requiredMatch ? Number(requiredMatch[1]) : null
+  return {
+    clientId: client,
+    requiredAmount:
+      typeof required === 'number' && Number.isFinite(required) ? Number(required.toFixed(2)) : null,
+  }
+}
+
+const decorateShadowfaxWalletError = (error: any, message: unknown) => {
+  const parsed = parseShadowfaxWalletRequirement(message)
+  if (!parsed) return error
+  error.code = 'SHADOWFAX_PROVIDER_WALLET_INSUFFICIENT'
+  error.errorSource = 'shadowfax_provider_wallet'
+  error.provider = 'shadowfax'
+  error.providerClientId = parsed.clientId
+  error.providerWalletBalance = null
+  error.providerRequiredAmount = parsed.requiredAmount
+  error.providerShortfall = null
+  error.message =
+    `Shadowfax provider wallet balance is insufficient${parsed.clientId ? ` for client ${parsed.clientId}` : ''}. ` +
+    `Required: ₹${parsed.requiredAmount === null ? 'unknown' : parsed.requiredAmount.toFixed(2)}. ` +
+    'Available balance and shortfall are not returned by the provider; no ShipBees wallet was charged.'
+  return error
+}
+
 const getErrorStatusCode = (error: any) => {
   const raw = error?.statusCode ?? error?.status ?? error?.response?.status
   const statusCode = Number(raw)
@@ -1057,10 +1087,15 @@ export class ShadowfaxService {
       destination_pincode: (payload as any).customer_details?.pincode,
       payload_fields: Object.keys(payload),
     })
-    const response = await this.post('/v3/clients/orders/', payload)
+    let response: any
+    try {
+      response = await this.post('/v3/clients/orders/', payload)
+    } catch (error: any) {
+      throw decorateShadowfaxWalletError(error, error?.message)
+    }
     const providerFailure = extractShadowfaxProviderFailure(response)
     if (providerFailure) {
-      throw new HttpError(400, providerFailure)
+      throw decorateShadowfaxWalletError(new HttpError(400, providerFailure), providerFailure)
     }
     return normalizeForwardShipmentResponse(response)
   }

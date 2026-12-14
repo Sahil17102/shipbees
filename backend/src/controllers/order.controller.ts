@@ -90,9 +90,25 @@ export const createB2CShipmentController = async (req: any, res: Response) => {
     const isExpressFlyProviderWalletError =
       error?.code === 'EXPRESSFLY_PROVIDER_WALLET_INSUFFICIENT' &&
       error?.errorSource === 'expressfly_provider_wallet'
+    const isShipbeesWalletError =
+      error?.code === 'SHIPBEES_WALLET_INSUFFICIENT' && error?.errorSource === 'shipbees_wallet'
+    const isShadowfaxProviderWalletError =
+      error?.code === 'SHADOWFAX_PROVIDER_WALLET_INSUFFICIENT' &&
+      error?.errorSource === 'shadowfax_provider_wallet'
     res.status(statusCode).json({
       success: false,
       message: errorMessage,
+      ...(isShipbeesWalletError
+        ? {
+            code: error.code,
+            error_source: error.errorSource,
+            wallet_balance: error.walletBalance,
+            required_amount: error.requiredAmount,
+            shortfall: error.shortfall,
+            gst_percent: error.gstPercent,
+            gst_amount: error.gstAmount,
+          }
+        : {}),
       ...(isExpressFlyProviderWalletError
         ? {
             code: error.code,
@@ -103,6 +119,18 @@ export const createB2CShipmentController = async (req: any, res: Response) => {
             provider_recharge_required: error.providerRechargeRequired,
             provider_order_reusable: error.providerOrderReusable,
             seller_wallet_charged: error.sellerWalletCharged,
+          }
+        : {}),
+      ...(isShadowfaxProviderWalletError
+        ? {
+            code: error.code,
+            error_source: error.errorSource,
+            provider: error.provider,
+            provider_client_id: error.providerClientId,
+            provider_wallet_balance: error.providerWalletBalance,
+            provider_required_amount: error.providerRequiredAmount,
+            provider_shortfall: error.providerShortfall,
+            seller_wallet_charged: false,
           }
         : {}),
     })
