@@ -3371,7 +3371,7 @@ export const computeB2CFreightForOrder = async (params: {
         )[0]?.serviceProvider ?? null)
       : null)
 
-  const [rateCard] = await fetchResolvedB2CRateCards({
+  let [rateCard] = await fetchResolvedB2CRateCards({
     planId: activePlanId,
     zoneId: resolvedZoneRow.id,
     shippingRateId: params.selectedRateCardId ?? null,
@@ -3380,6 +3380,30 @@ export const computeB2CFreightForOrder = async (params: {
     mode: params.mode?.trim() || null,
     type: rateType,
   })
+
+  // A serviceability quote can occasionally carry a provider courier id that
+  // differs from the id used by the seller's account rate card (notably for
+  // Shadowfax marketplace services). In that case, use the account's uniquely
+  // matching provider/mode/zone card instead of failing at booking time.
+  if (!rateCard && !params.selectedRateCardId && resolvedServiceProvider) {
+    const providerCards = await fetchResolvedB2CRateCards({
+      planId: activePlanId,
+      zoneId: resolvedZoneRow.id,
+      courierId: undefined,
+      serviceProvider: resolvedServiceProvider,
+      mode: params.mode?.trim() || null,
+      type: rateType,
+    })
+    if (providerCards.length === 1) {
+      rateCard = providerCards[0]
+      console.warn('[B2C rate] Recovered account rate card by provider/zone fallback', {
+        courierId: params.courierId,
+        serviceProvider: resolvedServiceProvider,
+        zoneId: resolvedZoneRow.id,
+        rateCardId: rateCard.shippingRateId,
+      })
+    }
+  }
 
   if (!rateCard) {
     throw new HttpError(400, 'No rate card found for selected courier/zone')
