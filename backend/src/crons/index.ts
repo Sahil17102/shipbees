@@ -10,6 +10,7 @@ import {
 import { pollCourierTracking } from './courierTracking'
 import { retryPendingSalesChannelStatusSync } from '../models/services/salesChannelSync.service'
 import { processPendingShopifyDataRequests } from '../models/services/shopifyPrivacy.service'
+import { reconcileDelhiveryCancellations } from './delhiveryCancellationReconciliation'
 
 const parseTrackingProviders = () =>
   String(process.env.COURIER_TRACKING_POLL_PROVIDERS || '')
@@ -29,6 +30,19 @@ cron.schedule(process.env.COURIER_TRACKING_POLL_CRON || '*/15 * * * *', async ()
     }
   } catch (err) {
     console.error('[Cron] Courier tracking poll failed:', err)
+  }
+})
+
+cron.schedule(process.env.DELHIVERY_CANCELLATION_RECONCILE_CRON || '*/5 * * * *', async () => {
+  try {
+    const result = await reconcileDelhiveryCancellations(
+      Number(process.env.DELHIVERY_CANCELLATION_RECONCILE_BATCH_SIZE || 25),
+    )
+    if (result.checked > 0 || result.failed > 0) {
+      console.log('[Cron] Delhivery cancellation reconciliation complete', result)
+    }
+  } catch (err) {
+    console.error('[Cron] Delhivery cancellation reconciliation failed:', err)
   }
 })
 

@@ -706,6 +706,37 @@ export const isDelhiveryCancellationAccepted = (value: unknown) => {
   )
 }
 
+export const isDelhiveryCancellationConfirmedByTracking = (value: unknown) => {
+  const responseText = delhiveryCancellationResponseText(value)
+
+  if (
+    responseText.includes('seller cancelled') ||
+    responseText.includes('seller canceled') ||
+    responseText.includes('client cancelled') ||
+    responseText.includes('client canceled') ||
+    responseText.includes('shipment has been cancelled') ||
+    responseText.includes('shipment has been canceled')
+  ) {
+    return true
+  }
+
+  const shipments = Array.isArray((value as any)?.ShipmentData)
+    ? (value as any).ShipmentData
+    : []
+
+  return shipments.some((entry: any) => {
+    const shipment = entry?.Shipment || entry?.shipment || entry || {}
+    const status = shipment?.Status || shipment?.status || {}
+    const statusType = String(status?.StatusType || status?.status_type || '').trim().toUpperCase()
+    const statusText = String(status?.Status || status?.status || '').trim().toLowerCase()
+
+    return (
+      ['RT', 'CN'].includes(statusType) ||
+      ['cancelled', 'canceled', 'returned', 'rto'].includes(statusText)
+    )
+  })
+}
+
 export class DelhiveryService {
   private apiBase = 'https://track.delhivery.com'
   private token = ''
