@@ -43,8 +43,11 @@ const trackingText = (value: unknown) => {
 }
 
 const isActiveDelhiveryTracking = (value: unknown) => {
+  if (isDelhiveryCancellationConfirmedByTracking(value)) {
+    return false
+  }
   const text = trackingText(value)
-  if (!text || /seller\s+cancel|client\s+cancel|shipment\s+has\s+been\s+cancel|\bcancelled\b|\bcanceled\b/.test(text)) {
+  if (!text) {
     return false
   }
   return /ready\s*to\s*ship|manifest|pickup|picked|in\s*transit|shipped|dispatched|received|arrived/.test(text)
