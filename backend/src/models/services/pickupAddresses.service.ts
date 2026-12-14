@@ -585,9 +585,12 @@ export async function updatePickupAddressService(
       try {
         if (updatedPickup && courierWarehouseChanged) {
           const delhivery = new DelhiveryService()
+          const delhiveryWarehouseAlias = buildDelhiveryWarehouseAlias(
+            updatedPickup?.addressNickname ?? updatedPickup?.contactName ?? 'Default Warehouse',
+            targetPickupId,
+          )
           const delhiveryResp = await delhivery.updateWarehouse({
-            name:
-              updatedPickup?.addressNickname ?? updatedPickup?.contactName ?? 'Default Warehouse',
+            name: delhiveryWarehouseAlias,
             address: updatedPickup?.addressLine1,
             pin: updatedPickup?.pincode?.toString(),
             phone: updatedPickup?.contactPhone,
@@ -598,7 +601,7 @@ export async function updatePickupAddressService(
             throw new Error('Warehouse update failed')
           }
 
-          console.log(`✅ Warehouse updated in Delhivery: ${updatedPickup?.addressNickname}`)
+          console.log(`✅ Warehouse updated in Delhivery: ${delhiveryWarehouseAlias}`)
         } else {
           console.log('ℹ️ No courier-facing pickup change detected — skipped Delhivery update.')
         }
@@ -610,10 +613,16 @@ export async function updatePickupAddressService(
           operation: 'update_warehouse',
           addressId: updatedPickup?.id ?? pickup.addressId,
           pickupAddressId: targetPickupId,
-          warehouseAlias: updatedPickup?.addressNickname || updatedPickup?.contactName || null,
+          warehouseAlias: buildDelhiveryWarehouseAlias(
+            updatedPickup?.addressNickname ?? updatedPickup?.contactName ?? 'Default Warehouse',
+            targetPickupId,
+          ),
           requestPayload: updatedPickup
             ? {
-                warehouse_name: updatedPickup.addressNickname || updatedPickup.contactName || null,
+                warehouse_name: buildDelhiveryWarehouseAlias(
+                  updatedPickup.addressNickname || updatedPickup.contactName || 'Default Warehouse',
+                  targetPickupId,
+                ),
                 address_line_1: updatedPickup.addressLine1,
                 city: updatedPickup.city,
                 state: updatedPickup.state,
