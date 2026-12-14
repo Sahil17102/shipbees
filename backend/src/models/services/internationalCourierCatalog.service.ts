@@ -1,4 +1,4 @@
-import { eq } from 'drizzle-orm'
+import { and, eq } from 'drizzle-orm'
 import { db } from '../client'
 import { courier_credentials } from '../schema/courierCredentials'
 import { couriers } from '../schema/couriers'
@@ -14,13 +14,19 @@ export const ensureInternationalCourierCatalog = async () => {
   for (const courier of INTERNATIONAL_COURIERS) {
     const [existing] = await db.select({ id: couriers.id })
       .from(couriers)
-      .where(eq(couriers.id, courier.id))
+      .where(and(
+        eq(couriers.id, courier.id),
+        eq(couriers.serviceProvider, courier.serviceProvider),
+      ))
       .limit(1)
     if (existing) {
       await db.update(couriers).set({
         name: courier.name,
         serviceProvider: courier.serviceProvider,
-      }).where(eq(couriers.id, courier.id))
+      }).where(and(
+        eq(couriers.id, courier.id),
+        eq(couriers.serviceProvider, courier.serviceProvider),
+      ))
       continue
     }
     await db.insert(couriers).values({
