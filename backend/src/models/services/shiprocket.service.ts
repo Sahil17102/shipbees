@@ -116,7 +116,10 @@ import {
   applyAmazonShippingCredentialsToEnv,
   getStoredAmazonShippingCredentials,
 } from './amazonShippingCredentials.service'
-import { DelhiveryService } from './couriers/delhivery.service'
+import {
+  buildDelhiveryWarehouseAlias,
+  DelhiveryService,
+} from './couriers/delhivery.service'
 import { EkartService } from './couriers/ekart.service'
 import { ShadowfaxService } from './couriers/shadowfax.service'
 import { XpressbeesService } from './couriers/xpressbees.service'
@@ -7741,6 +7744,38 @@ export const createB2CShipmentService = async (
     } catch (err: any) {
       console.warn('⚠️ Failed to resolve pickup address from DB:', err?.message || err)
     }
+  }
+
+  if (effectiveIntegrationType === 'delhivery') {
+    const pickupForAlias = params.pickup || ({} as ShipmentParams['pickup'])
+    const stableWarehouseKey =
+      resolvedPickupWarehouse?.pickupId ||
+      trimText(params.pickup_location_id) ||
+      createHash('sha256')
+        .update(
+          [
+            userId,
+            pickupForAlias.pincode,
+            pickupForAlias.phone,
+            pickupForAlias.address,
+            pickupForAlias.address_2,
+          ]
+            .map(trimText)
+            .join('|'),
+        )
+        .digest('hex')
+        .slice(0, 10)
+
+    params.pickup_location_alias = buildDelhiveryWarehouseAlias(
+      pickupForAlias.warehouse_name || pickupForAlias.name,
+      stableWarehouseKey,
+    )
+
+    console.log('Resolved seller-specific Delhivery warehouse alias', {
+      order_number: params.order_number,
+      pickup_location_id: params.pickup_location_id || null,
+      pickup_location_alias: params.pickup_location_alias,
+    })
   }
 
   const requiredConsigneeFields = ['name', 'address', 'city', 'state', 'pincode', 'phone'] as const

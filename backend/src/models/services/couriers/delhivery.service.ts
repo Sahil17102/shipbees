@@ -61,6 +61,24 @@ export const isDelhiveryClientWarehouseMissingResponse = (value: unknown): boole
   return /clientwarehouse\s+matching\s+query\s+does\s+not\s+exist/i.test(serialized)
 }
 
+export const buildDelhiveryWarehouseAlias = (name: unknown, stableKey?: unknown): string => {
+  const normalizedName = String(name || 'Warehouse')
+    .trim()
+    .replace(/[^a-z0-9 _-]+/gi, ' ')
+    .replace(/\s+/g, ' ')
+    .replace(/^[-_ ]+|[-_ ]+$/g, '')
+  const normalizedKey = String(stableKey || '')
+    .replace(/[^a-z0-9]/gi, '')
+    .toLowerCase()
+  const suffix = normalizedKey.slice(0, 10)
+  const baseName = normalizedName || 'Warehouse'
+
+  if (!suffix) return baseName.slice(0, 50)
+
+  const maxBaseLength = Math.max(1, 50 - suffix.length - 1)
+  return `${baseName.slice(0, maxBaseLength).trim()}-${suffix}`
+}
+
 const DELHIVERY_LTL_TOKEN_REFRESH_BUFFER_MS = 5 * 60 * 1000
 const DELHIVERY_LTL_TOKEN_FALLBACK_LIFETIME_MS = 24 * 60 * 60 * 1000
 
@@ -2930,6 +2948,10 @@ export class DelhiveryService {
               : 'Prepaid'
       const codAmount = paymentMode === 'COD' ? orderAmount : 0
       const packageWeightGrams = normalizeDelhiveryWeightGrams(params.package_weight)
+      const pickupLocationName =
+        sanitizeString(params.pickup_location_alias) ||
+        sanitizeString(pickup.warehouse_name) ||
+        'Default Warehouse'
 
       const manifestShipment: Record<string, any> = {
         order: orderNumber,
@@ -2960,7 +2982,7 @@ export class DelhiveryService {
         seller_inv: resolvedInvoiceNumber,
         invoice_reference: resolvedInvoiceNumber,
         invoice_date: invoiceDate,
-        pickup_location: sanitizeString(pickup.warehouse_name) || 'Default Warehouse',
+        pickup_location: pickupLocationName,
         pickup_address: pickupAddress,
         pickup_city: sanitizeString(pickup.city),
         pickup_state: sanitizeString(pickup.state),
@@ -3025,7 +3047,7 @@ export class DelhiveryService {
       const payload = {
         shipments: [manifestShipment],
         pickup_location: {
-          name: sanitizeString(pickup.warehouse_name) || 'Default Warehouse',
+          name: pickupLocationName,
         },
       }
 

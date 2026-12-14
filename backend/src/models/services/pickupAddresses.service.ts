@@ -6,7 +6,10 @@ import { db } from '../client'
 import { courier_registration_errors } from '../schema/courierRegistrationErrors'
 import { addresses, pickupAddresses } from '../schema/pickupAddresses'
 import { createAmazonShippingWarehouse } from './amazonShipping.service'
-import { DelhiveryService } from './couriers/delhivery.service'
+import {
+  buildDelhiveryWarehouseAlias,
+  DelhiveryService,
+} from './couriers/delhivery.service'
 import { EkartService } from './couriers/ekart.service'
 
 function parseCoordinate(value: string | null | undefined) {
@@ -291,8 +294,12 @@ export async function createPickupAddressService(data: CreatePickupDto, userId: 
         .map((part) => String(part || '').trim())
         .filter(Boolean)
         .join(', ')
+      const delhiveryWarehouseAlias = buildDelhiveryWarehouseAlias(
+        pickupAddr.addressNickname ?? pickupAddr.contactName ?? 'Default Warehouse',
+        created.id,
+      )
       const delhiveryResp = await delhivery.createWarehouse({
-        name: pickupAddr.addressNickname ?? pickupAddr.contactName ?? 'Default Warehouse',
+        name: delhiveryWarehouseAlias,
         registered_name: 'Shipray',
         phone: pickupAddr.contactPhone,
         email: pickupAddr.contactEmail?.trim() || undefined,
@@ -311,11 +318,11 @@ export async function createPickupAddressService(data: CreatePickupDto, userId: 
       if (!delhiveryResp || delhiveryResp.success === false) {
         console.warn('⚠️ Delhivery warehouse creation returned a non-success response; keeping pickup creation non-blocking.', {
           pickupId: pickupAddr.id,
-          alias: pickupAddr.addressNickname ?? pickupAddr.contactName ?? null,
+          alias: delhiveryWarehouseAlias,
           response: delhiveryResp,
         })
       } else {
-        console.log(`✅ Delhivery warehouse registered: ${pickupAddr.addressNickname}`)
+        console.log(`✅ Delhivery warehouse registered: ${delhiveryWarehouseAlias}`)
       }
     } catch (err: any) {
       const rawError = err?.response?.data ?? err
@@ -326,9 +333,15 @@ export async function createPickupAddressService(data: CreatePickupDto, userId: 
         operation: 'create_warehouse',
         addressId: pickupAddr.id,
         pickupAddressId: created.id,
-        warehouseAlias: pickupAddr.addressNickname ?? pickupAddr.contactName ?? null,
+        warehouseAlias: buildDelhiveryWarehouseAlias(
+          pickupAddr.addressNickname ?? pickupAddr.contactName ?? 'Default Warehouse',
+          created.id,
+        ),
         requestPayload: {
-          warehouse_name: pickupAddr.addressNickname ?? pickupAddr.contactName ?? null,
+          warehouse_name: buildDelhiveryWarehouseAlias(
+            pickupAddr.addressNickname ?? pickupAddr.contactName ?? 'Default Warehouse',
+            created.id,
+          ),
           address_line_1: pickupAddr.addressLine1,
           address_line_2: pickupAddr.addressLine2 ?? null,
           landmark: pickupAddr.landmark ?? null,

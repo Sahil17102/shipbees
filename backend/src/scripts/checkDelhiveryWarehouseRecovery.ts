@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import {
+  buildDelhiveryWarehouseAlias,
   DelhiveryService,
   isDelhiveryClientWarehouseMissingResponse,
 } from '../models/services/couriers/delhivery.service'
@@ -13,6 +14,19 @@ async function main() {
     true,
   )
   assert.equal(isDelhiveryClientWarehouseMissingResponse({ success: false, rmk: 'Invalid pin' }), false)
+  assert.equal(
+    buildDelhiveryWarehouseAlias('kajal', 'fe4bd8c4-8d65-4ab6-bf32-81ab7f54aa9d'),
+    'kajal-fe4bd8c48d',
+  )
+  assert.equal(
+    buildDelhiveryWarehouseAlias('Same Warehouse', 'another-seller-address'),
+    'Same Warehouse-anothersel',
+  )
+  assert.notEqual(
+    buildDelhiveryWarehouseAlias('kajal', 'fe4bd8c4-8d65-4ab6-bf32-81ab7f54aa9d'),
+    buildDelhiveryWarehouseAlias('kajal', 'be6852e3-1500-4598-b725-86d91290954e'),
+    'the same nickname at two seller addresses must not share a Delhivery warehouse',
+  )
 
   const service = new DelhiveryService() as any
   const requests: unknown[] = []
@@ -54,6 +68,7 @@ async function main() {
     package_height: 10,
     courier_id: 100,
     shipping_mode: 'Surface',
+    pickup_location_alias: 'Sahil Mittal-be6852e315',
     consignee: {
       name: 'Test Buyer',
       address: 'Buyer address',
@@ -77,7 +92,7 @@ async function main() {
 
   assert.equal(requests.length, 2, 'manifest must be retried exactly once')
   assert.equal(warehouses.length, 1, 'missing pickup warehouse must be registered once')
-  assert.equal(warehouses[0].name, 'Sahil Mittal')
+  assert.equal(warehouses[0].name, 'Sahil Mittal-be6852e315')
   assert.equal(warehouses[0].pin, '126116')
   assert.equal(result.packages[0].waybill, 'TEST-AWB-1')
 
