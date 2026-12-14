@@ -44,6 +44,23 @@ const extractProviderErrorMessage = (value: unknown): string | null => {
   return null
 }
 
+export const isDelhiveryClientWarehouseMissingResponse = (value: unknown): boolean => {
+  if (!value) return false
+
+  const serialized =
+    typeof value === 'string'
+      ? value
+      : (() => {
+          try {
+            return JSON.stringify(value)
+          } catch {
+            return String(value)
+          }
+        })()
+
+  return /clientwarehouse\s+matching\s+query\s+does\s+not\s+exist/i.test(serialized)
+}
+
 const DELHIVERY_LTL_TOKEN_REFRESH_BUFFER_MS = 5 * 60 * 1000
 const DELHIVERY_LTL_TOKEN_FALLBACK_LIFETIME_MS = 24 * 60 * 60 * 1000
 
@@ -3025,8 +3042,44 @@ export class DelhiveryService {
         cod_amount: codAmount,
       })
 
-      const res = await this.postFormEncoded('/api/cmu/create.json', payload)
-      const responseData = res.data
+      let res = await this.postFormEncoded('/api/cmu/create.json', payload)
+      let responseData = res.data
+
+      // Older/local pickup addresses can predate Delhivery warehouse registration. In that
+      // case Delhivery rejects the manifest before allocating an AWB, so it is safe to sync
+      // the selected warehouse and retry this exact manifest once.
+      if (isDelhiveryClientWarehouseMissingResponse(responseData)) {
+        const returnAddress =
+          params.rto && params.is_rto_different === 'yes' ? params.rto : params.pickup
+        const returnAddressLine = [returnAddress?.address, returnAddress?.address_2]
+          .map((part) => sanitizeString(part))
+          .filter(Boolean)
+          .join(', ')
+
+        console.warn('Delhivery pickup warehouse is missing; registering and retrying manifest once', {
+          order: orderNumber,
+          pickup_location: payload.pickup_location.name,
+          pickup_pin: sanitizePincode(pickup.pincode),
+        })
+
+        await this.createWarehouse({
+          name: payload.pickup_location.name,
+          registered_name: sellerName,
+          phone: pickupPhone,
+          address: pickupAddress,
+          city: sanitizeString(pickup.city),
+          pin: sanitizePincode(pickup.pincode),
+          country: sanitizeString(pickup.country) || 'India',
+          return_address: returnAddressLine || pickupAddress,
+          return_city: sanitizeString(returnAddress?.city || pickup.city),
+          return_pin: sanitizePincode(returnAddress?.pincode || pickup.pincode),
+          return_state: sanitizeString(returnAddress?.state || pickup.state),
+          return_country: sanitizeString(returnAddress?.country || pickup.country) || 'India',
+        })
+
+        res = await this.postFormEncoded('/api/cmu/create.json', payload)
+        responseData = res.data
+      }
 
       const packages: any[] = Array.isArray(responseData?.packages)
         ? responseData.packages

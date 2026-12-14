@@ -25,6 +25,7 @@
     "check:admin-crm": "tsx src/scripts/checkAdminCrm.ts",
     "check:order-csv-actions": "tsx src/scripts/checkOrderCsvAndActions.ts",
     "check:shipment-dates": "tsx src/scripts/checkShipmentDateNormalization.ts",
+    "check:delhivery-warehouse-recovery": "tsx src/scripts/checkDelhiveryWarehouseRecovery.ts",
     "check:order-label-reference-capacity": "tsx src/scripts/checkOrderLabelReferenceCapacity.ts",
     "check:label-regeneration-storage": "tsx src/scripts/checkLabelRegenerationStorage.ts",
     "check:r2-storage": "tsx src/scripts/checkR2Storage.ts",
