@@ -23,6 +23,33 @@ const asRecord = (value: unknown): Record<string, any> =>
     ? (value as Record<string, any>)
     : {}
 
+const trackingText = (value: unknown) => {
+  const response = asRecord(value)
+  const shipmentRows = Array.isArray(response.ShipmentData) ? response.ShipmentData : []
+  const parts = [JSON.stringify(response)]
+  for (const row of shipmentRows) {
+    const shipment = asRecord(row?.Shipment || row?.shipment || row)
+    const status = asRecord(shipment.Status || shipment.status)
+    parts.push(
+      String(status.Status || status.status || ''),
+      String(status.StatusType || status.status_type || ''),
+      String(status.StatusAction || status.status_action || ''),
+      String(status.Instructions || status.instructions || ''),
+      String(shipment.Instructions || shipment.instructions || ''),
+      String(shipment.Remarks || shipment.remarks || ''),
+    )
+  }
+  return parts.join(' ').toLowerCase()
+}
+
+const isActiveDelhiveryTracking = (value: unknown) => {
+  const text = trackingText(value)
+  if (!text || /seller\s+cancel|client\s+cancel|shipment\s+has\s+been\s+cancel|\bcancelled\b|\bcanceled\b/.test(text)) {
+    return false
+  }
+  return /ready\s*to\s*ship|manifest|pickup|picked|in\s*transit|shipped|dispatched|received|arrived/.test(text)
+}
+
 export async function reconcileDelhiveryCancellations(limitValue = 25) {
   const limit = normalizeLimit(limitValue)
   const since = new Date(Date.now() - 14 * 24 * 60 * 60 * 1000)
@@ -77,6 +104,7 @@ export async function reconcileDelhiveryCancellations(limitValue = 25) {
   const delhivery = new DelhiveryService()
   let checked = 0
   let confirmed = 0
+  let recovered = 0
   let retried = 0
   let failed = 0
 
@@ -104,6 +132,24 @@ export async function reconcileDelhiveryCancellations(limitValue = 25) {
       }
 
       if (isConfirmed) confirmed += 1
+
+      const shouldRecoverActiveOrder = !isConfirmed && isActiveDelhiveryTracking(tracking)
+      if (shouldRecoverActiveOrder) {
+        const recoveryMessage = 'Delhivery tracking is active; local cancellation was not confirmed.'
+        const recoveryUpdate = {
+          order_status: 'pickup_initiated',
+          pickup_status: 'pickup_initiated',
+          pickup_error: null,
+          delivery_message: recoveryMessage,
+          updated_at: checkedAt,
+        }
+        if (order.source_type === 'b2c') {
+          await db.update(b2c_orders).set(recoveryUpdate).where(eq(b2c_orders.id, order.id))
+        } else {
+          await db.update(b2b_orders).set({ order_status: 'pickup_initiated', delivery_message: recoveryMessage, updated_at: checkedAt }).where(eq(b2b_orders.id, order.id))
+        }
+        recovered += 1
+      }
 
       const nextMeta = {
         ...providerMeta,
@@ -145,5 +191,5 @@ export async function reconcileDelhiveryCancellations(limitValue = 25) {
     }
   }
 
-  return { checked, confirmed, retried, failed }
+  return { checked, confirmed, recovered, retried, failed }
 }
