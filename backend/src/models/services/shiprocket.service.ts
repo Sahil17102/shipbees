@@ -3320,6 +3320,7 @@ export const computeB2CFreightForOrder = async (params: {
   breadthCm: number
   heightCm: number
   orderAmount?: number | null
+  fallbackFreight?: number | null
   isReverse?: boolean
 }) => {
   // Resolve active plan
@@ -3406,6 +3407,38 @@ export const computeB2CFreightForOrder = async (params: {
   }
 
   if (!rateCard) {
+    const fallbackFreight = Number(params.fallbackFreight ?? 0)
+    if (
+      resolvedServiceProvider === 'shadowfax' &&
+      !params.selectedRateCardId &&
+      Number.isFinite(fallbackFreight) &&
+      fallbackFreight > 0
+    ) {
+      console.warn('[B2C rate] Using selected Shadowfax serviceability quote without local card', {
+        courierId: params.courierId,
+        zoneId: resolvedZoneRow.id,
+        fallbackFreight,
+      })
+      return {
+        freight: fallbackFreight,
+        base_price: fallbackFreight,
+        slab_weight: null,
+        chargeable_weight: Math.max(0, params.weightG / 1000),
+        volumetric_weight: null,
+        slabs: null,
+        max_slab_weight: null,
+        matched_by: 'shadowfax_serviceability_quote',
+        zone_id: resolvedZoneRow.id,
+        plan_id: activePlanId,
+        rate_card_mode: params.mode ?? null,
+        rate_card_courier_name: 'Shadowfax',
+        rate_card_service_provider: 'shadowfax',
+        selected_slab: null,
+        cod_charges: 0,
+        cod_percent: 0,
+        other_charges: 0,
+      }
+    }
     throw new HttpError(400, 'No rate card found for selected courier/zone')
   }
   const freightCalc = computeB2CRateCardCharge({
@@ -8023,6 +8056,7 @@ export const createB2CShipmentService = async (
         breadthCm: Number(params.package_breadth ?? params.breadth ?? 0),
         heightCm: Number(params.package_height ?? params.height ?? 0),
         orderAmount: Number(params.order_amount ?? 0),
+        fallbackFreight: freightCharges,
         isReverse: isReverseShipment,
       })
       if (computedFreight?.freight !== undefined) {
@@ -9917,6 +9951,7 @@ export const createB2CShipmentService = async (
       breadthCm: Number(params.package_breadth ?? params.breadth ?? 0),
       heightCm: Number(params.package_height ?? params.height ?? 0),
       orderAmount: Number(params.order_amount ?? 0),
+      fallbackFreight: Number(slabbedFreight?.freight ?? params.freight_charges ?? 0),
       isReverse: params.isReverse === true || params.payment_type === 'reverse',
     })
     params.freight_charges = Number(finalSlabbedFreight.freight ?? 0)
