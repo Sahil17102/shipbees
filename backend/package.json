@@ -16,6 +16,7 @@
     "check:woocommerce-apis": "node -r ts-node/register src/scripts/checkWooCommerceApis.ts",
     "check:xpressbees-apis": "node -r ts-node/register src/scripts/checkXpressbeesApis.ts",
     "check:shadowfax-apis": "node -r ts-node/register src/scripts/checkShadowfaxApis.ts",
+    "check:shadowfax-mode-mapping": "node -r ts-node/register src/scripts/checkShadowfaxModeMapping.ts",
     "check:shadowfax-marketplace-live": "node -r ts-node/register src/scripts/checkShadowfaxMarketplaceLive.ts",
     "check:indiapost-apis": "tsx src/scripts/checkIndiaPostApis.ts",
     "check:booking-wallet-gst": "tsx src/scripts/checkBookingWalletGstDebit.ts",

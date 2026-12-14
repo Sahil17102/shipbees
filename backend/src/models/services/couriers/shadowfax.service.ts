@@ -273,10 +273,25 @@ const isForwardOriginAvailableForService = (
   service: ShadowfaxServiceMode | null,
 ) => {
   if (!isServiceabilityEntryAvailable(entry)) return false
-  // Shadowfax origin serviceability is tied to pickup coverage, not the
-  // forward delivery service token. If the origin pincode is serviceable,
-  // keep the lane eligible and let booking-time fallback pick the exact mode.
-  return true
+  if (!service) return true
+
+  // Shadowfax returns different origin-service tokens for seller/marketplace
+  // and warehouse pickup. A generic `dc_pickup` must not qualify a Surface
+  // booking: warehouse Surface requires `surface_dc_pickup` explicitly.
+  const services = getServiceabilityTokens(entry)
+  if (!services.length) return true
+
+  if (service === 'surface') {
+    return services.some((item) => item.includes('surface'))
+  }
+
+  return services.some(
+    (item) =>
+      item.includes('regular') ||
+      item.includes('marketplace') ||
+      item.includes('pickup') ||
+      item.includes('delivery'),
+  )
 }
 
 const isForwardDestinationAvailableForService = (
@@ -307,6 +322,20 @@ const isForwardDestinationAvailableForService = (
   )
 }
 
+const isForwardReturnAvailableForService = (
+  entry: any,
+  mode: ShadowfaxForwardMode,
+  service: ShadowfaxServiceMode | null,
+) => {
+  if (!isServiceabilityEntryAvailable(entry)) return false
+  if (!service) return true
+  const services = getServiceabilityTokens(entry)
+  if (!services.length) return true
+  const tier = mode === 'warehouse' ? 'rto' : 'rts'
+  if (service === 'surface') return services.some((item) => item.includes(`surface_${tier}`))
+  return services.some((item) => item === tier || item.includes(tier))
+}
+
 type ShadowfaxForwardServiceabilityAttempt = {
   mode: ShadowfaxForwardMode
   service: ShadowfaxServiceMode | null
@@ -318,6 +347,8 @@ type ShadowfaxForwardServiceabilityAttempt = {
   originAvailable: boolean
   destinationAvailable: boolean
   destinationCodAvailable: boolean
+  returnAvailable: boolean
+  returnEntry: any
   serviceable: boolean
   destinationServices: string[]
 }
@@ -335,30 +366,13 @@ type ShadowfaxForwardBookingAttemptSummary = ShadowfaxForwardBookingAttempt & {
   error?: string
 }
 
-const alternateForwardMode = (mode: ShadowfaxForwardMode): ShadowfaxForwardMode =>
-  mode === 'warehouse' ? 'marketplace' : 'warehouse'
-
-const alternateForwardService = (service: ShadowfaxServiceMode): ShadowfaxServiceMode =>
-  service === 'surface' ? 'regular' : 'surface'
-
 const buildForwardBookingAttempts = (
   mode: ShadowfaxForwardMode,
   service: ShadowfaxServiceMode,
 ): ShadowfaxForwardBookingAttempt[] => {
-  const attempts: ShadowfaxForwardBookingAttempt[] = []
-  const seen = new Set<string>()
-  const add = (candidateMode: ShadowfaxForwardMode, candidateService: ShadowfaxServiceMode) => {
-    const key = `${candidateMode}:${candidateService}`
-    if (seen.has(key)) return
-    seen.add(key)
-    attempts.push({ mode: candidateMode, service: candidateService })
-  }
-
-  add(mode, service)
-  add(mode, alternateForwardService(service))
-  add(alternateForwardMode(mode), service)
-  add(alternateForwardMode(mode), alternateForwardService(service))
-  return attempts
+  // A selected courier is a contract. Do not silently change its pickup mode
+  // or service during booking; unsupported combinations must fail clearly.
+  return [{ mode, service }]
 }
 
 const getObjectCandidate = (payload: any) => {
@@ -643,7 +657,10 @@ export class ShadowfaxService {
       this.logRequest('error', 'POST', path, {
         status: statusCode,
         message: providerMessage,
-        responseData: error?.response?.data || null,
+        responseKeys:
+          error?.response?.data && typeof error.response.data === 'object'
+            ? Object.keys(error.response.data)
+            : [],
       })
       const httpError: any = new HttpError(statusCode, providerMessage)
       httpError.response = {
@@ -684,6 +701,7 @@ export class ShadowfaxService {
   async checkForwardServiceability(params: {
     origin: string
     destination: string
+    returnLocation?: string
     paymentType?: string | null
     mode?: ShadowfaxForwardMode | string
     service?: ShadowfaxServiceMode | string | null
@@ -691,14 +709,11 @@ export class ShadowfaxService {
     const requestedPayment = String(params.paymentType || 'prepaid').trim().toLowerCase()
     const requestedMode = normalizeForwardMode(params.mode)
     const requestedService = normalizeForwardServiceMode(params.service) || 'surface'
-    const candidateServices: Array<ShadowfaxServiceMode | null> =
-      requestedService === 'surface'
-        ? ['surface', 'regular']
-        : requestedService === 'regular'
-          ? ['regular', 'surface']
-          : ['regular', 'surface', null]
-    const candidateModes: ShadowfaxForwardMode[] =
-      requestedMode === 'warehouse' ? ['warehouse', 'marketplace'] : ['marketplace', 'warehouse']
+    const returnLocation = firstNonEmptyString(params.returnLocation, params.origin)
+    // Serviceability and booking must use the exact selected mode/service.
+    // Never silently switch Marketplace Surface to warehouse (or vice versa).
+    const candidateServices: Array<ShadowfaxServiceMode | null> = [requestedService]
+    const candidateModes: ShadowfaxForwardMode[] = [requestedMode]
     const serviceabilityCache = new Map<string, Promise<any>>()
     const fetchServiceability = (service: string, pincode: string) => {
       const key = `${service}:${pincode}`
@@ -713,26 +728,35 @@ export class ShadowfaxService {
       forwardService: ShadowfaxServiceMode | null,
     ): Promise<ShadowfaxForwardServiceabilityAttempt> => {
       const originService = forwardMode === 'warehouse' ? 'warehouse_pickup' : 'seller_pickup'
+      const returnService = forwardMode === 'warehouse' ? 'warehouse_return' : 'seller_delivery'
       const [originResp, destinationResp] = await Promise.all([
         fetchServiceability(originService, params.origin),
         fetchServiceability('customer_delivery', params.destination),
       ])
+      const returnResp = await fetchServiceability(returnService, returnLocation)
 
       const originEntry = findServiceabilityEntry(originResp, params.origin)
       const destinationEntry = findServiceabilityEntry(destinationResp, params.destination)
+      const returnEntry = findServiceabilityEntry(returnResp, returnLocation)
       const destinationServices = extractServiceabilityServices(destinationEntry)
       const originAvailable = isForwardOriginAvailableForService(originEntry, forwardService)
       const destinationAvailable = isForwardDestinationAvailableForService(
         destinationEntry,
         forwardService,
       )
+      const returnAvailable = isForwardReturnAvailableForService(
+        returnEntry,
+        forwardMode,
+        forwardService,
+      )
       const destinationCodAvailable = isCodServiceAvailable(destinationEntry)
       const serviceable =
         originAvailable &&
         destinationAvailable &&
+        returnAvailable &&
         (requestedPayment !== 'cod' || destinationCodAvailable)
 
-      console.log('[Shadowfax] Forward serviceability resolution', {
+      this.logRequest('response', 'SERVICEABILITY', '/v1/clients/serviceability/', {
         origin: params.origin,
         destination: params.destination,
         mode: forwardMode,
@@ -741,11 +765,11 @@ export class ShadowfaxService {
         originService,
         originAvailable,
         destinationAvailable,
+        returnAvailable,
         destinationCodAvailable,
-        originEntry,
-        destinationEntry,
-        originResp,
-        destinationResp,
+        originServices: getServiceabilityTokens(originEntry),
+        destinationServices,
+        returnServices: getServiceabilityTokens(returnEntry),
       })
 
       return {
@@ -758,6 +782,8 @@ export class ShadowfaxService {
         destinationEntry,
         originAvailable,
         destinationAvailable,
+        returnAvailable,
+        returnEntry,
         destinationCodAvailable,
         serviceable,
         destinationServices,
@@ -863,6 +889,12 @@ export class ShadowfaxService {
   }
 
   private buildForwardPayload(params: any, mode: ShadowfaxForwardMode, service: ShadowfaxServiceMode) {
+    if (!['marketplace', 'warehouse'].includes(mode)) {
+      throw new HttpError(400, `Unsupported Shadowfax forward mode: ${mode}`)
+    }
+    if (!['regular', 'surface'].includes(service)) {
+      throw new HttpError(400, `Unsupported Shadowfax service: ${service}`)
+    }
     const paymentMode = normalizePaymentMode(params.payment_type)
     const orderItems = Array.isArray(params.order_items) ? params.order_items : []
     const totalProductValue = orderItems.reduce((sum: number, item: any) => {
@@ -915,7 +947,26 @@ export class ShadowfaxService {
         ...(mode === 'warehouse' ? { location_type: params.address_type || 'residential' } : {}),
       },
       pickup_details: {
+        // Official Forward Logistics schema uses pickup_type to distinguish
+        // seller/marketplace pickup from warehouse dispatch.
+        pickup_type: mode === 'warehouse' ? 'warehouse' : 'seller',
         ...originDetails,
+      },
+      return_details: {
+        name: params.rto?.name || params.pickup?.name || params.pickup?.warehouse_name || 'RTO',
+        contact: sanitizePhone(params.rto?.phone || params.pickup?.phone),
+        address_line_1: params.rto?.address || params.pickup?.address,
+        address_line_2: params.rto?.address_2 || params.pickup?.address_2 || '',
+        city: params.rto?.city || params.pickup?.city,
+        state: params.rto?.state || params.pickup?.state,
+        pincode: Number(params.rto?.pincode || params.pickup?.pincode),
+        email: params.consignee?.email || undefined,
+        unique_code:
+          params.return_location_alias ||
+          params.rto?.addressNickname ||
+          params.pickup_location_id ||
+          params.pickup?.warehouse_name,
+        return_type: mode === 'warehouse' ? 'origin' : 'seller',
       },
       ...(mode === 'warehouse'
         ? {
@@ -992,16 +1043,19 @@ export class ShadowfaxService {
 
   async createForwardShipment(params: any, options: { mode: ShadowfaxForwardMode; service?: ShadowfaxServiceMode }) {
     const service = options.service || 'surface'
+    const mode = normalizeForwardMode(options.mode)
+    if (mode !== options.mode) {
+      throw new HttpError(400, `Unsupported Shadowfax forward mode: ${options.mode}`)
+    }
     const payload = this.buildForwardPayload(params, options.mode, service)
-    console.log('[Shadowfax] Forward booking payload', {
+    this.logRequest('request', 'POST', '/v3/clients/orders/', {
       order_number: params.order_number,
       mode: options.mode,
       service,
-      pickup_details: payload.pickup_details,
-      warehouse_details: (payload as any).warehouse_details || null,
-      origin_details: (payload as any).origin_details || null,
-      customer_details: payload.customer_details,
-      rto_details: payload.rto_details,
+      pickup_type: (payload as any).pickup_details?.pickup_type,
+      pickup_pincode: (payload as any).pickup_details?.pincode,
+      destination_pincode: (payload as any).customer_details?.pincode,
+      payload_fields: Object.keys(payload),
     })
     const response = await this.post('/v3/clients/orders/', payload)
     const providerFailure = extractShadowfaxProviderFailure(response)
@@ -1025,6 +1079,7 @@ export class ShadowfaxService {
     const requestedService = normalizeForwardServiceMode(options.service) || 'surface'
     const origin = firstNonEmptyString(options.origin, params.pickup?.pincode)
     const destination = firstNonEmptyString(options.destination, params.consignee?.pincode)
+    const returnLocation = firstNonEmptyString(params.rto?.pincode, params.pickup?.pincode, origin)
     const paymentType = String(options.paymentType ?? params.payment_type ?? 'prepaid')
     const attempts: ShadowfaxForwardBookingAttemptSummary[] = []
     const bookedKeys = new Set<string>()
@@ -1037,6 +1092,7 @@ export class ShadowfaxService {
       const serviceability = await this.checkForwardServiceability({
         origin,
         destination,
+        returnLocation,
         paymentType,
         mode: attempt.mode,
         service: attempt.service,
