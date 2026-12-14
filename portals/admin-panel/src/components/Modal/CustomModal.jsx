@@ -85,6 +85,7 @@ const CustomModal = ({
           py={{ base: 4, md: 5 }}
           maxH="calc(85vh - 130px)"
           overflowY="auto"
+          overflowX="hidden"
           css={{
             '&::-webkit-scrollbar': {
               width: '6px',

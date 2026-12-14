@@ -332,7 +332,7 @@ export const RateCardEditModal = ({
       isOpen={isOpen}
       onClose={onClose}
       title={`${isEdit ? 'Edit' : 'Add'} Rates`}
-      width="min(1400px, 96vw)"
+      width={{ base: 'calc(100vw - 1rem)', sm: 'calc(100vw - 2rem)', lg: 'min(1400px, 96vw)' }}
       footer={
         <Stack direction="row" gap={5}>
           <Button variant="outline" onClick={onClose}>
@@ -423,7 +423,7 @@ export const RateCardEditModal = ({
         <Text fontWeight="bold" mb={2}>
           Courier Info
         </Text>
-        <SimpleGrid columns={2} spacing={4}>
+        <SimpleGrid columns={{ base: 1, md: 2 }} spacing={4}>
           {normalizeProvider(displayServiceProvider) !== 'manual' && (
             <FormControl>
               <FormLabel>Mode</FormLabel>
@@ -618,7 +618,7 @@ export const RateCardEditModal = ({
                 ))}
               </Stack>
             ) : (
-              <SimpleGrid columns={2} spacing={4}>
+              <SimpleGrid columns={{ base: 1, md: 2 }} spacing={4}>
                 <FormControl>
                   <FormLabel>Forward</FormLabel>
                   <Input
