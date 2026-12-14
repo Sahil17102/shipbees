@@ -207,19 +207,19 @@ export const createDilliKingAwb = async (payload) => {
 
 export const updateIclCredentials = async (payload) => {
   const { data } = await api.put('/admin/couriers/credentials/icl', payload)
-  if (!data?.success) throw new Error(data?.message || 'Failed to update ICL credentials')
+  if (!data?.success) throw new Error(data?.message || 'Failed to update FedEx credentials')
   return data.data
 }
 
 export const testIclCredentials = async () => {
   const { data } = await api.post('/admin/couriers/credentials/icl/test')
-  if (!data?.success) throw new Error(data?.message || 'ICL credential check failed')
+  if (!data?.success) throw new Error(data?.message || 'FedEx credential check failed')
   return data.data
 }
 
 export const createIclAwb = async (payload) => {
   const { data } = await api.post('/admin/couriers/credentials/icl/awb', payload)
-  if (!data?.success) throw new Error(data?.message || 'ICL AWB creation failed')
+  if (!data?.success) throw new Error(data?.message || 'FedEx AWB creation failed')
   return data.data
 }
 

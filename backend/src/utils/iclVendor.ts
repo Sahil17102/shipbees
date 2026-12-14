@@ -3,11 +3,11 @@ const ICL_VENDOR_NAMES: Record<string, string> = {
   UPS: 'UPS',
   ARAMEX: 'Aramex',
   DILLIKING: 'DilliKing',
-  FDX: 'Federal Express',
-  FEDEX: 'Federal Express',
-  FEDERAL: 'Federal Express',
-  'FEDERAL EXPRESS': 'Federal Express',
-  'FEDERAL EXPRESS CORPORATION': 'Federal Express',
+  FDX: 'FedEx',
+  FEDEX: 'FedEx',
+  FEDERAL: 'FedEx',
+  'FEDERAL EXPRESS': 'FedEx',
+  'FEDERAL EXPRESS CORPORATION': 'FedEx',
 }
 
 const ICL_COURIER_VENDOR_CODES: Record<string, string> = {
@@ -21,6 +21,11 @@ const ICL_COURIER_VENDOR_CODES: Record<string, string> = {
 
 export const getIclVendorCode = () => String(process.env.ICL_VENDOR_NAME || 'FDX').trim()
 
+export const getInternationalCourierDisplayName = (courierName: unknown) => {
+  const value = String(courierName || '').trim()
+  return value.toLowerCase() === 'icl international' ? 'FedEx' : value
+}
+
 export const getIclVendorCodeForCourier = (courierName: unknown) => {
   const normalized = String(courierName || '').trim().toLowerCase()
   if (!normalized || normalized === 'icl international') return getIclVendorCode()
@@ -29,5 +34,5 @@ export const getIclVendorCodeForCourier = (courierName: unknown) => {
 
 export const getIclVendorDisplayName = (vendorCode = getIclVendorCode()) => {
   const normalized = String(vendorCode || '').trim().toUpperCase()
-  return ICL_VENDOR_NAMES[normalized] || String(vendorCode || 'ICL International').trim()
+  return ICL_VENDOR_NAMES[normalized] || String(vendorCode || 'FedEx').trim()
 }

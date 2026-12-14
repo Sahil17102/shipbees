@@ -301,7 +301,7 @@ export default function InternationalOrderLayout({
                   >
                     {courierCatalog.map((item) => (
                       <MenuItem key={`${item.courierName}-${item.serviceType}`} value={item.courierName}>
-                        {item.courierName}
+                        {item.displayName || item.courierName}
                       </MenuItem>
                     ))}
                   </TextField>

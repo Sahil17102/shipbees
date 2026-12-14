@@ -77,6 +77,7 @@ const Couriers = () => {
   ]
 
   const renderers = {
+    serviceProvider: (value) => (String(value || '').toLowerCase() === 'icl' ? 'FedEx' : value),
     connectionStatus: (value) => {
       const label = value === 'connected'
         ? 'Connected'

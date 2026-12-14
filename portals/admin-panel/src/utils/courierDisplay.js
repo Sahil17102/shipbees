@@ -4,11 +4,11 @@ export const getAdminCourierDisplay = (order = {}) => {
   const isIcl = normalized(order.integration_type) === 'icl'
   const storedCourier = String(order.courier_partner || '').trim()
   const courierName = isIcl && normalized(storedCourier).includes('icl')
-    ? 'Federal Express'
+    ? 'FedEx'
     : storedCourier
 
   return {
     courierName,
-    bookingProvider: isIcl ? 'ICL International' : '',
+    bookingProvider: isIcl ? 'FedEx' : '',
   }
 }

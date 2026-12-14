@@ -1,5 +1,6 @@
 import { Request, Response } from 'express'
 import { pool } from '../../models/client'
+import { getInternationalCourierDisplayName } from '../../utils/iclVendor'
 
 const countries = [
   ['AT', 'Austria', 'Europe'], ['BE', 'Belgium', 'Europe'], ['BG', 'Bulgaria', 'Europe'],
@@ -194,13 +195,22 @@ export const listInternationalCourierCatalog = async (_req: Request, res: Respon
        group by courier_name, service_type
        order by courier_name, service_type`,
     )
-    return res.json({
-      data: result.rows.map((row: any) => ({
+    const catalog = new Map<string, any>()
+    for (const row of result.rows) {
+      const displayName = getInternationalCourierDisplayName(row.courier_name)
+      const item = {
         courierName: row.courier_name,
+        displayName,
         serviceType: row.service_type,
         destinations: Number(row.destinations),
-      })),
-    })
+      }
+      const key = `${displayName.toLowerCase()}::${String(row.service_type).toLowerCase()}`
+      const existing = catalog.get(key)
+      if (!existing || String(row.courier_name).toLowerCase() === 'icl international') {
+        catalog.set(key, item)
+      }
+    }
+    return res.json({ data: Array.from(catalog.values()) })
   } catch (error: any) {
     return res.status(500).json({ message: error?.message || 'Unable to load international couriers' })
   }
@@ -223,6 +233,7 @@ const serialize = (row: any) => ({
   zoneCode: row.zone_code || null,
   zoneName: row.zone_name || null,
   courierName: row.courier_name,
+  displayCourierName: getInternationalCourierDisplayName(row.courier_name),
   serviceType: row.service_type,
   currency: row.currency,
   baseWeightKg: Number(row.base_weight_kg),
@@ -556,7 +567,7 @@ export const calculateInternationalRateQuote = async (req: Request, res: Respons
       [country],
     )
 
-    const quotes = result.rows.map((row: any) => {
+    const rawQuotes = result.rows.map((row: any) => {
       const rate = serialize(row)
       const baseWeightKg = Number(rate.baseWeightKg || 0.5)
       const excessWeightKg = Math.max(0, chargeableWeightKg - baseWeightKg)
@@ -575,7 +586,7 @@ export const calculateInternationalRateQuote = async (req: Request, res: Respons
 
       return {
         id: rate.id,
-        courierName: rate.courierName,
+        courierName: getInternationalCourierDisplayName(rate.courierName),
         serviceType: rate.serviceType,
         countryCode: rate.countryCode,
         countryName: rate.countryName,
@@ -601,7 +612,14 @@ export const calculateInternationalRateQuote = async (req: Request, res: Respons
         tax: round(tax),
         total: round(total),
       }
-    }).sort((a: any, b: any) => a.total - b.total)
+    })
+    const quoteMap = new Map<string, any>()
+    for (const quote of rawQuotes) {
+      const key = `${quote.courierName.toLowerCase()}::${quote.serviceType.toLowerCase()}`
+      const existing = quoteMap.get(key)
+      if (!existing || quote.total < existing.total) quoteMap.set(key, quote)
+    }
+    const quotes = Array.from(quoteMap.values()).sort((a: any, b: any) => a.total - b.total)
 
     return res.json({
       data: quotes,

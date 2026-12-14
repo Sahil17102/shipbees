@@ -7,7 +7,7 @@ export const INTERNATIONAL_COURIER_PROVIDERS = ['dilliking', 'icl'] as const
 
 const INTERNATIONAL_COURIERS = [
   { id: 9101, name: 'DilliKing International', serviceProvider: 'dilliking' },
-  { id: 9102, name: 'ICL International', serviceProvider: 'icl' },
+  { id: 9102, name: 'FedEx', serviceProvider: 'icl' },
 ]
 
 export const ensureInternationalCourierCatalog = async () => {
@@ -16,7 +16,13 @@ export const ensureInternationalCourierCatalog = async () => {
       ...courier,
       isEnabled: true,
       businessType: ['b2c', 'b2b'],
-    }).onConflictDoNothing()
+    }).onConflictDoUpdate({
+      target: couriers.id,
+      set: {
+        name: courier.name,
+        serviceProvider: courier.serviceProvider,
+      },
+    })
   }
 }
 

@@ -41,6 +41,7 @@ export const quoteInternationalRates = async (payload: InternationalQuoteInput) 
 
 export type InternationalCourierCatalogItem = {
   courierName: string
+  displayName?: string
   serviceType: string
   destinations: number
 }

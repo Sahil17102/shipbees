@@ -556,7 +556,7 @@ const OrdersTable = ({
         return (
           <Stack spacing={1} align="flex-start">
             <Text fontSize="sm">{courier}</Text>
-            <Badge colorScheme="blue" fontSize="xs">via ICL</Badge>
+            <Badge colorScheme="blue" fontSize="xs">International</Badge>
           </Stack>
         )
       }

@@ -17,15 +17,15 @@ export const updateIclCredentialsController = async (req: Request, res: Response
     const userId = String(req.body?.userId || '').trim()
     const customerCode = String(req.body?.customerCode || '').trim()
     const password = String(req.body?.password || '').trim()
-    if (!userId) return res.status(400).json({ success: false, message: 'ICL User ID is required' })
-    if (!customerCode) return res.status(400).json({ success: false, message: 'ICL customer code is required' })
+    if (!userId) return res.status(400).json({ success: false, message: 'FedEx User ID is required' })
+    if (!customerCode) return res.status(400).json({ success: false, message: 'FedEx customer code is required' })
 
     const [existing] = await db.select({ id: courier_credentials.id })
       .from(courier_credentials).where(eq(courier_credentials.provider, PROVIDER)).limit(1)
-    if (!existing && !password) return res.status(400).json({ success: false, message: 'ICL password is required' })
+    if (!existing && !password) return res.status(400).json({ success: false, message: 'FedEx password is required' })
     const values = {
       apiBase: API_BASE,
-      clientName: 'ICL International',
+      clientName: 'FedEx',
       username: userId,
       clientId: customerCode,
       ...(password ? { password: encryptSecret(password) } : {}),
@@ -47,7 +47,7 @@ export const updateIclCredentialsController = async (req: Request, res: Response
     return res.json({ success: true, data: { provider: PROVIDER, apiBase: API_BASE, userId, customerCode, hasPassword: true } })
   } catch (error: any) {
     console.error('[icl:credentials]', error)
-    return res.status(500).json({ success: false, message: error?.message || 'Failed to save ICL credentials' })
+    return res.status(500).json({ success: false, message: error?.message || 'Failed to save FedEx credentials' })
   }
 }
 
@@ -55,10 +55,10 @@ export const testIclCredentialsController = async (_req: Request, res: Response)
   try {
     const data = await new IclInternationalService().testConnection()
     await setCourierConnectionStatus(PROVIDER, true, 'Credentials accepted')
-    return res.json({ success: true, message: 'ICL credentials accepted; no shipment was created', data })
+    return res.json({ success: true, message: 'FedEx credentials accepted; no shipment was created', data })
   } catch (error: any) {
     await setCourierConnectionStatus(PROVIDER, false, error?.message || 'Credential check failed').catch(() => undefined)
-    return res.status(400).json({ success: false, message: error?.message || 'ICL credential check failed' })
+    return res.status(400).json({ success: false, message: error?.message || 'FedEx credential check failed' })
   }
 }
 
@@ -67,6 +67,6 @@ export const createIclAwbController = async (req: Request, res: Response) => {
     const data = await new IclInternationalService().createAwb(req.body || {})
     return res.json({ success: true, data })
   } catch (error: any) {
-    return res.status(400).json({ success: false, message: error?.message || 'ICL AWB creation failed' })
+    return res.status(400).json({ success: false, message: error?.message || 'FedEx AWB creation failed' })
   }
 }

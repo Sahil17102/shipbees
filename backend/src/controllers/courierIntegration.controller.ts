@@ -37,7 +37,11 @@ import { BOOKING_WALLET_GST_PERCENT } from '../utils/bookingWalletDebit'
 import { extractOrderAmountFromBody } from '../utils/orderAmount'
 import { getInternationalRateQuotes } from './admin/internationalRates.controller'
 import { readConnectionStatus } from '../models/services/internationalCourierCatalog.service'
-import { getIclVendorCodeForCourier, getIclVendorDisplayName } from '../utils/iclVendor'
+import {
+  getIclVendorCodeForCourier,
+  getIclVendorDisplayName,
+  getInternationalCourierDisplayName,
+} from '../utils/iclVendor'
 import {
   getManualB2BRateOptions,
   getManualB2CRateOptions,
@@ -726,10 +730,10 @@ const getInternationalCourierOptions = async (
     return {
     id: 9102,
     courier_id: 9102,
-    name: rate.courierName,
-    displayName: rate.courierName,
+    name: getInternationalCourierDisplayName(rate.courierName),
+    displayName: getInternationalCourierDisplayName(rate.courierName),
     service_label: `${rate.serviceType} · ${rate.countryName}`,
-    booking_provider: 'ICL International',
+    booking_provider: 'FedEx',
     underlying_courier: getIclVendorDisplayName(vendorCode),
     vendor_code: vendorCode,
     courier_option_key: `9102__icl__${rate.id}`,

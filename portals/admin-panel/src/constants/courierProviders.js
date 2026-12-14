@@ -4,5 +4,5 @@ export const COURIER_PROVIDER_OPTIONS = [
   { value: 'expressfly', label: 'ExpressFly Logistics' },
   { value: 'shadowfax', label: 'Shadowfax' },
   { value: 'dilliking', label: 'DilliKing International' },
-  { value: 'icl', label: 'ICL International' },
+  { value: 'icl', label: 'FedEx' },
 ]

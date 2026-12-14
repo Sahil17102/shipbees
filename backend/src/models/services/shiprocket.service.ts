@@ -8266,7 +8266,7 @@ export const createB2CShipmentService = async (
                   : integrationType === 'velocity'
                     ? 'Velocity Shipping'
                   : integrationType === 'icl'
-                    ? 'ICL International'
+                    ? 'FedEx'
                     : integrationType === 'expressfly'
                       ? 'ExpressFly Logistics'
                     : String(params.courier_partner || 'Courier')
@@ -9252,10 +9252,10 @@ export const createB2CShipmentService = async (
       }
     } else if (integrationType === 'icl') {
       if (isReverseShipment) {
-        throw new HttpError(400, 'ICL international reverse booking is not supported.')
+        throw new HttpError(400, 'FedEx international reverse booking is not supported.')
       }
       if (params.payment_type === 'cod') {
-        throw new HttpError(400, 'ICL international shipments must be prepaid.')
+        throw new HttpError(400, 'FedEx international shipments must be prepaid.')
       }
 
       const countryCodes: Record<string, string> = {
@@ -9272,7 +9272,7 @@ export const createB2CShipmentService = async (
       const consigneeCountry = String(params.consignee?.country || '').trim()
       const destinationCode = countryCodes[consigneeCountry.toLowerCase()] || consigneeCountry.toUpperCase()
       if (!/^[A-Z]{2}$/.test(destinationCode) || destinationCode === 'IN') {
-        throw new HttpError(400, 'Select a valid international destination country for ICL.')
+        throw new HttpError(400, 'Select a valid international destination country for FedEx.')
       }
 
       const items = Array.isArray(params.order_items) ? params.order_items : []
@@ -9285,7 +9285,7 @@ export const createB2CShipmentService = async (
       const content = items.map((item) => String(item.name || '').trim()).filter(Boolean).join(', ').slice(0, 200) || 'General merchandise'
       const invoiceNumber = String(params.invoice_number || params.order_number).trim()
       const invoiceDate = dayjs(params.invoice_date || params.order_date || new Date()).format('DD/MM/YYYY')
-      const selectedInternationalCourier = String(params.courier_partner || 'ICL International').trim()
+      const selectedInternationalCourier = String(params.courier_partner || 'FedEx').trim()
       const serviceName = String(
         params.international_service_type || process.env.ICL_SERVICE_NAME || 'INTERNATIONAL PRIORITY',
       ).trim()
@@ -9306,7 +9306,7 @@ export const createB2CShipmentService = async (
       if (!shipperDocumentType || !shipperDocumentNumber) {
         throw new HttpError(
           400,
-          'ICL international booking requires a verified shipper GSTIN or PAN in KYC.',
+          'FedEx international booking requires a verified shipper GSTIN or PAN in KYC.',
         )
       }
       const invoiceProducts: Product[] = items.map((item) => ({
@@ -9366,7 +9366,7 @@ export const createB2CShipmentService = async (
         orderDate: String(params.order_date || ''),
       })
       if (!performaInvoice.length) {
-        throw new HttpError(500, 'Unable to generate the performa invoice required by ICL.')
+        throw new HttpError(500, 'Unable to generate the performa invoice required for FedEx.')
       }
       const shipperAddress = splitIclAddress(
         params.pickup?.address,
@@ -9444,7 +9444,7 @@ export const createB2CShipmentService = async (
       shipmentData = await new IclInternationalService().createAwb(iclPayload)
       const iclResponse = shipmentData?.Response || {}
       const iclAwb = String(iclResponse?.AWBNo || '').trim()
-      if (!iclAwb) throw new HttpError(502, 'ICL shipment creation failed: AWB was not returned')
+      if (!iclAwb) throw new HttpError(502, 'FedEx shipment creation failed: AWB was not returned')
       shipmentSuccessPackage = { waybill: iclAwb }
       providerCourierCost = params?.courier_cost ? Number(params.courier_cost) : null
       shipmentMeta = {
@@ -9460,7 +9460,7 @@ export const createB2CShipmentService = async (
         provider_request_id: params.order_number,
         provider_service: 'INTERNATIONAL PRIORITY',
         provider_mode: 'air',
-        booking_provider: 'ICL International',
+        booking_provider: 'FedEx',
         underlying_courier: iclVendorName,
         vendor_code: iclVendorCode,
       }

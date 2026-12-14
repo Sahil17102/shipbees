@@ -37,10 +37,10 @@ export const getOrderCourierDisplayName = (order: any) => {
   const courier = String(order.courier_partner ?? '').trim()
   if (!courier) return ''
 
-  // ICL is the booking platform; Federal Express is the actual courier.
+  // ICL is the internal booking platform; FedEx is the seller-facing courier.
   // Keep legacy ICL orders readable after the actual courier started being persisted.
   if (trimLower(order.integration_type) === 'icl' && trimLower(courier).includes('icl')) {
-    return 'Federal Express'
+    return 'FedEx'
   }
 
   const source = getOrderSourceKey(order)

@@ -202,7 +202,7 @@ const InternationalPricingManagement = () => {
   })
 
   const regions = useMemo(() => [...new Set(rates.map((item) => item.region))], [rates])
-  const couriers = useMemo(() => [...new Set(rates.map((item) => item.courierName))], [rates])
+  const couriers = useMemo(() => [...new Set(rates.map((item) => item.displayCourierName || item.courierName))], [rates])
   const destinations = useMemo(() => {
     const byCode = new Map()
     rates.forEach((item) => {
@@ -224,12 +224,12 @@ const InternationalPricingManagement = () => {
         !term ||
         item.countryName.toLowerCase().includes(term) ||
         item.countryCode.toLowerCase().includes(term) ||
-        item.courierName.toLowerCase().includes(term)
+        (item.displayCourierName || item.courierName).toLowerCase().includes(term)
       return (
         matchesSearch &&
         (region === 'All regions' || item.region === region) &&
         (zone === 'All zones' || String(item.zoneId || '') === zone) &&
-        (courier === 'All couriers' || item.courierName === courier) &&
+        (courier === 'All couriers' || (item.displayCourierName || item.courierName) === courier) &&
         (status === 'All' || item.isActive === (status === 'Active'))
       )
     })
@@ -425,7 +425,7 @@ const InternationalPricingManagement = () => {
                       </Flex>
                     </Td>
                     <Td><Badge colorScheme={rate.zoneId ? 'purple' : 'gray'}>{rate.zoneCode || 'Unassigned'}</Badge></Td>
-                    <Td><Text fontWeight="600">{rate.courierName}</Text><Text fontSize="xs" color="gray.500">{rate.serviceType}</Text></Td>
+                    <Td><Text fontWeight="600">{rate.displayCourierName || rate.courierName}</Text><Text fontSize="xs" color="gray.500">{rate.serviceType}</Text></Td>
                     <Td isNumeric><Text fontWeight="700">{money(rate.baseRate, rate.currency)}</Text><Text fontSize="xs" color="gray.500">up to {rate.baseWeightKg} kg</Text></Td>
                     <Td isNumeric>{money(rate.additionalRatePerKg, rate.currency)}</Td>
                     <Td isNumeric>{rate.fuelSurchargePercent}%</Td>
@@ -452,7 +452,7 @@ const InternationalPricingManagement = () => {
           <ModalHeader>
             <Flex align="center" gap={3}>
               <IconPlaneDeparture size={22} />
-              {isCreating ? 'Add international rate card' : `Edit ${editing?.countryName} · ${editing?.courierName}`}
+              {isCreating ? 'Add international rate card' : `Edit ${editing?.countryName} · ${editing?.displayCourierName || editing?.courierName}`}
             </Flex>
           </ModalHeader>
           <ModalCloseButton />
