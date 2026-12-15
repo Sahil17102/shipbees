@@ -1,5 +1,6 @@
 import { and, eq, or, sql } from 'drizzle-orm'
 import { getRazorpay, getRazorpayKeyId } from '../../utils/razorpay'
+import { getCashfreeApi, getCashfreeClientMode, getCashfreeMode } from '../../utils/cashfree'
 import { db } from '../client'
 import { wallets, walletTopups } from '../schema/wallet'
 import { users } from '../schema/users'
@@ -53,6 +54,46 @@ export async function createWalletOrder(
   details: { name: string; email: string; phone: string },
 ) {
   const wallet = await walletOfUser(userId)
+
+  if ((process.env.WALLET_PAYMENT_GATEWAY || 'razorpay').trim().toLowerCase() === 'cashfree') {
+    const orderId = `wallet_${Date.now()}_${Math.floor(Math.random() * 1000)}`
+    const cashfreeOrder = await getCashfreeApi().post('/orders', {
+      order_id: orderId,
+      order_amount: Number(amount.toFixed(2)),
+      order_currency: wallet.currency ?? 'INR',
+      customer_details: {
+        customer_id: userId,
+        customer_name: details.name,
+        customer_email: details.email,
+        customer_phone: details.phone,
+      },
+      order_note: 'ShipBees wallet recharge',
+      order_meta: {
+        return_url: `${process.env.CLIENT_URL || 'https://shipbees.in'}/?wallet_order_id={order_id}`,
+      },
+    })
+    const response = cashfreeOrder.data
+    await db.insert(walletTopups).values({
+      walletId: wallet.id,
+      gateway: 'cashfree',
+      amount,
+      currency: wallet.currency ?? 'INR',
+      gatewayOrderId: response.order_id || orderId,
+      status: 'created',
+      meta: { gateway: 'cashfree', mode: getCashfreeMode() },
+    })
+    return {
+      gateway: 'cashfree',
+      orderId: response.order_id || orderId,
+      paymentSessionId: response.payment_session_id,
+      amount: Math.round(amount * 100),
+      currency: wallet.currency ?? 'INR',
+      mode: getCashfreeClientMode(),
+      name: 'ShipBees',
+      description: 'Wallet Recharge',
+      prefill: details,
+    }
+  }
 
   // Generate unique order ID
   const orderId = `wallet_${Date.now()}_${Math.floor(Math.random() * 1000)}`
@@ -130,7 +171,7 @@ export async function confirmSuccess(orderId: string, paymentId: string, paise: 
     type: 'credit',
     ref: paymentId,
     reason: 'Wallet Recharge',
-    meta: { orderId, gateway: 'razorpay' },
+    meta: { orderId, gateway: row.gateway || 'razorpay' },
   })
 
   const [wallet] = await db.select().from(wallets).where(eq(wallets.id, row.walletId)).limit(1)
@@ -174,4 +215,26 @@ export async function markTopupProcessing(orderId: string, paymentId: string) {
       updatedAt: new Date(),
     })
     .where(and(eq(walletTopups.gatewayOrderId, orderId), eq(walletTopups.status, 'created')))
+}
+
+export async function confirmCashfreePayment(orderId: string, paymentId?: string) {
+  const [topup] = await db
+    .select()
+    .from(walletTopups)
+    .where(and(eq(walletTopups.gatewayOrderId, orderId), eq(walletTopups.gateway, 'cashfree')))
+    .limit(1)
+  if (!topup) throw new Error('Cashfree wallet order not found')
+  if (topup.status === 'success') return
+
+  const orderResponse = await getCashfreeApi().get(`/orders/${encodeURIComponent(orderId)}`)
+  if (String(orderResponse.data?.order_status || '').toUpperCase() !== 'PAID') {
+    throw new Error('Cashfree payment is not confirmed')
+  }
+  const paymentsResponse = await getCashfreeApi().get(`/orders/${encodeURIComponent(orderId)}/payments`)
+  const successful = Array.isArray(paymentsResponse.data)
+    ? paymentsResponse.data.find((payment: any) => String(payment.payment_status || '').toUpperCase() === 'SUCCESS')
+    : null
+  if (!successful) throw new Error('Cashfree payment has no successful transaction')
+
+  await confirmSuccess(orderId, paymentId || successful.cf_payment_id || orderId, Math.round(Number(topup.amount) * 100))
 }

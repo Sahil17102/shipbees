@@ -16,7 +16,7 @@ export async function confirmRecharge({
   paymentId,
 }: {
   orderId: string
-  paymentId: string
+  paymentId?: string
 }) {
   await axiosInstance.post('/payments/wallet/confirm', { orderId, paymentId })
 }

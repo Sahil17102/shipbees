@@ -10,6 +10,10 @@ interface RechargeOptions {
   }
 }
 
+interface CashfreeCheckout {
+  checkout: (options: { paymentSessionId: string; redirectTarget: '_self' }) => Promise<unknown> | unknown
+}
+
 // Razorpay Checkout types
 interface RazorpayCheckoutOptions {
   key: string
@@ -52,10 +56,12 @@ interface RazorpayConstructor {
 declare global {
   interface Window {
     Razorpay: RazorpayConstructor
+    Cashfree?: (options: { mode: 'sandbox' | 'production' }) => CashfreeCheckout
   }
 }
 
 let razorpayScriptPromise: Promise<void> | null = null
+let cashfreeScriptPromise: Promise<void> | null = null
 
 const loadRazorpayCheckout = () => {
   if (window.Razorpay) return Promise.resolve()
@@ -84,13 +90,32 @@ const loadRazorpayCheckout = () => {
   return razorpayScriptPromise
 }
 
+const loadCashfreeCheckout = () => {
+  if (window.Cashfree) return Promise.resolve()
+  if (cashfreeScriptPromise) return cashfreeScriptPromise
+  cashfreeScriptPromise = new Promise<void>((resolve, reject) => {
+    const existing = document.querySelector<HTMLScriptElement>('script[data-shipray-cashfree]')
+    const script = existing || document.createElement('script')
+    const handleLoad = () => (window.Cashfree ? resolve() : reject(new Error('Cashfree checkout did not initialize')))
+    const handleError = () => reject(new Error('Unable to load the wallet checkout'))
+    script.addEventListener('load', handleLoad, { once: true })
+    script.addEventListener('error', handleError, { once: true })
+    if (!existing) {
+      script.src = 'https://sdk.cashfree.com/js/v3/cashfree.js'
+      script.async = true
+      script.dataset.shiprayCashfree = 'true'
+      document.head.appendChild(script)
+    }
+  }).catch((error) => {
+    cashfreeScriptPromise = null
+    throw error
+  })
+  return cashfreeScriptPromise
+}
+
 export const useRechargeWallet = () =>
   useMutation<void, Error, RechargeOptions>({
     mutationFn: async (options) => {
-      // Load payment code only after the merchant explicitly opens the
-      // courier/postage wallet flow; it is not part of Shopify app startup.
-      await loadRazorpayCheckout()
-
       // Call backend → get Razorpay order details
       const orderData = await createRechargeOrder({
         amount: options.amount,
@@ -99,6 +124,18 @@ export const useRechargeWallet = () =>
         phone: options.prefill.contact,
       })
 
+      if (orderData?.gateway === 'cashfree') {
+        if (!orderData.paymentSessionId) throw new Error('Invalid Cashfree payment session response')
+        await loadCashfreeCheckout()
+        if (!window.Cashfree) throw new Error('Cashfree checkout is unavailable')
+        await window.Cashfree({ mode: orderData.mode || 'sandbox' }).checkout({
+          paymentSessionId: orderData.paymentSessionId,
+          redirectTarget: '_self',
+        })
+        return
+      }
+
+      await loadRazorpayCheckout()
       if (!orderData?.orderId || !orderData?.key) {
         throw new Error('Invalid Razorpay order response')
       }

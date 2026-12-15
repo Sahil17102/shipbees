@@ -5,6 +5,7 @@ import {
 } from '../controllers/wallet.controller'
 import { confirmFromClient, createTopup } from '../controllers/walletTopup.controller'
 import { razorpayWebhook } from '../controllers/webhooks/razorpay.webhooks'
+import { cashfreeWalletWebhook } from '../controllers/webhooks/cashfree.webhooks'
 import { requireAuth } from '../middlewares/requireAuth'
 
 const r = Router()
@@ -14,6 +15,7 @@ r.get('/wallet/transactions', requireAuth, getWalletTransactionsController)
 r.post('/wallet/confirm', requireAuth, confirmFromClient)
 
 r.post('/wallet/webhook', raw({ type: 'application/json' }), razorpayWebhook)
+r.post('/wallet/cashfree/webhook', cashfreeWalletWebhook)
 
 r.get('/wallet/balance', requireAuth, getUserWalletBalance)
 
