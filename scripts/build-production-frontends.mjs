@@ -9,7 +9,10 @@ const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm'
 function build(dir, output, args = []) {
   const cwd = join(root, dir)
   const options = { cwd, stdio: 'inherit', shell: process.platform === 'win32' }
-  if (!existsSync(join(cwd, 'node_modules'))) execFileSync(npm, ['ci', ...args], options)
+  if (!existsSync(join(cwd, 'node_modules'))) {
+    const hasLockfile = existsSync(join(cwd, 'package-lock.json')) || existsSync(join(cwd, 'npm-shrinkwrap.json'))
+    execFileSync(npm, [hasLockfile ? 'ci' : 'install', ...args], options)
+  }
   execFileSync(npm, ['run', 'build'], options)
   if (!existsSync(join(cwd, output, 'index.html'))) throw new Error(`Missing ${dir}/${output}/index.html`)
 }
