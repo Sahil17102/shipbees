@@ -98,7 +98,7 @@ const getSelfNetworkServices = (country: string) => {
   if (normalized === 'canada') return ['Self Canada']
   if (normalized === 'united kingdom') return ['Self UK']
   if (normalized === 'united states' || normalized === 'usa') return ['Self USA']
-  return ['International Express']
+  return ['Self Australia Direct', 'Self Canada', 'Self New Zealand', 'Self UK', 'Self USA']
 }
 
 const ConsigneeFields = ({ control }: { control: Control<B2CFormData> }) => {
@@ -211,22 +211,29 @@ export default function InternationalOrderLayout({
   const [courierCatalog, setCourierCatalog] = useState<InternationalCourierCatalogItem[]>([])
   const [catalogLoading, setCatalogLoading] = useState(true)
   const selectedCourierName = watch('internationalCourierName') || ''
+  const selectedServiceName = watch('internationalServiceType') || ''
   const destinationCountry = watch('country') || ''
-  const selectedCourier = courierCatalog.find((item) => item.courierName === selectedCourierName)
-  // The catalog is service-level (one row per destination/service), while this
-  // control selects a courier. Collapse those rows so a courier such as Self
-  // Network is shown once; its complete service list remains in the next field.
+  const selectedCourier = courierCatalog.find((item) =>
+    item.courierName === selectedCourierName && item.serviceType === selectedServiceName,
+  ) || courierCatalog.find((item) => item.courierName === selectedCourierName)
+  // The catalog is service-level. Non-self couriers are shown once, while each
+  // DilliKing service is exposed directly instead of the generic Self Network.
   const courierOptions = Array.from(
     new Map(
       courierCatalog.map((item) => [
-        String(item.displayName || item.courierName).trim().toLowerCase(),
+        item.courierName.toLowerCase() === 'dilliking'
+          ? `self::${item.serviceType.toLowerCase()}`
+          : String(item.displayName || item.courierName).trim().toLowerCase(),
         item,
       ]),
     ).values(),
   )
   const selectedCourierIsSelfNetwork = selectedCourierName.toLowerCase() === 'dilliking'
   const serviceOptions = selectedCourierIsSelfNetwork
-    ? getSelfNetworkServices(destinationCountry)
+    ? Array.from(new Set([
+        ...getSelfNetworkServices(destinationCountry),
+        ...(selectedServiceName ? [selectedServiceName] : []),
+      ]))
     : [...new Set(courierCatalog.filter((item) => item.courierName === selectedCourierName).map((item) => item.serviceType))]
 
   useEffect(() => {
@@ -314,25 +321,35 @@ export default function InternationalOrderLayout({
                     fullWidth
                     size="small"
                     label="Courier / Vendor"
-                    value={field.value || ''}
+                    value={field.value?.toLowerCase() === 'dilliking' ? selectedServiceName : field.value || ''}
                     disabled={catalogLoading}
                     error={!!fieldState.error}
                     helperText={fieldState.error?.message || (catalogLoading ? 'Loading active couriers...' : 'Choose any active international courier')}
                     onChange={(event) => {
-                      const courierName = event.target.value
+                      const optionValue = event.target.value
+                      const selectedOption = courierOptions.find((item) => (
+                        item.courierName.toLowerCase() === 'dilliking'
+                          ? item.serviceType === optionValue
+                          : item.courierName === optionValue
+                      ))
+                      const courierName = selectedOption?.courierName || optionValue
                       const nextIsSelfNetwork = courierName.toLowerCase() === 'dilliking'
                       const nextServices = nextIsSelfNetwork
-                        ? getSelfNetworkServices(destinationCountry)
+                        ? [selectedOption?.serviceType || getSelfNetworkServices(destinationCountry)[0]]
                         : [...new Set(courierCatalog.filter((item) => item.courierName === courierName).map((item) => item.serviceType))]
-                      const selected = courierCatalog.find((item) => item.courierName === courierName && item.serviceType === nextServices[0])
                       field.onChange(courierName)
-                      setValue('internationalServiceType', selected?.serviceType || nextServices[0] || '', { shouldValidate: true })
+                      setValue('internationalServiceType', nextServices[0] || '', { shouldValidate: true })
                     }}
                     sx={compactFieldSx}
                   >
                     {courierOptions.map((item) => (
-                      <MenuItem key={`${item.courierName}-${item.serviceType}`} value={item.courierName}>
-                        {item.displayName || item.courierName}
+                      <MenuItem
+                        key={`${item.courierName}-${item.serviceType}`}
+                        value={item.courierName.toLowerCase() === 'dilliking' ? item.serviceType : item.courierName}
+                      >
+                        {item.courierName.toLowerCase() === 'dilliking'
+                          ? item.serviceType
+                          : item.displayName || item.courierName}
                       </MenuItem>
                     ))}
                   </TextField>
