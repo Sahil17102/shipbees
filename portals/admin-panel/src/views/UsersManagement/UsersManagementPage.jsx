@@ -37,6 +37,7 @@ const userFilterOptions = [
     type: 'multiselect',
     options: [
       { label: 'D2C', value: 'd2c' },
+      { label: 'C2C', value: 'c2c' },
       { label: 'B2B', value: 'b2b' },
       { label: 'B2C', value: 'b2c' },
     ],

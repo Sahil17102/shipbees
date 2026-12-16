@@ -44,6 +44,9 @@ export async function listUsers(req: any, res: Response) {
         .flat()
         .flatMap((item) => String(item || '').split(','))
         .map((item) => item.trim().toLowerCase())
+        // C2C uses the same consumer-shipping/rate flow as B2C; keep the
+        // stored business type canonical while allowing the admin filter label.
+        .map((item) => (item === 'c2c' ? 'b2c' : item))
         .filter(Boolean)
 
     businessTypes = normalizeBusinessTypes(rawBusinessTypes)
