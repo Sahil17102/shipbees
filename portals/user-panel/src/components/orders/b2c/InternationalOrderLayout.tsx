@@ -213,6 +213,17 @@ export default function InternationalOrderLayout({
   const selectedCourierName = watch('internationalCourierName') || ''
   const destinationCountry = watch('country') || ''
   const selectedCourier = courierCatalog.find((item) => item.courierName === selectedCourierName)
+  // The catalog is service-level (one row per destination/service), while this
+  // control selects a courier. Collapse those rows so a courier such as Self
+  // Network is shown once; its complete service list remains in the next field.
+  const courierOptions = Array.from(
+    new Map(
+      courierCatalog.map((item) => [
+        String(item.displayName || item.courierName).trim().toLowerCase(),
+        item,
+      ]),
+    ).values(),
+  )
   const selectedCourierIsSelfNetwork = selectedCourierName.toLowerCase() === 'dilliking'
   const serviceOptions = selectedCourierIsSelfNetwork
     ? getSelfNetworkServices(destinationCountry)
@@ -319,7 +330,7 @@ export default function InternationalOrderLayout({
                     }}
                     sx={compactFieldSx}
                   >
-                    {courierCatalog.map((item) => (
+                    {courierOptions.map((item) => (
                       <MenuItem key={`${item.courierName}-${item.serviceType}`} value={item.courierName}>
                         {item.displayName || item.courierName}
                       </MenuItem>
