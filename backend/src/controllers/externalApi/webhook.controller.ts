@@ -12,7 +12,7 @@ import { generateApiSecret } from '../../utils/apiKeyGenerator'
 export const createWebhookController = async (req: any, res: Response) => {
   try {
     const userId = req.userId
-    const { url, name, events } = req.body
+    const { url, name, events, is_active } = req.body
 
     // Validate required fields
     if (!url || !events || !Array.isArray(events) || events.length === 0) {
@@ -25,7 +25,17 @@ export const createWebhookController = async (req: any, res: Response) => {
 
     // Validate URL format
     try {
-      new URL(url)
+      const parsedUrl = new URL(url)
+      // The public API contract requires HTTPS webhook endpoints. Rejecting
+      // cleartext URLs here prevents credentials/event payloads being sent
+      // over an insecure transport.
+      if (parsedUrl.protocol !== 'https:') {
+        return res.status(400).json({
+          success: false,
+          error: 'Invalid URL',
+          message: 'Webhook URL must use HTTPS',
+        })
+      }
     } catch {
       return res.status(400).json({
         success: false,
@@ -72,7 +82,10 @@ export const createWebhookController = async (req: any, res: Response) => {
         name: name || `Webhook ${new Date().toISOString()}`,
         events: events as WebhookEventType[],
         secret,
-        is_active: true,
+        // The documented field is optional and defaults to active. Honour an
+        // explicit false so clients can create a disabled subscription without
+        // a race between creation and a follow-up update request.
+        is_active: typeof is_active === 'boolean' ? is_active : true,
       })
       .returning()
 
@@ -231,7 +244,14 @@ export const updateWebhookController = async (req: any, res: Response) => {
     // Validate URL if provided
     if (url) {
       try {
-        new URL(url)
+        const parsedUrl = new URL(url)
+        if (parsedUrl.protocol !== 'https:') {
+          return res.status(400).json({
+            success: false,
+            error: 'Invalid URL',
+            message: 'Webhook URL must use HTTPS',
+          })
+        }
       } catch {
         return res.status(400).json({
           success: false,
