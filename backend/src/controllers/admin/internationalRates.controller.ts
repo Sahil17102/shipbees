@@ -32,10 +32,11 @@ const couriers = [
 
 const getDilliKingServices = (countryCode: string) => {
   const code = String(countryCode || '').toUpperCase()
-  if (code === 'AU') return ['Australia Direct']
-  if (code === 'NZ') return ['New Zealand Direct']
-  if (code === 'CA') return ['Toronto']
-  if (code === 'GB') return ['UK']
+  if (code === 'AU') return ['Self Australia Direct']
+  if (code === 'NZ') return ['Self New Zealand']
+  if (code === 'CA') return ['Self Canada']
+  if (code === 'GB') return ['Self UK']
+  if (code === 'US') return ['Self USA']
   return ['International Express']
 }
 
@@ -122,10 +123,11 @@ const ensureTableAndDefaults = async () => {
   await pool.query(`
     update shipray_international_rate_cards
        set service_type = case country_code
-         when 'AU' then 'Australia Direct'
-         when 'NZ' then 'New Zealand Direct'
-         when 'CA' then 'Toronto'
-         when 'GB' then 'UK'
+         when 'AU' then 'Self Australia Direct'
+         when 'NZ' then 'Self New Zealand'
+         when 'CA' then 'Self Canada'
+         when 'GB' then 'Self UK'
+         when 'US' then 'Self USA'
          else 'International Express'
        end
      where lower(courier_name) = 'dilliking'

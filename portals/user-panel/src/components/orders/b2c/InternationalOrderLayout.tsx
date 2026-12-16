@@ -93,10 +93,11 @@ const Money = ({ value }: { value: number }) =>
 
 const getSelfNetworkServices = (country: string) => {
   const normalized = String(country || '').trim().toLowerCase()
-  if (normalized === 'australia') return ['Australia Direct']
-  if (normalized === 'new zealand') return ['New Zealand Direct']
-  if (normalized === 'canada') return ['Toronto']
-  if (normalized === 'united kingdom') return ['UK']
+  if (normalized === 'australia') return ['Self Australia Direct']
+  if (normalized === 'new zealand') return ['Self New Zealand']
+  if (normalized === 'canada') return ['Self Canada']
+  if (normalized === 'united kingdom') return ['Self UK']
+  if (normalized === 'united states' || normalized === 'usa') return ['Self USA']
   return ['International Express']
 }
 
