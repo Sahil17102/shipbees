@@ -84,8 +84,16 @@ const AddMoneyDialog: React.FC<AddMoneyDialogProps> = ({ open, setOpen, currentB
     <CustomDialog
       maxWidth="xs"
       title={
-        <Stack direction="row" spacing={2} justifyContent="space-between" alignItems="center">
-          <Typography variant="h6" fontWeight={800} sx={{ color: '#141414' }}>
+        <Stack
+          direction="row"
+          spacing={{ xs: 1, sm: 2 }}
+          justifyContent="space-between"
+          alignItems="center"
+          flexWrap="wrap"
+          rowGap={1}
+          sx={{ width: '100%', pr: { xs: 5, sm: 6 } }}
+        >
+          <Typography variant="h6" fontWeight={800} sx={{ color: '#141414', minWidth: 0 }}>
             Add Money to Wallet
           </Typography>
 
@@ -99,6 +107,7 @@ const AddMoneyDialog: React.FC<AddMoneyDialogProps> = ({ open, setOpen, currentB
               py: 1,
               borderRadius: 3,
               border: `1px solid ${alpha(BRAND_ORANGE, 0.12)}`,
+              flexShrink: 0,
             }}
           >
             <BiWallet size={18} color={BRAND_ORANGE} />
