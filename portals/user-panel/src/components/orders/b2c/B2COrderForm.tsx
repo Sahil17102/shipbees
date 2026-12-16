@@ -630,6 +630,13 @@ export default function B2COrderFormSteps({
         courier_id: Number(data.courierPartnerId),
         courier_partner: data.courierPartner,
         courier_option_key: data.courierOptionKey,
+        international_business_type: data.internationalBusinessType as
+          | 'B2C'
+          | 'C2C'
+          | 'Sample'
+          | 'Commercial'
+          | 'Gift'
+          | undefined,
         international_service_type: data.internationalServiceType,
         amazon_request_token: amazonRequestToken,
         amazon_rate_id: amazonRateId,

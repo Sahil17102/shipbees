@@ -88,6 +88,8 @@ export interface CreateShipmentParams {
   volumetricWeight?: number | null
   courier_option_key?: string
   international_service_type?: string
+  /** International customs/business classification selected in the order form. */
+  international_business_type?: 'B2C' | 'C2C' | 'Sample' | 'Commercial' | 'Gift'
   amazon_request_token?: string
   amazon_rate_id?: string
   amazon_service_id?: string

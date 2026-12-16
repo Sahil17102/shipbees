@@ -258,6 +258,7 @@ export default function InternationalOrderLayout({
               render={({ field }) => (
                 <TextField {...field} select fullWidth size="small" label="Business Type" value={field.value || ''} sx={compactFieldSx}>
                   <MenuItem value="B2C">B2C</MenuItem>
+                  <MenuItem value="C2C">C2C</MenuItem>
                   <MenuItem value="Sample">Sample</MenuItem>
                   <MenuItem value="Commercial">Commercial</MenuItem>
                   <MenuItem value="Gift">Gift</MenuItem>

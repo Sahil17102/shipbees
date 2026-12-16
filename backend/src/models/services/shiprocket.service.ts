@@ -6460,6 +6460,7 @@ export interface ShipmentParams {
   selected_rate_card_id?: string
   selected_max_slab_weight?: number
   courier_option_key?: string
+  international_business_type?: 'B2C' | 'C2C' | 'Sample' | 'Commercial' | 'Gift' | string
   international_service_type?: string
   amazon_request_token?: string
   amazon_rate_id?: string
