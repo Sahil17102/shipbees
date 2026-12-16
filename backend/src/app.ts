@@ -217,7 +217,7 @@ app.use(express.urlencoded({ extended: true }))
 const apiStatus = (_req: express.Request, res: express.Response) =>
   res.json({
     success: true,
-    name: 'Shipray API',
+    name: 'ShipBees API',
     status: 'online',
     apiBase: '/api',
     clientUrl: process.env.CLIENT_URL || 'https://app.shipraylogistics.in',
