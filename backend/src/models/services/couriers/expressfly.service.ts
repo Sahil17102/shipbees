@@ -252,6 +252,24 @@ const warehouseName = (params: any) => {
 
 const normalizeAddress = (value: unknown) => trim(value).replace(/\s+/g, ' ').toLowerCase()
 
+const isWarehouseNameMatch = (warehouse: any, desiredName: string) =>
+  normalizeAddress(warehouse?.warehouse_name ?? warehouse?.warehouseName) ===
+  normalizeAddress(desiredName)
+
+const isDuplicateWarehouseError = (error: any) => {
+  const body = error?.providerBody
+  const details = [
+    error?.message,
+    body?.message,
+    body?.error,
+    typeof body === 'string' ? body : '',
+  ]
+    .map(trim)
+    .filter(Boolean)
+    .join(' ')
+  return /E11000|duplicate\s+key|warehouse(?:_|\s*)name.*(?:dup|already\s+exists)/i.test(details)
+}
+
 export const isExpressFlyWarehouseMatch = (warehouse: any, params: any) => {
   const pickup = params.pickup || {}
   const suffix = trim(params.pickup_location_id).replace(/[^a-z0-9]/gi, '').slice(-10)
@@ -299,19 +317,42 @@ export const expressFlyEnsureWarehouse = async (params: any) => {
   }
 
   const warehouses = await listWarehouses()
-  const existing = warehouses.find((row: any) => isExpressFlyWarehouseMatch(row, params))
+  // ExpressFly enforces warehouse_name as a unique key. Prefer the full
+  // address match, but reuse an exact name match even when its list response
+  // omits or formats address fields differently.
+  const existing =
+    warehouses.find((row: any) => isExpressFlyWarehouseMatch(row, params)) ||
+    warehouses.find((row: any) => isWarehouseNameMatch(row, desiredName))
   if (existing?._id) return existing
 
-  const created: any = await request('POST', '/admin/users/warehouse/create', {
-    warehouse_name: desiredName,
-    contact_person_name: firstText(pickup.name, pickup.contact_person_name, 'ShipBees Shipper'),
-    contact_no: assertPhone(pickup.phone, 'pickup phone'),
-    pincode: assertIndianPincode(pickup.pincode, 'pickup pincode'),
-    address_line1: firstText(pickup.address, pickup.address_line_1),
-    address_line2: firstText(pickup.address_2, pickup.address_line_2),
-    city: trim(pickup.city),
-    state: trim(pickup.state),
-  })
+  let created: any
+  try {
+    created = await request('POST', '/admin/users/warehouse/create', {
+      warehouse_name: desiredName,
+      contact_person_name: firstText(pickup.name, pickup.contact_person_name, 'ShipBees Shipper'),
+      contact_no: assertPhone(pickup.phone, 'pickup phone'),
+      pincode: assertIndianPincode(pickup.pincode, 'pickup pincode'),
+      address_line1: firstText(pickup.address, pickup.address_line_1),
+      address_line2: firstText(pickup.address_2, pickup.address_line_2),
+      city: trim(pickup.city),
+      state: trim(pickup.state),
+    })
+  } catch (error) {
+    if (!isDuplicateWarehouseError(error)) throw error
+
+    // ExpressFly currently returns HTTP 500 with MongoDB E11000 when another
+    // request (or an earlier attempt) already created the same warehouse.
+    // Re-list and reuse the provider record instead of surfacing that raw 500.
+    const refreshed = await listWarehouses()
+    const duplicate = refreshed.find((row: any) => isWarehouseNameMatch(row, desiredName))
+    if (duplicate?._id) return duplicate
+
+    const recoveryError = new Error(
+      'ExpressFly warehouse already exists but could not be retrieved. Please retry the booking.',
+    )
+    ;(recoveryError as any).statusCode = 502
+    throw recoveryError
+  }
   const result = created?.data || created
   if (!result?._id) throw new Error('ExpressFly warehouse creation did not return a warehouse ID')
   return result

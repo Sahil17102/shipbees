@@ -26,6 +26,7 @@ const startMockServer = async () => {
   const orders = new Map<string, any>()
   let nextOrderId = 1
   let walletBalance = 1000
+  let duplicateWarehouseCreateOnce = false
 
   const server = http.createServer(async (req, res) => {
     try {
@@ -64,10 +65,19 @@ const startMockServer = async () => {
         const warehouse = {
           _id: 'warehouse-1',
           warehouse_name: body.warehouse_name,
-          pincode: body.pincode,
-          address_line_1: body.address_line1,
+          ...(duplicateWarehouseCreateOnce
+            ? {}
+            : { pincode: body.pincode, address_line_1: body.address_line1 }),
         }
         warehouses.push(warehouse)
+        if (duplicateWarehouseCreateOnce) {
+          duplicateWarehouseCreateOnce = false
+          return sendJson(res, 500, {
+            status: 0,
+            message:
+              'E11000 duplicate key error collection: exf_new.warehouses index: warehouse_name_1 dup key',
+          })
+        }
         return sendJson(res, 200, { status: 1, data: warehouse })
       }
 
@@ -155,6 +165,9 @@ const startMockServer = async () => {
     captured,
     setWalletBalance: (value: number) => {
       walletBalance = value
+    },
+    failNextWarehouseCreateAsDuplicate: () => {
+      duplicateWarehouseCreateOnce = true
     },
     close: () => new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve())),
   }
@@ -255,6 +268,7 @@ const main = async () => {
     )
 
     const quoteParams = buildParams('SBQ-LOCAL-TEST', 'cod')
+    mock.failNextWarehouseCreateAsDuplicate()
     const firstQuote = await expressFly.expressFlyQuote(quoteParams)
     assert.equal(firstQuote.orderId, 'order-1')
     assert.equal(firstQuote.rates.length, 1)
@@ -327,7 +341,7 @@ const main = async () => {
         ok: true,
         checks: [
           'raw-token authentication',
-          'pickup warehouse create and exact reuse',
+          'pickup warehouse duplicate recovery and exact-name reuse',
           'COD and prepaid request mapping',
           'duplicate quote/order recovery',
           'rate retrieval and selected temp rate booking',
