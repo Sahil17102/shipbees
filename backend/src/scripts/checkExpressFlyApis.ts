@@ -27,6 +27,7 @@ const startMockServer = async () => {
   let nextOrderId = 1
   let walletBalance = 1000
   let duplicateWarehouseCreateOnce = false
+  let hiddenDuplicateWarehouseCreateOnce = false
 
   const server = http.createServer(async (req, res) => {
     try {
@@ -62,8 +63,16 @@ const startMockServer = async () => {
       if (req.method === 'POST' && url.pathname === '/api/admin/users/warehouse/create') {
         assert.equal(body?.pincode, '141002')
         assert.equal(body?.contact_no, '9876543210')
+        if (hiddenDuplicateWarehouseCreateOnce) {
+          hiddenDuplicateWarehouseCreateOnce = false
+          return sendJson(res, 500, {
+            status: 0,
+            message:
+              'E11000 duplicate key error collection: exf_new.warehouses index: warehouse_name_1 dup key',
+          })
+        }
         const warehouse = {
-          _id: 'warehouse-1',
+          _id: `warehouse-${warehouses.length + 1}`,
           warehouse_name: body.warehouse_name,
           ...(duplicateWarehouseCreateOnce
             ? {}
@@ -168,6 +177,9 @@ const startMockServer = async () => {
     },
     failNextWarehouseCreateAsDuplicate: () => {
       duplicateWarehouseCreateOnce = true
+    },
+    failNextWarehouseCreateAsHiddenDuplicate: () => {
+      hiddenDuplicateWarehouseCreateOnce = true
     },
     close: () => new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve())),
   }
@@ -281,6 +293,14 @@ const main = async () => {
       1,
     )
 
+    mock.failNextWarehouseCreateAsHiddenDuplicate()
+    const scopedWarehouse = await expressFly.expressFlyEnsureWarehouse({
+      ...buildParams('SCOPED-WAREHOUSE-TEST', 'prepaid'),
+      pickup_location_id: 'pickup-local-2',
+    })
+    assert.equal(scopedWarehouse._id, 'warehouse-2')
+    assert.match(scopedWarehouse.warehouse_name, / [A-F0-9]{8}$/)
+
     const updated = await expressFly.expressFlyUpdateOrder(
       firstQuote.orderId,
       buildParams('SB-ORDER-1001', 'prepaid'),
@@ -342,6 +362,7 @@ const main = async () => {
         checks: [
           'raw-token authentication',
           'pickup warehouse duplicate recovery and exact-name reuse',
+          'cross-account warehouse-name collision recovery',
           'COD and prepaid request mapping',
           'duplicate quote/order recovery',
           'rate retrieval and selected temp rate booking',

@@ -250,6 +250,16 @@ const warehouseName = (params: any) => {
   return `ShipBees ${suffix || trim(pickup.pincode)} ${fingerprint}`.slice(0, 60)
 }
 
+const accountScopedWarehouseName = (params: any, apiUserId: string) => {
+  const baseName = warehouseName(params)
+  const accountFingerprint = createHash('sha256')
+    .update(trim(apiUserId).toLowerCase())
+    .digest('hex')
+    .slice(0, 8)
+    .toUpperCase()
+  return `${baseName.slice(0, 60 - accountFingerprint.length - 1)} ${accountFingerprint}`
+}
+
 const normalizeAddress = (value: unknown) => trim(value).replace(/\s+/g, ' ').toLowerCase()
 
 const isWarehouseNameMatch = (warehouse: any, desiredName: string) =>
@@ -309,6 +319,8 @@ const listWarehouses = async () => {
 
 export const expressFlyEnsureWarehouse = async (params: any) => {
   const desiredName = warehouseName(params)
+  const config = await readConfig()
+  const scopedName = accountScopedWarehouseName(params, config.apiUserId)
   const pickup = params.pickup || {}
   assertIndianPincode(pickup.pincode, 'pickup pincode')
   assertPhone(pickup.phone, 'pickup phone')
@@ -322,13 +334,15 @@ export const expressFlyEnsureWarehouse = async (params: any) => {
   // omits or formats address fields differently.
   const existing =
     warehouses.find((row: any) => isExpressFlyWarehouseMatch(row, params)) ||
-    warehouses.find((row: any) => isWarehouseNameMatch(row, desiredName))
+    warehouses.find(
+      (row: any) =>
+        isWarehouseNameMatch(row, desiredName) || isWarehouseNameMatch(row, scopedName),
+    )
   if (existing?._id) return existing
 
-  let created: any
-  try {
-    created = await request('POST', '/admin/users/warehouse/create', {
-      warehouse_name: desiredName,
+  const createWarehouse = (name: string) =>
+    request('POST', '/admin/users/warehouse/create', {
+      warehouse_name: name,
       contact_person_name: firstText(pickup.name, pickup.contact_person_name, 'ShipBees Shipper'),
       contact_no: assertPhone(pickup.phone, 'pickup phone'),
       pincode: assertIndianPincode(pickup.pincode, 'pickup pincode'),
@@ -337,6 +351,10 @@ export const expressFlyEnsureWarehouse = async (params: any) => {
       city: trim(pickup.city),
       state: trim(pickup.state),
     })
+
+  let created: any
+  try {
+    created = await createWarehouse(desiredName)
   } catch (error) {
     if (!isDuplicateWarehouseError(error)) throw error
 
@@ -344,14 +362,17 @@ export const expressFlyEnsureWarehouse = async (params: any) => {
     // request (or an earlier attempt) already created the same warehouse.
     // Re-list and reuse the provider record instead of surfacing that raw 500.
     const refreshed = await listWarehouses()
-    const duplicate = refreshed.find((row: any) => isWarehouseNameMatch(row, desiredName))
+    const duplicate = refreshed.find(
+      (row: any) =>
+        isWarehouseNameMatch(row, desiredName) || isWarehouseNameMatch(row, scopedName),
+    )
     if (duplicate?._id) return duplicate
 
-    const recoveryError = new Error(
-      'ExpressFly warehouse already exists but could not be retrieved. Please retry the booking.',
-    )
-    ;(recoveryError as any).statusCode = 502
-    throw recoveryError
+    // ExpressFly's warehouse_name index is global across accounts. After a
+    // credential/account change, the old account's warehouse is not returned
+    // by this account's list API but still blocks the deterministic name.
+    // Retry with a stable account-scoped name so the live quote remains usable.
+    created = await createWarehouse(scopedName)
   }
   const result = created?.data || created
   if (!result?._id) throw new Error('ExpressFly warehouse creation did not return a warehouse ID')
