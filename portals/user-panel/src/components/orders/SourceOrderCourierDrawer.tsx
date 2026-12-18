@@ -180,8 +180,13 @@ const buildDefaultValues = (order: Record<string, any> | null): B2CFormData => {
     sourceGiftWrap -
     sourceDiscount -
     sourcePrepaidAmount
+  // Prepaid value is the declared shipment value, not a COD balance. Drafts store the
+  // paid total in prepaid_amount, so subtracting it here would make the courier value 0
+  // and prevent rates from loading when the draft is booked later.
   const amountForCourier =
-    isSyncedOrder && trustedOrderAmount > 0 ? trustedOrderAmount : Math.max(0, fallbackCollectable)
+    orderType === 'prepaid' || (isSyncedOrder && trustedOrderAmount > 0)
+      ? trustedOrderAmount
+      : Math.max(0, fallbackCollectable)
   const defaultPickupSlot = getDefaultPickupSlot()
 
   return {
