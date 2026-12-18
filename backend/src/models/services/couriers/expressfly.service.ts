@@ -9,8 +9,8 @@ export const EXPRESSFLY_COURIER_ID = 9301
 
 type ExpressFlyConfig = {
   apiBase: string
-  username: string
-  password: string
+  apiUserId: string
+  apiKey: string
 }
 
 type TokenEntry = {
@@ -69,9 +69,9 @@ const firstText = (...values: unknown[]) => values.map(trim).find(Boolean) || ''
 
 const readEnvConfig = (): ExpressFlyConfig | null => {
   const apiBase = trim(process.env.EXPRESSFLY_API_BASE)
-  const username = trim(process.env.EXPRESSFLY_USERNAME)
-  const password = trim(process.env.EXPRESSFLY_PASSWORD)
-  return apiBase && username && password ? { apiBase, username, password } : null
+  const apiUserId = trim(process.env.EXPRESSFLY_API_USER_ID || process.env.EXPRESSFLY_USERNAME)
+  const apiKey = trim(process.env.EXPRESSFLY_API_KEY || process.env.EXPRESSFLY_PASSWORD)
+  return apiBase && apiUserId && apiKey ? { apiBase, apiUserId, apiKey } : null
 }
 
 const readConfig = async (): Promise<ExpressFlyConfig> => {
@@ -89,10 +89,12 @@ const readConfig = async (): Promise<ExpressFlyConfig> => {
         .limit(1)
 
   const apiBase = trim(envConfig?.apiBase || row?.apiBase || 'https://tech.expressfly.in/api')
-  const username = trim(envConfig?.username || row?.username)
-  const password = trim(envConfig?.password || row?.password)
-  if (!apiBase || !username || !password) {
-    throw new Error('ExpressFly API base URL, username, and password are required')
+  // The database columns retain their generic names for compatibility. For
+  // ExpressFly they store the Developer Settings API User ID and API Key.
+  const apiUserId = trim(envConfig?.apiUserId || row?.username)
+  const apiKey = trim(envConfig?.apiKey || row?.password)
+  if (!apiBase || !apiUserId || !apiKey) {
+    throw new Error('ExpressFly API base URL, API User ID, and API Key are required')
   }
 
   let parsed: URL
@@ -105,7 +107,7 @@ const readConfig = async (): Promise<ExpressFlyConfig> => {
     throw new Error('ExpressFly API base URL must use HTTPS in production')
   }
 
-  return { apiBase: apiBase.replace(/\/+$/, ''), username, password }
+  return { apiBase: apiBase.replace(/\/+$/, ''), apiUserId, apiKey }
 }
 
 const providerError = (operation: string, error: unknown): Error => {
@@ -132,14 +134,16 @@ const providerError = (operation: string, error: unknown): Error => {
 
 export const expressFlyGetToken = async (forceRefresh = false) => {
   const config = await readConfig()
-  const cacheKey = `${config.apiBase}|${config.username}`
+  const cacheKey = `${config.apiBase}|${config.apiUserId}`
   const cached = tokenCache.get(cacheKey)
   if (!forceRefresh && cached && cached.expiresAt > Date.now() + 60_000) return cached
 
   try {
     const { data } = await axios.post(
       `${config.apiBase}/unicommerce/authToken`,
-      { username: config.username, password: config.password },
+      // ExpressFly's auth endpoint keeps the legacy payload field names even
+      // though the dashboard now labels these values API User ID and API Key.
+      { username: config.apiUserId, password: config.apiKey },
       { headers: { 'Content-Type': 'application/json' }, timeout: 30_000 },
     )
     const token = firstText(

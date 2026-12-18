@@ -1263,7 +1263,11 @@ const CourierCredentials = () => {
   const handleTestExpressFly = () => {
     testExpressFly.mutate(undefined, {
       onSuccess: () => toast({ title: 'ExpressFly authentication succeeded', status: 'success' }),
-      onError: (err) => toast({ title: 'ExpressFly authentication failed', description: err?.message, status: 'error' }),
+      onError: (err) => toast({
+        title: 'ExpressFly authentication failed',
+        description: err?.response?.data?.message || err?.message,
+        status: 'error',
+      }),
     })
   }
 
@@ -1624,7 +1628,8 @@ const CourierCredentials = () => {
             </Flex>
 
             <Text fontSize="sm" color="gray.600">
-              Aggregator integration for live B2C rates, provider-side orders, AWB creation, and status lookup.
+              Uses the API User ID and API Key from ExpressFly Developer Settings for live B2C rates,
+              provider-side orders, AWB creation, and status lookup.
             </Text>
 
             <FormControl isRequired>
@@ -1637,21 +1642,21 @@ const CourierCredentials = () => {
             </FormControl>
 
             <FormControl isRequired>
-              <FormLabel>Username</FormLabel>
+              <FormLabel>API User ID</FormLabel>
               <Input
                 value={expressFlyForm.username}
                 onChange={(e) => setExpressFlyForm((prev) => ({ ...prev, username: e.target.value }))}
-                placeholder="ExpressFly account username"
+                placeholder="ExpressFly Developer Settings API User ID"
               />
             </FormControl>
 
             <FormControl isRequired={!data?.expressfly?.hasPassword}>
-              <FormLabel>Password</FormLabel>
+              <FormLabel>API Key</FormLabel>
               <Input
                 type="password"
                 value={expressFlyForm.password}
                 onChange={(e) => setExpressFlyForm((prev) => ({ ...prev, password: e.target.value }))}
-                placeholder={data?.expressfly?.hasPassword ? 'Leave blank to keep saved password' : 'ExpressFly account password'}
+                placeholder={data?.expressfly?.hasPassword ? 'Leave blank to keep saved API Key' : 'ExpressFly Developer Settings API Key'}
               />
             </FormControl>
 

@@ -975,13 +975,13 @@ export const testVelocityCredentialsController = async (_req: Request, res: Resp
 }
 
 export const updateExpressFlyCredentialsController = async (req: Request, res: Response) => {
-  const { apiBase, username, password } = req.body || {}
+  const { apiBase, apiUserId, apiKey, username, password } = req.body || {}
   try {
-    const nextUsername = String(username || '').trim()
-    const nextPassword = String(password || '').trim()
+    const nextApiUserId = String(apiUserId || username || '').trim()
+    const nextApiKey = String(apiKey || password || '').trim()
     const nextApiBase = String(apiBase || 'https://tech.expressfly.in/api').trim().replace(/\/+$/, '')
-    if (!nextUsername) {
-      return res.status(400).json({ success: false, message: 'ExpressFly username is required' })
+    if (!nextApiUserId) {
+      return res.status(400).json({ success: false, message: 'ExpressFly API User ID is required' })
     }
     const parsed = new URL(nextApiBase)
     if (process.env.NODE_ENV === 'production' && parsed.protocol !== 'https:') {
@@ -992,30 +992,36 @@ export const updateExpressFlyCredentialsController = async (req: Request, res: R
       .from(courier_credentials)
       .where(eq(courier_credentials.provider, 'expressfly'))
       .limit(1)
-    if (!nextPassword && !existing?.password) {
-      return res.status(400).json({ success: false, message: 'ExpressFly password is required' })
+    if (!nextApiKey && !existing?.password) {
+      return res.status(400).json({ success: false, message: 'ExpressFly API Key is required' })
     }
     await db
       .insert(courier_credentials)
       .values({
         provider: 'expressfly',
         apiBase: nextApiBase,
-        username: nextUsername,
-        password: nextPassword || existing?.password || '',
+        username: nextApiUserId,
+        password: nextApiKey || existing?.password || '',
       } as any)
       .onConflictDoUpdate({
         target: courier_credentials.provider,
         set: {
           apiBase: nextApiBase,
-          username: nextUsername,
-          ...(nextPassword ? { password: nextPassword } : {}),
+          username: nextApiUserId,
+          ...(nextApiKey ? { password: nextApiKey } : {}),
           updatedAt: new Date(),
         },
       })
     res.json({
       success: true,
       message: 'ExpressFly credentials updated successfully',
-      data: { provider: 'expressfly', username: nextUsername, hasPassword: true },
+      data: {
+        provider: 'expressfly',
+        apiUserId: nextApiUserId,
+        username: nextApiUserId,
+        hasApiKey: true,
+        hasPassword: true,
+      },
     })
   } catch (err: any) {
     console.error('Failed to update ExpressFly credentials:', err)

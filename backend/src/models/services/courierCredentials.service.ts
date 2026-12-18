@@ -175,6 +175,7 @@ const hasEnvForProviderAndType = (provider: ServiceProviderId, _type: BusinessTy
   }
   if (provider === 'expressfly') {
     return !!(
+      (process.env.EXPRESSFLY_API_USER_ID && process.env.EXPRESSFLY_API_KEY) ||
       (process.env.EXPRESSFLY_USERNAME && process.env.EXPRESSFLY_PASSWORD) ||
       process.env.EXPRESSFLY_API_BASE
     )

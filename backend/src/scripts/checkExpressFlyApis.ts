@@ -40,7 +40,7 @@ const startMockServer = async () => {
       })
 
       if (req.method === 'POST' && url.pathname === '/api/unicommerce/authToken') {
-        assert.deepEqual(body, { username: 'mock-user', password: 'mock-pass' })
+        assert.deepEqual(body, { username: 'mock-user-id', password: 'mock-api-key' })
         return sendJson(res, 200, {
           token: 'mock-token',
           data: { store: { wallet_balance: walletBalance, allow_credit: false } },
@@ -192,8 +192,8 @@ const buildParams = (orderNumber: string, paymentType: 'cod' | 'prepaid') => ({
 const main = async () => {
   const mock = await startMockServer()
   process.env.EXPRESSFLY_API_BASE = mock.baseUrl
-  process.env.EXPRESSFLY_USERNAME = 'mock-user'
-  process.env.EXPRESSFLY_PASSWORD = 'mock-pass'
+  process.env.EXPRESSFLY_API_USER_ID = 'mock-user-id'
+  process.env.EXPRESSFLY_API_KEY = 'mock-api-key'
   // The ExpressFly module imports the shared DB client, but this mocked check
   // deliberately uses environment credentials and never opens a DB connection.
   process.env.DATABASE_URL ||= 'postgres://mock:mock@127.0.0.1:1/mock'
