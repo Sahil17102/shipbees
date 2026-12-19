@@ -364,7 +364,7 @@ const Couriers = () => {
           <Box>
             <Text fontSize="lg" fontWeight="bold">Provider Courier Services</Text>
             <Text fontSize="sm" color="gray.500">
-              Live couriers discovered inside each connected provider. Disable any service to hide it from seller rates.
+              All courier services configured or discovered inside connected providers. Disable any service to hide it from seller rates.
             </Text>
           </Box>
           <Badge colorScheme="purple">{providerCourierServices.length} services</Badge>

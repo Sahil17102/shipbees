@@ -480,14 +480,62 @@ export const updateServiceProviderStatusController = async (req: Request, res: R
 
 export const getProviderCourierServicesController = async (req: Request, res: Response) => {
   try {
-    const services = await getExpressFlyCourierServices()
-    res.json({
-      success: true,
-      data: services.map((service) => ({
+    const registryRows = await db
+      .select({
+        externalId: couriers.id,
+        name: couriers.name,
+        serviceProvider: couriers.serviceProvider,
+        isEnabled: couriers.isEnabled,
+        lastSeenAt: couriers.updatedAt,
+      })
+      .from(couriers)
+      .orderBy(couriers.serviceProvider, couriers.name, couriers.id)
+
+    const providerNames: Record<string, string> = {
+      delhivery: 'Delhivery',
+      velocity: 'Velocity Shipping',
+      expressfly: 'ExpressFly Logistics',
+      shadowfax: 'Shadowfax',
+      dilliking: 'DilliKing International',
+      icl: 'International Courier Logistics',
+      fedex: 'FedEx',
+      ekart: 'Ekart Logistics',
+      xpressbees: 'Xpressbees',
+      amazon: 'Amazon Shipping',
+      indiapost: 'India Post',
+    }
+
+    // The registry is the source of truth for every configured provider. The
+    // ExpressFly API can expose additional internal services dynamically, so
+    // merge those discovered services without duplicating its parent courier.
+    const services = registryRows
+      .filter((row) => String(row.serviceProvider || '').trim().toLowerCase() !== 'expressfly')
+      .map((row) => {
+        const provider = String(row.serviceProvider || '').trim().toLowerCase()
+        return {
+          externalId: String(row.externalId),
+          name: row.name,
+          isEnabled: row.isEnabled,
+          lastSeenAt: row.lastSeenAt?.toISOString?.() || null,
+          serviceProvider: provider,
+          providerName: providerNames[provider] || provider,
+          source: 'courier_registry',
+        }
+      })
+
+    const expressFlyServices = await getExpressFlyCourierServices()
+    services.push(
+      ...expressFlyServices.map((service) => ({
         ...service,
         serviceProvider: 'expressfly',
         providerName: 'ExpressFly Logistics',
+        source: 'provider_live',
       })),
+    )
+
+    res.json({
+      success: true,
+      data: services,
     })
   } catch (error) {
     console.error('Failed to fetch provider courier services:', error)
@@ -502,14 +550,44 @@ export const updateProviderCourierServiceStatusController = async (
   const provider = String(req.params.serviceProvider || '').trim().toLowerCase()
   const externalId = String(req.params.externalId || '').trim()
   const { isEnabled } = req.body
-  if (provider !== 'expressfly' || !externalId || typeof isEnabled !== 'boolean') {
+  if (!provider || !externalId || typeof isEnabled !== 'boolean') {
     return res.status(400).json({
       success: false,
-      message: 'ExpressFly service ID and boolean isEnabled are required',
+      message: 'serviceProvider, service ID and boolean isEnabled are required',
     })
   }
 
   try {
+    if (provider !== 'expressfly') {
+      const courierId = Number(externalId)
+      if (!Number.isInteger(courierId)) {
+        return res.status(400).json({ success: false, message: 'Courier ID must be numeric' })
+      }
+      const [updatedRegistryRow] = await db
+        .update(couriers)
+        .set({ isEnabled, updatedAt: new Date() })
+        .where(and(eq(couriers.id, courierId), eq(couriers.serviceProvider, provider)))
+        .returning({
+          externalId: couriers.id,
+          name: couriers.name,
+          isEnabled: couriers.isEnabled,
+          serviceProvider: couriers.serviceProvider,
+          lastSeenAt: couriers.updatedAt,
+        })
+      if (!updatedRegistryRow) {
+        return res.status(404).json({ success: false, message: 'Provider courier service not found' })
+      }
+      return res.json({
+        success: true,
+        data: {
+          ...updatedRegistryRow,
+          externalId: String(updatedRegistryRow.externalId),
+          providerName: provider,
+          source: 'courier_registry',
+        },
+      })
+    }
+
     const updated = await updateExpressFlyCourierServiceStatus(externalId, isEnabled)
     if (!updated) {
       return res.status(404).json({ success: false, message: 'Provider courier service not found' })
