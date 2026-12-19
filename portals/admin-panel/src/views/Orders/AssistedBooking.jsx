@@ -45,6 +45,30 @@ import {
 
 const today = () => new Date().toISOString().slice(0, 10)
 
+const HSN_SUGGESTIONS = [
+  { code: '6109', label: 'T-shirts / knitted apparel', keywords: ['shirt', 'tshirt', 't-shirt', 'top', 'apparel', 'clothing'] },
+  { code: '6205', label: 'Woven shirts', keywords: ['shirt', 'formal', 'woven'] },
+  { code: '6204', label: 'Women apparel', keywords: ['dress', 'women', 'kurti', 'skirt', 'saree'] },
+  { code: '6403', label: 'Leather footwear', keywords: ['shoe', 'footwear', 'boot', 'sandal'] },
+  { code: '4202', label: 'Bags / wallets', keywords: ['bag', 'wallet', 'purse', 'backpack'] },
+  { code: '8517', label: 'Mobile phones / telecom', keywords: ['mobile', 'phone', 'smartphone', 'telecom'] },
+  { code: '8471', label: 'Computers / laptops', keywords: ['computer', 'laptop', 'keyboard', 'mouse'] },
+  { code: '8528', label: 'Monitors / televisions', keywords: ['monitor', 'tv', 'television', 'display'] },
+  { code: '3304', label: 'Cosmetics / skincare', keywords: ['cosmetic', 'makeup', 'cream', 'skincare', 'beauty'] },
+  { code: '3305', label: 'Hair products', keywords: ['shampoo', 'hair', 'conditioner'] },
+  { code: '9503', label: 'Toys / games', keywords: ['toy', 'game', 'doll', 'kids'] },
+  { code: '9403', label: 'Furniture', keywords: ['furniture', 'table', 'chair', 'desk'] },
+  { code: '3926', label: 'Plastic articles', keywords: ['plastic', 'container', 'bottle'] },
+  { code: '4901', label: 'Books / printed material', keywords: ['book', 'notebook', 'printed'] },
+]
+
+const getHsnSuggestions = (productName) => {
+  const query = String(productName || '').toLowerCase().trim()
+  if (!query) return HSN_SUGGESTIONS.slice(0, 6)
+  const matched = HSN_SUGGESTIONS.filter((item) => item.keywords.some((keyword) => query.includes(keyword)))
+  return matched.length ? matched : HSN_SUGGESTIONS.slice(0, 6)
+}
+
 const initialForm = {
   order_date: today(),
   payment_type: 'prepaid',
@@ -801,7 +825,24 @@ const AssistedBooking = () => {
                         <SimpleGrid columns={{ base: 1, md: 3 }} spacing={3}>
                           <Input value={product.product_name} onChange={(e) => setProductField(index, 'product_name', e.target.value)} placeholder="Product name" borderRadius="12px" />
                           <Input value={product.sku} onChange={(e) => setProductField(index, 'sku', e.target.value)} placeholder="SKU" borderRadius="12px" />
-                          <Input value={product.hsn} onChange={(e) => setProductField(index, 'hsn', e.target.value)} placeholder="HSN" borderRadius="12px" />
+                          <Box>
+                            <Input value={product.hsn} onChange={(e) => setProductField(index, 'hsn', e.target.value.replace(/\D/g, '').slice(0, 8))} placeholder="HSN code" borderRadius="12px" inputMode="numeric" />
+                            <Text fontSize="xs" color="gray.500" mt={1}>Suggestions — select the suitable HSN:</Text>
+                            <Flex gap={1} mt={1} wrap="wrap">
+                              {getHsnSuggestions(product.product_name).map((suggestion) => (
+                                <Button
+                                  key={suggestion.code}
+                                  size="xs"
+                                  variant={product.hsn === suggestion.code ? 'solid' : 'outline'}
+                                  colorScheme={product.hsn === suggestion.code ? 'purple' : 'gray'}
+                                  onClick={() => setProductField(index, 'hsn', suggestion.code)}
+                                  title={suggestion.label}
+                                >
+                                  {suggestion.code}
+                                </Button>
+                              ))}
+                            </Flex>
+                          </Box>
                           <NumberInput value={product.quantity} onChange={(value) => setProductField(index, 'quantity', value)} min={1}>
                             <NumberInputField placeholder="Qty" borderRadius="12px" />
                           </NumberInput>
