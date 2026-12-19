@@ -6528,6 +6528,12 @@ export interface ShipmentParams {
   courier_option_key?: string
   international_business_type?: 'B2C' | 'C2C' | 'Sample' | 'Commercial' | 'Gift' | string
   international_service_type?: string
+  international_csb_type?: string
+  international_invoice_format?: string
+  invoice_terms?: string
+  invoice_number?: string
+  invoice_date?: string
+  export_reason?: string
   amazon_request_token?: string
   amazon_rate_id?: string
   amazon_service_id?: string
@@ -6653,8 +6659,6 @@ export interface ShipmentParams {
   }[]
   courier_id?: number
   courier_partner?: string
-  invoice_number?: string
-  invoice_date?: string
   invoice_amount?: string | number
   is_insurance?: 0 | 1
   gift_wrap?: string
@@ -9557,6 +9561,8 @@ export const createB2CShipmentService = async (
       const invoiceNumber = String(params.invoice_number || params.order_number).trim()
       const invoiceDate = dayjs(params.invoice_date || params.order_date || new Date()).format('DD/MM/YYYY')
       const selectedInternationalCourier = String(params.courier_partner || 'FedEx').trim()
+      const csbType = String(params.international_csb_type || 'CSB4').trim().toUpperCase()
+      const invoiceFormat = String(params.international_invoice_format || 'PDF').trim().toUpperCase()
       const serviceName = String(
         params.international_service_type || process.env.ICL_SERVICE_NAME || 'INTERNATIONAL PRIORITY',
       ).trim()
@@ -9704,13 +9710,14 @@ export const createB2CShipmentService = async (
         Currency: 'INR',
         ShipmentValue: String(shipmentValue),
         CODAmount: '',
-        CSBType: 'CSB4',
-        TermofInvoice: 'CFR',
+        CSBType: ['CSB3', 'CSB4', 'CSB5'].includes(csbType) ? csbType : 'CSB4',
+        TermofInvoice: String(params.invoice_terms || 'CFR').trim().toUpperCase(),
         // ICL's B2B contract does not accept "SALE OF GOODS". Keep this paired
         // with Buisness_Type/IsCommercial exactly as shown in their booking spec.
-        ExportReason: 'FREE TRADE SAMPLE',
+        ExportReason: String(params.export_reason || 'FREE TRADE SAMPLE').trim(),
         InvoiceNo: invoiceNumber,
         InvoiceDate: invoiceDate,
+        InvoiceFormat: invoiceFormat === 'PDF_WITH_HSN' ? 'PDF' : invoiceFormat,
         CompanyCode: '',
         IsCommercial: 0,
         RequiredPerforma: 'Y',

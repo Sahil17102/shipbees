@@ -131,6 +131,8 @@ export type B2CFormData = {
   internationalBusinessType?: string
   internationalCourierName?: string
   internationalServiceType?: string
+  internationalCsbType?: string
+  internationalInvoiceFormat?: string
   internationalCommercial?: boolean
   internationalSelfInvoice?: boolean
   invoiceTerms?: string
@@ -195,6 +197,10 @@ export default function B2COrderFormSteps({
       country: shipmentScope === 'domestic' ? 'India' : '',
       internationalCourierName: '',
       internationalServiceType: '',
+      internationalCsbType: 'CSB4',
+      internationalInvoiceFormat: 'PDF',
+      invoiceTerms: 'CFR',
+      exportReason: 'FREE TRADE SAMPLE',
     },
   })
 
@@ -638,6 +644,12 @@ export default function B2COrderFormSteps({
           | 'Gift'
           | undefined,
         international_service_type: data.internationalServiceType,
+        international_csb_type: data.internationalCsbType,
+        international_invoice_format: data.internationalInvoiceFormat,
+        invoice_terms: data.invoiceTerms,
+        invoice_number: data.invoiceNumber,
+        invoice_date: data.invoiceDate,
+        export_reason: data.exportReason,
         amazon_request_token: amazonRequestToken,
         amazon_rate_id: amazonRateId,
         amazon_service_id: amazonServiceId,

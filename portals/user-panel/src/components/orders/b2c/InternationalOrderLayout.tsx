@@ -414,8 +414,23 @@ export default function InternationalOrderLayout({
         <AccordionDetails>
           <Section title="Manifest GST Detail">
             <Grid container spacing={0.7} sx={{ mb: 1 }}>
+              <Grid size={{ xs: 12, sm: 6, lg: 3 }}>
+                <Controller name="internationalCsbType" control={control} render={({ field }) => (
+                  <TextField {...field} select fullWidth size="small" label="CSB Type" sx={compactFieldSx}>
+                    <MenuItem value="CSB4">CSB-IV (E-commerce)</MenuItem>
+                    <MenuItem value="CSB5">CSB-V (Commercial)</MenuItem>
+                  </TextField>
+                )} />
+              </Grid>
+              <Grid size={{ xs: 12, sm: 6, lg: 3 }}>
+                <Controller name="internationalInvoiceFormat" control={control} render={({ field }) => (
+                  <TextField {...field} select fullWidth size="small" label="Document Format" sx={compactFieldSx}>
+                    <MenuItem value="PDF">PDF</MenuItem>
+                    <MenuItem value="PDF_WITH_HSN">PDF with HSN/SAC</MenuItem>
+                  </TextField>
+                )} />
+              </Grid>
               {[
-                ['invoiceTerms', 'Term of Invoice'],
                 ['invoiceNumber', 'Invoice No.'],
                 ['invoiceDate', 'Invoice Date'],
                 ['exportReason', 'Export Reason'],
@@ -426,6 +441,16 @@ export default function InternationalOrderLayout({
                   )} />
                 </Grid>
               ))}
+              <Grid size={{ xs: 12, sm: 6, lg: 3 }}>
+                <Controller name="invoiceTerms" control={control} render={({ field }) => (
+                  <TextField {...field} select fullWidth size="small" label="Term of Invoice" sx={compactFieldSx}>
+                    <MenuItem value="CFR">CFR</MenuItem>
+                    <MenuItem value="CIF">CIF</MenuItem>
+                    <MenuItem value="DDU">DDU</MenuItem>
+                    <MenuItem value="DDP">DDP</MenuItem>
+                  </TextField>
+                )} />
+              </Grid>
             </Grid>
             <PackageDetailsForm control={control} fields={fields} append={append} remove={remove} />
           </Section>

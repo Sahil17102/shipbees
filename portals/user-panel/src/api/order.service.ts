@@ -88,6 +88,12 @@ export interface CreateShipmentParams {
   volumetricWeight?: number | null
   courier_option_key?: string
   international_service_type?: string
+  international_csb_type?: string
+  international_invoice_format?: string
+  invoice_terms?: string
+  invoice_number?: string
+  invoice_date?: string
+  export_reason?: string
   /** International customs/business classification selected in the order form. */
   international_business_type?: 'B2C' | 'C2C' | 'Sample' | 'Commercial' | 'Gift'
   amazon_request_token?: string
