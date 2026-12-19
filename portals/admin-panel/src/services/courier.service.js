@@ -108,6 +108,24 @@ export const updateServiceProviderStatus = async ({ serviceProvider, isEnabled }
   return data
 }
 
+export const fetchProviderCourierServices = async () => {
+  const { data } = await api.get('/couriers/provider-services')
+  if (!data?.success) throw new Error('Failed to fetch provider courier services')
+  return normalizeArrayPayload(data)
+}
+
+export const updateProviderCourierServiceStatus = async ({
+  serviceProvider,
+  externalId,
+  isEnabled,
+}) => {
+  const { data } = await api.patch(
+    `/couriers/provider-services/${encodeURIComponent(serviceProvider)}/${encodeURIComponent(externalId)}/status`,
+    { isEnabled },
+  )
+  return data
+}
+
 export const updateShippingRate = async (id, updates, planId) => {
   const { data } = await api.put(`/admin/couriers/shipping-rate/${id}/${planId}`, updates)
   return data

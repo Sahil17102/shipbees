@@ -48,7 +48,11 @@ import {
   upsertVelocityCouriers,
   type VelocityOperation,
 } from '../../models/services/couriers/velocity.service'
-import { expressFlyGetToken } from '../../models/services/couriers/expressfly.service'
+import {
+  expressFlyGetToken,
+  getExpressFlyCourierServices,
+  updateExpressFlyCourierServiceStatus,
+} from '../../models/services/couriers/expressfly.service'
 import {
   ensureInternationalCourierCatalog,
   INTERNATIONAL_COURIER_PROVIDERS,
@@ -471,6 +475,55 @@ export const updateServiceProviderStatusController = async (req: Request, res: R
   } catch (err) {
     console.error(err)
     res.status(500).json({ success: false, message: 'Failed to update service provider status' })
+  }
+}
+
+export const getProviderCourierServicesController = async (req: Request, res: Response) => {
+  try {
+    const services = await getExpressFlyCourierServices()
+    res.json({
+      success: true,
+      data: services.map((service) => ({
+        ...service,
+        serviceProvider: 'expressfly',
+        providerName: 'ExpressFly Logistics',
+      })),
+    })
+  } catch (error) {
+    console.error('Failed to fetch provider courier services:', error)
+    res.status(500).json({ success: false, message: 'Failed to fetch provider courier services' })
+  }
+}
+
+export const updateProviderCourierServiceStatusController = async (
+  req: Request,
+  res: Response,
+) => {
+  const provider = String(req.params.serviceProvider || '').trim().toLowerCase()
+  const externalId = String(req.params.externalId || '').trim()
+  const { isEnabled } = req.body
+  if (provider !== 'expressfly' || !externalId || typeof isEnabled !== 'boolean') {
+    return res.status(400).json({
+      success: false,
+      message: 'ExpressFly service ID and boolean isEnabled are required',
+    })
+  }
+
+  try {
+    const updated = await updateExpressFlyCourierServiceStatus(externalId, isEnabled)
+    if (!updated) {
+      return res.status(404).json({ success: false, message: 'Provider courier service not found' })
+    }
+    return res.json({
+      success: true,
+      data: { ...updated, serviceProvider: provider, providerName: 'ExpressFly Logistics' },
+    })
+  } catch (error) {
+    console.error('Failed to update provider courier service:', error)
+    return res.status(500).json({
+      success: false,
+      message: 'Failed to update provider courier service',
+    })
   }
 }
 

@@ -5,7 +5,9 @@ import {
   getAllCouriersController,
   getAllCouriersListController,
   getServiceProvidersController,
+  getProviderCourierServicesController,
   updateCourierStatusController,
+  updateProviderCourierServiceStatusController,
   updateServiceProviderStatusController,
 } from '../controllers/admin/courier.controller'
 import { getShippingRatesForUserController } from '../controllers/courier.controller'
@@ -31,6 +33,18 @@ router.get(
   requireAuth,
   isAdminMiddleware,
   getServiceProvidersController,
+)
+router.get(
+  '/provider-services',
+  requireAuth,
+  isAdminMiddleware,
+  getProviderCourierServicesController,
+)
+router.patch(
+  '/provider-services/:serviceProvider/:externalId/status',
+  requireAuth,
+  isAdminMiddleware,
+  updateProviderCourierServiceStatusController,
 )
 router.post('/available-to-guest', fetchAvailableCouriersForGuestController)
 router.post('/available', requireAuth, fetchAvailableCouriers)

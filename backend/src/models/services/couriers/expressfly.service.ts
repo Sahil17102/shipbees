@@ -6,6 +6,14 @@ import { courier_credentials } from '../../schema/courierCredentials'
 
 export const EXPRESSFLY_PROVIDER = 'expressfly' as const
 export const EXPRESSFLY_COURIER_ID = 9301
+const EXPRESSFLY_COURIER_SERVICES_METADATA_KEY = 'courierServices'
+
+export type ExpressFlyCourierServiceControl = {
+  externalId: string
+  name: string
+  isEnabled: boolean
+  lastSeenAt: string
+}
 
 type ExpressFlyConfig = {
   apiBase: string
@@ -66,6 +74,93 @@ const makeProviderWalletError = (params: {
 
 const trim = (value: unknown) => String(value ?? '').trim()
 const firstText = (...values: unknown[]) => values.map(trim).find(Boolean) || ''
+
+const normalizeCourierServiceControls = (metadata: unknown): ExpressFlyCourierServiceControl[] => {
+  const rows = (metadata as any)?.[EXPRESSFLY_COURIER_SERVICES_METADATA_KEY]
+  if (!Array.isArray(rows)) return []
+  return rows
+    .map((row: any) => ({
+      externalId: trim(row?.externalId),
+      name: firstText(row?.name, row?.externalId, 'ExpressFly Courier'),
+      isEnabled: row?.isEnabled !== false,
+      lastSeenAt: trim(row?.lastSeenAt),
+    }))
+    .filter((row) => row.externalId)
+}
+
+export const getExpressFlyCourierServices = async () => {
+  const [row] = await db
+    .select({ metadata: courier_credentials.metadata })
+    .from(courier_credentials)
+    .where(eq(courier_credentials.provider, EXPRESSFLY_PROVIDER))
+    .limit(1)
+  return normalizeCourierServiceControls(row?.metadata)
+}
+
+const saveExpressFlyCourierServices = async (services: ExpressFlyCourierServiceControl[]) => {
+  const [row] = await db
+    .select({ metadata: courier_credentials.metadata })
+    .from(courier_credentials)
+    .where(eq(courier_credentials.provider, EXPRESSFLY_PROVIDER))
+    .limit(1)
+  if (!row) throw new Error('ExpressFly credentials are not configured')
+
+  await db
+    .update(courier_credentials)
+    .set({
+      metadata: {
+        ...(row.metadata || {}),
+        [EXPRESSFLY_COURIER_SERVICES_METADATA_KEY]: services,
+      },
+      updatedAt: new Date(),
+    })
+    .where(eq(courier_credentials.provider, EXPRESSFLY_PROVIDER))
+}
+
+export const syncExpressFlyCourierServices = async (rates: any[]) => {
+  const existing = await getExpressFlyCourierServices()
+  const byId = new Map(existing.map((service) => [service.externalId, service]))
+  const now = new Date().toISOString()
+
+  for (const rate of rates) {
+    const externalId = trim(rate?.courier_info?.logistic_id)
+    if (!externalId) continue
+    const current = byId.get(externalId)
+    byId.set(externalId, {
+      externalId,
+      name: firstText(
+        rate?.courier_info?.api_name,
+        rate?.courier_info?.logistic_name,
+        current?.name,
+        externalId,
+      ),
+      isEnabled: current?.isEnabled !== false,
+      lastSeenAt: now,
+    })
+  }
+
+  const services = Array.from(byId.values()).sort((left, right) =>
+    left.name.localeCompare(right.name) || left.externalId.localeCompare(right.externalId),
+  )
+  await saveExpressFlyCourierServices(services)
+  const enabledIds = new Set(
+    services.filter((service) => service.isEnabled).map((service) => service.externalId),
+  )
+  return rates.filter((rate) => enabledIds.has(trim(rate?.courier_info?.logistic_id)))
+}
+
+export const updateExpressFlyCourierServiceStatus = async (
+  externalId: string,
+  isEnabled: boolean,
+) => {
+  const normalizedId = trim(externalId)
+  const services = await getExpressFlyCourierServices()
+  const index = services.findIndex((service) => service.externalId === normalizedId)
+  if (index < 0) return null
+  services[index] = { ...services[index], isEnabled }
+  await saveExpressFlyCourierServices(services)
+  return services[index]
+}
 
 const readEnvConfig = (): ExpressFlyConfig | null => {
   const apiBase = trim(process.env.EXPRESSFLY_API_BASE)

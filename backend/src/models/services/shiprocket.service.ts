@@ -142,6 +142,8 @@ import {
   expressFlyGetOrder,
   expressFlyQuote,
   expressFlyShipOrder,
+  getExpressFlyCourierServices,
+  syncExpressFlyCourierServices,
   expressFlyUpdateOrder,
   extractExpressFlyShipment,
 } from './couriers/expressfly.service'
@@ -4967,6 +4969,7 @@ export const fetchAvailableCouriersWithRates = async (
     let expressFlyQuoteResult: any = null
     let expressFlyRates: any[] = []
     let expressFlySelectedRate: any = null
+    let expressFlyAllServicesDisabled = false
     if (
       shouldRunLiveServiceability &&
       effectiveShipmentType === 'b2c' &&
@@ -5037,13 +5040,16 @@ export const fetchAvailableCouriersWithRates = async (
               tax_rate: 0,
             }],
           })
-          expressFlyRates = [...expressFlyQuoteResult.rates]
+          const discoveredExpressFlyRates = [...expressFlyQuoteResult.rates]
             .filter((rate: any) => rate?.temp_rate_id)
             .sort(
               (left: any, right: any) =>
                 Number(left?.price_info?.total ?? Infinity) -
                 Number(right?.price_info?.total ?? Infinity),
             )
+          expressFlyRates = await syncExpressFlyCourierServices(discoveredExpressFlyRates)
+          expressFlyAllServicesDisabled =
+            discoveredExpressFlyRates.length > 0 && expressFlyRates.length === 0
           expressFlySelectedRate = expressFlyRates[0]
           if (expressFlySelectedRate) {
             registerServiceableProvider('expressfly', {
@@ -5096,6 +5102,14 @@ export const fetchAvailableCouriersWithRates = async (
         if (serviceableProviders.has(providerKey) || !bucket.rows.length) continue
         if (!localRateProviders.has(providerKey)) continue
         if (providerKey === AMAZON_PROVIDER_KEY) continue
+        if (providerKey === 'expressfly') {
+          if (!expressFlyAllServicesDisabled) {
+            const controls = await getExpressFlyCourierServices()
+            expressFlyAllServicesDisabled =
+              controls.length > 0 && controls.every((service) => !service.isEnabled)
+          }
+          if (expressFlyAllServicesDisabled) continue
+        }
 
         // If Shadowfax definitively rejects the lane, do not expose a local
         // rate-card fallback that cannot be booked.

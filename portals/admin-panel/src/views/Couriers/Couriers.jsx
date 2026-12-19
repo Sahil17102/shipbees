@@ -37,7 +37,9 @@ import {
   useCouriers,
   useCreateCourier,
   useDeleteCourier,
+  useProviderCourierServices,
   useUpdateCourierStatus,
+  useUpdateProviderCourierServiceStatus,
 } from 'hooks/useCouriers'
 import { useDebounce } from 'hooks/useDebounce'
 import { useState } from 'react'
@@ -59,6 +61,9 @@ const Couriers = () => {
   const createCourier = useCreateCourier()
   const deleteCourier = useDeleteCourier()
   const updateCourierStatus = useUpdateCourierStatus()
+  const { data: providerCourierServices = [], isLoading: providerServicesLoading } =
+    useProviderCourierServices()
+  const updateProviderCourierServiceStatus = useUpdateProviderCourierServiceStatus()
   const [isModalOpen, setModalOpen] = useState(false)
   // In your component:
   const [openPopoverId, setOpenPopoverId] = useState(null)
@@ -354,6 +359,76 @@ const Couriers = () => {
       </Flex>
 
       {/* Couriers Table */}
+      <Box bg="white" borderWidth="1px" borderRadius="lg" p={4} boxShadow="sm">
+        <Flex justify="space-between" align="center" mb={3}>
+          <Box>
+            <Text fontSize="lg" fontWeight="bold">Provider Courier Services</Text>
+            <Text fontSize="sm" color="gray.500">
+              Live couriers discovered inside each connected provider. Disable any service to hide it from seller rates.
+            </Text>
+          </Box>
+          <Badge colorScheme="purple">{providerCourierServices.length} services</Badge>
+        </Flex>
+        {providerServicesLoading ? (
+          <Spinner size="sm" />
+        ) : providerCourierServices.length ? (
+          <VStack align="stretch" spacing={2}>
+            {providerCourierServices.map((service) => (
+              <Flex
+                key={`${service.serviceProvider}-${service.externalId}`}
+                align="center"
+                justify="space-between"
+                borderWidth="1px"
+                borderRadius="md"
+                px={4}
+                py={3}
+              >
+                <Box>
+                  <HStack spacing={2}>
+                    <Text fontWeight="semibold">{service.name}</Text>
+                    <Badge colorScheme="purple">{service.providerName || service.serviceProvider}</Badge>
+                    <Badge colorScheme={service.isEnabled ? 'green' : 'gray'}>
+                      {service.isEnabled ? 'Enabled' : 'Disabled'}
+                    </Badge>
+                  </HStack>
+                  <Text fontSize="xs" color="gray.500" mt={1}>
+                    Provider courier ID: {service.externalId}
+                  </Text>
+                </Box>
+                <Switch
+                  colorScheme="green"
+                  isChecked={service.isEnabled}
+                  isDisabled={updateProviderCourierServiceStatus.isPending}
+                  onChange={() =>
+                    updateProviderCourierServiceStatus.mutate(
+                      {
+                        serviceProvider: service.serviceProvider,
+                        externalId: service.externalId,
+                        isEnabled: !service.isEnabled,
+                      },
+                      {
+                        onSuccess: () => toast({
+                          title: `${service.name} ${service.isEnabled ? 'disabled' : 'enabled'}`,
+                          status: 'success',
+                        }),
+                        onError: () => toast({
+                          title: 'Failed to update provider courier service',
+                          status: 'error',
+                        }),
+                      },
+                    )
+                  }
+                />
+              </Flex>
+            ))}
+          </VStack>
+        ) : (
+          <Text fontSize="sm" color="gray.500">
+            No provider courier services discovered yet. They appear here after a live rate check.
+          </Text>
+        )}
+      </Box>
+
       <GenericTable
         title="Couriers List"
         data={couriers}

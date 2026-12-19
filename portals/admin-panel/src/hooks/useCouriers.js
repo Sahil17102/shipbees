@@ -16,6 +16,7 @@ import {
   checkDelhiveryLtlServiceability,
   estimateDelhiveryLtlFreight,
   fetchServiceProviders,
+  fetchProviderCourierServices,
   fetchShippingRates,
   generateDelhiveryLtlDocuments,
   getDelhiveryLtlFreightCharges,
@@ -45,6 +46,7 @@ import {
   updateXpressbeesCredentials,
   updateCourierStatus,
   updateServiceProviderStatus,
+  updateProviderCourierServiceStatus,
   updateShippingRate,
   uploadShippingRates,
 } from '../services/courier.service'
@@ -133,6 +135,24 @@ export const useUpdateServiceProviderStatus = () => {
     onSuccess: () => {
       queryClient.invalidateQueries(['serviceProviders'])
       queryClient.invalidateQueries(['couriers'])
+    },
+  })
+}
+
+export const useProviderCourierServices = () => {
+  return useQuery({
+    queryKey: ['providerCourierServices'],
+    queryFn: fetchProviderCourierServices,
+    staleTime: 60 * 1000,
+  })
+}
+
+export const useUpdateProviderCourierServiceStatus = () => {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: updateProviderCourierServiceStatus,
+    onSuccess: () => {
+      queryClient.invalidateQueries(['providerCourierServices'])
     },
   })
 }
