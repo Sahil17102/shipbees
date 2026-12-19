@@ -78,7 +78,7 @@ export default function Layout() {
       <KeyboardShortcuts />
       {!isAdminWorkspace && <SellerProductTour />}
 
-      {isMobile ? (
+      {!isOrderCreatePage && (isMobile ? (
         <Drawer
           open={mobileOpen}
           onClose={() => setMobileOpen(false)}
@@ -101,7 +101,7 @@ export default function Layout() {
         </Drawer>
       ) : (
         <Sidebar role={isAdminWorkspace ? 'admin' : 'customer'} />
-      )}
+      ))}
 
       <Stack
         sx={{
@@ -118,7 +118,7 @@ export default function Layout() {
           scrollbarGutter: 'stable',
         }}
       >
-        <Navbar handleDrawerToggle={handleDrawerToggle} />
+        <Navbar handleDrawerToggle={handleDrawerToggle} showMobileMenu={!isOrderCreatePage} />
 
         {isEmbeddedShopify && (
           <Alert severity={isShopifyDevelopmentSandbox ? 'info' : 'success'} sx={{ borderRadius: 0 }}>

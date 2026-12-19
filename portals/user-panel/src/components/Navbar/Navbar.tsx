@@ -11,6 +11,7 @@ import WalletMenu from './WalletMenu'
 
 interface NavbarProps {
   handleDrawerToggle: () => void
+  showMobileMenu?: boolean
 }
 
 const BRAND_SURFACE = '#FFFFFF'
@@ -59,7 +60,7 @@ const getPageTitle = (pathname: string) =>
   pageTitles.find(([path]) => pathname === path || pathname.startsWith(`${path}/`))?.[1] ||
   'ShipBees Workspace'
 
-export default function Navbar({ handleDrawerToggle }: NavbarProps) {
+export default function Navbar({ handleDrawerToggle, showMobileMenu = true }: NavbarProps) {
   const theme = useTheme()
   const { pathname } = useLocation()
   const isMobile = useMediaQuery(theme.breakpoints.down('md'))
@@ -93,7 +94,7 @@ export default function Navbar({ handleDrawerToggle }: NavbarProps) {
           minWidth={0}
           flex={1}
         >
-          {isMobile && (
+          {isMobile && showMobileMenu && (
             <IconButton
               data-tour-mobile-menu
               onClick={handleDrawerToggle}
