@@ -293,9 +293,9 @@ export default function InternationalOrderLayout({
             <Stack gap={0.65}>
               <Stack direction="row" gap={0.6} alignItems="center" color="text.secondary">
                 <FaMapMarkerAlt color={ACCENT} size={13} />
-                <Typography variant="caption" fontWeight={700}>Origin / pickup warehouse</Typography>
+                <Typography variant="caption" fontWeight={700}>Sender details (manual)</Typography>
               </Stack>
-              <PickupLocationForm compact />
+              <PickupLocationForm compact manual />
             </Stack>
           </Section>
         </Grid>

@@ -12,7 +12,7 @@ const ACCENT = '#6B50F6'
 const TEXT_PRIMARY = '#17171A'
 const TEXT_MUTED = '#496189'
 
-const PickupLocationForm = ({ compact = false }: { compact?: boolean }) => {
+const PickupLocationForm = ({ compact = false, manual = false }: { compact?: boolean; manual?: boolean }) => {
   const { control, setValue, watch } = useFormContext<B2BFormData | B2CFormData>()
   const {
     data: locations,
@@ -84,10 +84,67 @@ const PickupLocationForm = ({ compact = false }: { compact?: boolean }) => {
   }, [pickupDate, pickupTime, setValue])
 
   useEffect(() => {
+    if (manual) return
     if (!pickupLocationId && primaryLocation) applyLocation(primaryLocation, false)
     // Initialise the default once; never overwrite a warehouse chosen by the user.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pickupLocationId, primaryLocation?.pickupId])
+  }, [manual, pickupLocationId, primaryLocation?.pickupId])
+
+  if (manual) {
+    const fields: Array<[keyof (B2BFormData | B2CFormData), string]> = [
+      ['pickupLocationName', 'Sender / Company Name'],
+      ['pickupLocationPOCName', 'Contact Name'],
+      ['pickupLocationPOCPhone', 'Mobile No.'],
+      ['pickupLocationPincode', 'Pincode / ZIP'],
+      ['pickupCity', 'City'],
+      ['pickupState', 'State'],
+      ['pickupAddress', 'Address'],
+    ]
+
+    return (
+      <Stack gap={compact ? 0.55 : 1.25}>
+        <Typography variant="caption" color="text.secondary">
+          Enter sender details manually. No saved warehouse will be selected automatically.
+        </Typography>
+        <Grid container spacing={compact ? 0.55 : 1}>
+          {fields.map(([name, label]) => (
+            <Grid key={String(name)} size={{ xs: 12, sm: name === 'pickupAddress' ? 12 : 6 }}>
+              <Controller
+                name={name as never}
+                control={control}
+                rules={{ required: `${label} is required` }}
+                render={({ field, fieldState }) => (
+                  <TextField
+                    {...field}
+                    fullWidth
+                    size="small"
+                    label={label}
+                    value={field.value ?? ''}
+                    error={!!fieldState.error}
+                    helperText={fieldState.error?.message}
+                    multiline={name === 'pickupAddress'}
+                    minRows={name === 'pickupAddress' ? 2 : undefined}
+                  />
+                )}
+              />
+            </Grid>
+          ))}
+        </Grid>
+        <Grid container spacing={compact ? 0.55 : 1}>
+          <Grid size={{ xs: 12, sm: 6 }}>
+            <Controller name="pickupDate" control={control} rules={{ required: 'Pickup date is required' }} render={({ field, fieldState }) => (
+              <TextField {...field} type="date" label="Preferred Pickup Date" size="small" InputLabelProps={{ shrink: true }} fullWidth error={!!fieldState.error} helperText={fieldState.error?.message} />
+            )} />
+          </Grid>
+          <Grid size={{ xs: 12, sm: 6 }}>
+            <Controller name="pickupTime" control={control} rules={{ required: 'Pickup time is required' }} render={({ field, fieldState }) => (
+              <TextField {...field} type="time" label="Preferred Pickup Time" size="small" InputLabelProps={{ shrink: true }} fullWidth error={!!fieldState.error} helperText={fieldState.error?.message} />
+            )} />
+          </Grid>
+        </Grid>
+      </Stack>
+    )
+  }
 
   if (isLoading) return <Typography>Loading pickup locations...</Typography>
   if (isError) return <Typography color="error">Failed to load pickup locations</Typography>
