@@ -6595,7 +6595,11 @@ export interface ShipmentParams {
     country?: string
     pincode: string
     phone: string
+    email?: string
     gst_number?: string
+    pan_number?: string
+    kyc_document_type?: string
+    kyc_document_number?: string
     pickup_date?: string
     pickup_time?: string
     addressNickname?: string
@@ -6613,7 +6617,14 @@ export interface ShipmentParams {
     phone: string
     addressNickname?: string
   }
-  company: { name?: string; gst?: string }
+  company: {
+    name?: string
+    gst?: string
+    pan?: string
+    email?: string
+    kyc_document_type?: string
+    kyc_document_number?: string
+  }
   pickup_location_alias?: string
   return_location_alias?: string
   templateName?: string
@@ -9557,12 +9568,28 @@ export const createB2CShipmentService = async (
         .from(kyc)
         .where(eq(kyc.userId, userId))
         .limit(1)
-      const shipperGstin = String(
-        params.company?.gst || params.pickup?.gst_number || shipperKyc?.gstin || '',
+      const manualDocumentType = String(
+        params.pickup?.kyc_document_type || params.company?.kyc_document_type || '',
       ).trim()
-      const shipperPan = String(shipperKyc?.panNumber || '').trim().toUpperCase()
-      const shipperDocumentType = shipperGstin ? 'GSTIN (Normal)' : shipperPan ? 'Pan Number' : ''
-      const shipperDocumentNumber = shipperGstin || shipperPan
+      const manualDocumentNumber = String(
+        params.pickup?.kyc_document_number || params.company?.kyc_document_number || '',
+      ).trim().toUpperCase()
+      const shipperGstin = String(
+        params.company?.gst ||
+          params.pickup?.gst_number ||
+          (manualDocumentType.toLowerCase().includes('gst') ? manualDocumentNumber : '') ||
+          shipperKyc?.gstin ||
+          '',
+      ).trim()
+      const shipperPan = String(
+        params.company?.pan ||
+          params.pickup?.pan_number ||
+          (manualDocumentType.toLowerCase().includes('pan') ? manualDocumentNumber : '') ||
+          shipperKyc?.panNumber ||
+          '',
+      ).trim().toUpperCase()
+      const shipperDocumentType = manualDocumentType || (shipperGstin ? 'GSTIN (Normal)' : shipperPan ? 'Pan Number' : '')
+      const shipperDocumentNumber = manualDocumentNumber || shipperGstin || shipperPan
       if (!shipperDocumentType || !shipperDocumentNumber) {
         throw new HttpError(
           400,
@@ -9651,7 +9678,7 @@ export const createB2CShipmentService = async (
         ShipperPin: params.pickup?.pincode,
         ShipperTelno: params.pickup?.phone,
         ShipperMobile: params.pickup?.phone,
-        ShipperEmail: '',
+        ShipperEmail: params.pickup?.email || params.company?.email || '',
         DocumentType: shipperDocumentType,
         DocumentNumber: shipperDocumentNumber,
         ConsigneeName: params.consignee?.name,

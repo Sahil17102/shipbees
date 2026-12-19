@@ -41,7 +41,6 @@ import {
   checkAssistedBookingRates,
   createAssistedBooking,
   fetchAssistedBookingSellers,
-  fetchAssistedSellerWarehouses,
 } from 'services/order.service'
 
 const today = () => new Date().toISOString().slice(0, 10)
@@ -52,6 +51,19 @@ const initialForm = {
   buyer_name: '',
   buyer_phone: '',
   buyer_email: '',
+  sender_name: '',
+  sender_phone: '',
+  sender_email: '',
+  sender_company: '',
+  sender_warehouse_name: '',
+  sender_address: '',
+  sender_city: '',
+  sender_state: '',
+  sender_pincode: '',
+  sender_gstin: '',
+  sender_pan: '',
+  sender_kyc_document_type: '',
+  sender_kyc_document_number: '',
   address: '',
   address_locality: '',
   city: '',
@@ -219,13 +231,10 @@ const AssistedBooking = () => {
   const [sellerSearch, setSellerSearch] = useState('')
   const [sellers, setSellers] = useState([])
   const [selectedSellerId, setSelectedSellerId] = useState('')
-  const [warehouses, setWarehouses] = useState([])
-  const [selectedWarehouseId, setSelectedWarehouseId] = useState('')
   const [form, setForm] = useState(initialForm)
   const [rates, setRates] = useState([])
   const [selectedRateKey, setSelectedRateKey] = useState('')
   const [loadingSellers, setLoadingSellers] = useState(false)
-  const [loadingWarehouses, setLoadingWarehouses] = useState(false)
   const [checkingRates, setCheckingRates] = useState(false)
   const [booking, setBooking] = useState(false)
   const [lastShipment, setLastShipment] = useState(null)
@@ -234,8 +243,6 @@ const AssistedBooking = () => {
   const [cloneContext, setCloneContext] = useState(null)
 
   const selectedSeller = sellers.find((seller) => seller.id === selectedSellerId) || null
-  const selectedWarehouse =
-    warehouses.find((warehouse) => warehouse.pickupId === selectedWarehouseId) || null
   const selectedRate = rates.find((rate) => {
     const key = rate?.courier_option_key || `${getCourierId(rate)}-${rate?.integration_type || ''}-${getCourierName(rate)}`
     return key === selectedRateKey
@@ -266,6 +273,15 @@ const AssistedBooking = () => {
   }, [history])
 
   useEffect(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem('shipbees_assisted_sender_details') || 'null')
+      if (saved && typeof saved === 'object') setForm((current) => ({ ...current, ...saved }))
+    } catch {
+      // Ignore malformed local sender data.
+    }
+  }, [])
+
+  useEffect(() => {
     let alive = true
     const load = async () => {
       setLoadingSellers(true)
@@ -290,34 +306,6 @@ const AssistedBooking = () => {
       clearTimeout(timer)
     }
   }, [sellerSearch, toast])
-
-  useEffect(() => {
-    if (!selectedSellerId) {
-      setWarehouses([])
-      setSelectedWarehouseId('')
-      return
-    }
-
-    const loadWarehouses = async () => {
-      setLoadingWarehouses(true)
-      try {
-        const data = await fetchAssistedSellerWarehouses(selectedSellerId)
-        setWarehouses(data)
-        setSelectedWarehouseId(data.find((item) => item.isPrimary)?.pickupId || data[0]?.pickupId || '')
-      } catch (error) {
-        toast({
-          title: 'Could not load warehouses',
-          description: error.response?.data?.message || error.message,
-          status: 'error',
-          duration: 3500,
-          isClosable: true,
-        })
-      } finally {
-        setLoadingWarehouses(false)
-      }
-    }
-    loadWarehouses()
-  }, [selectedSellerId, toast])
 
   const stats = useMemo(() => {
     const orders = assistedOrdersData?.orders || []
@@ -398,8 +386,14 @@ const AssistedBooking = () => {
 
   const validateShipmentDetails = () => {
     if (!selectedSellerId) return 'Select a seller first.'
-    if (!selectedWarehouse) return 'Select a seller warehouse.'
     const required = [
+      ['sender_name', 'Sender name'],
+      ['sender_phone', 'Sender phone'],
+      ['sender_warehouse_name', 'Sender warehouse / company name'],
+      ['sender_address', 'Sender address'],
+      ['sender_city', 'Sender city'],
+      ['sender_state', 'Sender state'],
+      ['sender_pincode', 'Sender pincode'],
       ['buyer_name', 'Buyer name'],
       ['buyer_phone', 'Buyer phone'],
       ['address', 'Delivery address'],
@@ -421,15 +415,13 @@ const AssistedBooking = () => {
     if (!form.is_rto_same && !/^\d{6}$/.test(String(form.rto_pincode || ''))) {
       return 'RTO pincode must be 6 digits.'
     }
-    if (!/^\d{6}$/.test(String(selectedWarehouse.pickup?.pincode || ''))) {
-      return 'Selected warehouse pincode is invalid.'
-    }
+    if (!/^\d{6}$/.test(String(form.sender_pincode))) return 'Sender pincode must be 6 digits.'
     return ''
   }
 
   const buildRatePayload = () => ({
     sellerId: selectedSellerId,
-    origin: selectedWarehouse?.pickup?.pincode,
+    origin: form.sender_pincode,
     destination: form.pincode,
     payment_type: form.payment_type,
     order_amount: totalCollectable,
@@ -438,14 +430,28 @@ const AssistedBooking = () => {
     breadth: toNumber(form.breadth),
     height: toNumber(form.height),
     shipment_type: 'b2c',
-    pickupId: selectedWarehouseId,
   })
 
   const buildShipmentPayload = () => {
     const rate = selectedRate || {}
     const courierId = getCourierId(rate)
     const courierName = getCourierName(rate)
-    const pickup = selectedWarehouse.pickup
+    const pickup = {
+      warehouse_name: form.sender_warehouse_name.trim(),
+      address: form.sender_address.trim(),
+      name: form.sender_name.trim(),
+      phone: form.sender_phone.trim(),
+      email: form.sender_email.trim() || undefined,
+      city: form.sender_city.trim(),
+      state: form.sender_state.trim(),
+      pincode: form.sender_pincode.trim(),
+      gst_number: form.sender_gstin.trim() || undefined,
+      pan_number: form.sender_pan.trim() || undefined,
+      kyc_document_type: form.sender_kyc_document_type.trim() || undefined,
+      kyc_document_number: form.sender_kyc_document_number.trim() || undefined,
+      pickup_date: form.pickup_date,
+      pickup_time: form.pickup_time,
+    }
     return {
       order_number: '',
       payment_type: form.payment_type,
@@ -475,7 +481,6 @@ const AssistedBooking = () => {
         email: form.buyer_email.trim() || undefined,
         phone: form.buyer_phone.trim(),
       },
-      pickup_location_id: selectedWarehouseId,
       pickup: {
         warehouse_name: pickup.warehouse_name,
         address: pickup.address,
@@ -487,6 +492,11 @@ const AssistedBooking = () => {
         gst_number: pickup.gst_number,
         pickup_date: form.pickup_date,
         pickup_time: form.pickup_time,
+      },
+      company: {
+        name: form.sender_company.trim() || form.sender_warehouse_name.trim(),
+        gst: form.sender_gstin.trim() || undefined,
+        pan: form.sender_pan.trim() || undefined,
       },
       is_rto_different: form.is_rto_same ? 'no' : 'yes',
       ...(!form.is_rto_same && {
@@ -719,28 +729,40 @@ const AssistedBooking = () => {
                         </option>
                       ))}
                     </Select>
-                    <Select
-                      value={selectedWarehouseId}
-                      onChange={(event) => {
-                        setSelectedWarehouseId(event.target.value)
-                        setRates([])
-                        setSelectedRateKey('')
-                      }}
-                      placeholder={loadingWarehouses ? 'Loading warehouses...' : 'Select warehouse'}
-                      borderRadius="12px"
-                      isDisabled={!selectedSellerId}
-                    >
-                      {warehouses.map((warehouse) => (
-                        <option key={warehouse.pickupId} value={warehouse.pickupId}>
-                          {warehouse.warehouseName} - {warehouse.pickup.city}, {warehouse.pickup.pincode}
-                        </option>
-                      ))}
-                    </Select>
                     <HStack>
                       <Input type="date" value={form.pickup_date} onChange={(e) => setField('pickup_date', e.target.value)} borderRadius="12px" />
                       <Input type="time" value={form.pickup_time} onChange={(e) => setField('pickup_time', e.target.value)} borderRadius="12px" />
                     </HStack>
                   </SimpleGrid>
+                  <Box mt={4} borderTop="1px solid" borderColor="gray.100" pt={4}>
+                    <Flex justify="space-between" align="center" mb={3} wrap="wrap" gap={2}>
+                      <Box>
+                        <Text fontWeight="800">Manual Sender / Pickup Details</Text>
+                        <Text fontSize="xs" color="gray.600">No seller warehouse is auto-selected. Fill and save the sender used for this shipment.</Text>
+                      </Box>
+                      <Button size="sm" variant="outline" colorScheme="blue" onClick={() => { localStorage.setItem('shipbees_assisted_sender_details', JSON.stringify({ ...form })); toast({ title: 'Sender details saved', status: 'success' }) }}>
+                        Save sender details
+                      </Button>
+                    </Flex>
+                    <SimpleGrid columns={{ base: 1, md: 2 }} spacing={3}>
+                      <Input value={form.sender_name} onChange={(e) => setField('sender_name', e.target.value)} placeholder="Sender contact name *" borderRadius="12px" />
+                      <Input value={form.sender_phone} onChange={(e) => setField('sender_phone', e.target.value)} placeholder="Sender phone *" borderRadius="12px" />
+                      <Input value={form.sender_email} onChange={(e) => setField('sender_email', e.target.value)} placeholder="Sender email" borderRadius="12px" />
+                      <Input value={form.sender_company} onChange={(e) => setField('sender_company', e.target.value)} placeholder="Company name" borderRadius="12px" />
+                      <Input value={form.sender_warehouse_name} onChange={(e) => setField('sender_warehouse_name', e.target.value)} placeholder="Warehouse / pickup name *" borderRadius="12px" />
+                      <Input value={form.sender_pincode} onChange={(e) => setField('sender_pincode', e.target.value.replace(/\D/g, '').slice(0, 6))} placeholder="Sender pincode *" borderRadius="12px" maxLength={6} />
+                      <Input value={form.sender_city} onChange={(e) => setField('sender_city', e.target.value)} placeholder="Sender city *" borderRadius="12px" />
+                      <Input value={form.sender_state} onChange={(e) => setField('sender_state', e.target.value)} placeholder="Sender state *" borderRadius="12px" />
+                      <Textarea value={form.sender_address} onChange={(e) => setField('sender_address', e.target.value)} placeholder="Complete sender address *" borderRadius="12px" gridColumn={{ base: 'auto', md: '1 / -1' }} />
+                    </SimpleGrid>
+                    <Text fontWeight="800" mt={4} mb={3}>Sender KYC Details</Text>
+                    <SimpleGrid columns={{ base: 1, md: 2 }} spacing={3}>
+                      <Input value={form.sender_gstin} onChange={(e) => setField('sender_gstin', e.target.value.toUpperCase())} placeholder="GSTIN" borderRadius="12px" />
+                      <Input value={form.sender_pan} onChange={(e) => setField('sender_pan', e.target.value.toUpperCase())} placeholder="PAN number" borderRadius="12px" />
+                      <Input value={form.sender_kyc_document_type} onChange={(e) => setField('sender_kyc_document_type', e.target.value)} placeholder="KYC document type (GSTIN / PAN)" borderRadius="12px" />
+                      <Input value={form.sender_kyc_document_number} onChange={(e) => setField('sender_kyc_document_number', e.target.value.toUpperCase())} placeholder="KYC document number" borderRadius="12px" />
+                    </SimpleGrid>
+                  </Box>
                 </FormSection>
 
                 <FormSection title="Order Information" icon={FiPackage}>
@@ -935,7 +957,7 @@ const AssistedBooking = () => {
 
       <SimpleGrid columns={{ base: 1, md: 3 }} spacing={4} my={5}>
         <MetricTile label="Seller" value={selectedSeller?.label || 'Not selected'} muted={selectedSeller?.email || 'Choose an approved seller'} icon={<Icon as={FiUser} />} />
-        <MetricTile label="Warehouse" value={selectedWarehouse?.warehouseName || 'Not selected'} muted={selectedWarehouse?.pickup?.pincode || 'Choose pickup point'} icon={<Icon as={FiPackage} />} />
+        <MetricTile label="Sender" value={form.sender_warehouse_name || 'Not filled'} muted={form.sender_pincode || 'Enter sender details'} icon={<Icon as={FiPackage} />} />
         <MetricTile label="Courier" value={selectedRate ? getCourierName(selectedRate) : 'Not selected'} muted={selectedRate ? 'Ready to book' : 'Check rates first'} icon={<Icon as={FiTruck} />} />
       </SimpleGrid>
 
