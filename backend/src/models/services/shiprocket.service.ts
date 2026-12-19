@@ -3883,8 +3883,14 @@ export const fetchAvailableCouriersWithRates = async (
       serviceProvider?: string | null
       rate_card_id?: string | null
       max_slab_weight?: number | null
+      expressfly_temp_rate_id?: string | null
     }) => {
-      const base = `${String(courier.id)}__${normalizeProviderKey(courier.integration_type || courier.serviceProvider || null)}`
+      const providerKey = normalizeProviderKey(
+        courier.integration_type || courier.serviceProvider || null,
+      )
+      const expressFlyRateId =
+        providerKey === 'expressfly' ? String(courier.expressfly_temp_rate_id || '').trim() : ''
+      const base = `${String(courier.id)}__${providerKey}${expressFlyRateId ? `__${expressFlyRateId}` : ''}`
       const rateCardId = String(courier.rate_card_id || '').trim()
       const slab = courier.max_slab_weight ?? 'base'
       return rateCardId ? `${base}__${rateCardId}__${slab}` : `${base}__${slab}`
@@ -4959,6 +4965,7 @@ export const fetchAvailableCouriersWithRates = async (
     }
 
     let expressFlyQuoteResult: any = null
+    let expressFlyRates: any[] = []
     let expressFlySelectedRate: any = null
     if (
       shouldRunLiveServiceability &&
@@ -5030,13 +5037,14 @@ export const fetchAvailableCouriersWithRates = async (
               tax_rate: 0,
             }],
           })
-          expressFlySelectedRate = [...expressFlyQuoteResult.rates]
+          expressFlyRates = [...expressFlyQuoteResult.rates]
             .filter((rate: any) => rate?.temp_rate_id)
             .sort(
               (left: any, right: any) =>
                 Number(left?.price_info?.total ?? Infinity) -
                 Number(right?.price_info?.total ?? Infinity),
-            )[0]
+            )
+          expressFlySelectedRate = expressFlyRates[0]
           if (expressFlySelectedRate) {
             registerServiceableProvider('expressfly', {
               providerId: firstNonEmptyText(
@@ -5054,6 +5062,7 @@ export const fetchAvailableCouriersWithRates = async (
                 ...expressFlySelectedRate,
                 expressfly_order_id: expressFlyQuoteResult.orderId,
                 expressfly_temp_rate_id: expressFlySelectedRate.temp_rate_id,
+                expressfly_rates: expressFlyRates,
               },
             })
           }
@@ -5457,7 +5466,49 @@ export const fetchAvailableCouriersWithRates = async (
         : []
     }
 
-    let combined = combinedCouriers
+    const expandedCombinedCouriers = combinedCouriers.flatMap((courier: any) => {
+      const providerKey = String(courier.integration_type || courier.service_provider || '')
+        .trim()
+        .toLowerCase()
+      const liveRates =
+        providerKey === 'expressfly' && Array.isArray(courier?.provider_serviceability?.expressfly_rates)
+          ? courier.provider_serviceability.expressfly_rates.filter(
+              (rate: any) => rate?.temp_rate_id,
+            )
+          : []
+
+      if (!liveRates.length) return [courier]
+
+      return liveRates.map((liveRate: any) => {
+        const optionName = firstNonEmptyText(
+          liveRate?.courier_info?.api_name,
+          liveRate?.courier_info?.logistic_name,
+          courier.name,
+        )
+        return {
+          ...courier,
+          name: `ExpressFly - ${optionName}`,
+          displayName: `ExpressFly - ${optionName}`,
+          edd: firstNonEmptyText(
+            liveRate?.delivery_info?.expressfly_edd,
+            courier.edd,
+            '3-7 Days',
+          ),
+          provider_serviceability: {
+            ...liveRate,
+            expressfly_order_id: courier.expressfly_order_id,
+            expressfly_temp_rate_id: liveRate.temp_rate_id,
+          },
+          expressfly_temp_rate_id: liveRate.temp_rate_id,
+          courier_cost_estimate: Number(liveRate?.price_info?.total ?? 0) || null,
+          freight_charges: Number(liveRate?.price_info?.sub_total ?? 0) || null,
+          cod_charges: Number(liveRate?.price_info?.cod_charge ?? 0),
+          total_charges: Number(liveRate?.price_info?.total ?? 0) || null,
+        }
+      })
+    })
+
+    let combined = expandedCombinedCouriers
       ?.flatMap((courier: any) => {
         const providerKey = String(courier.integration_type || courier.service_provider || '')
           .toLowerCase()
@@ -5756,6 +5807,7 @@ export const fetchAvailableCouriersWithRates = async (
               serviceProvider: courier.serviceProvider || null,
               rate_card_id: applicableRate.shipping_rate_id ?? null,
               max_slab_weight: applicableRate.max_slab_weight ?? null,
+              expressfly_temp_rate_id: courier.expressfly_temp_rate_id ?? null,
             }),
             rate_card_id: applicableRate.shipping_rate_id ?? null,
             name: courierOptionName,
