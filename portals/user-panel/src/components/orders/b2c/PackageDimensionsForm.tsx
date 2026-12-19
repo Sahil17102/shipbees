@@ -18,8 +18,9 @@ const formatWeightDisplay = (grams: number) => {
   return `${(grams / 1000).toFixed(2)} kg`
 }
 
-const PackageDimensionsForm = () => {
+const PackageDimensionsForm = ({ weightUnit = 'g' }: { weightUnit?: 'g' | 'kg' }) => {
   const { control } = useFormContext<B2CFormData>()
+  const weightInKg = weightUnit === 'kg'
 
   const weight = useWatch({ control, name: 'weight' }) || 0
   const length = useWatch({ control, name: 'length' }) || 0
@@ -68,19 +69,19 @@ const PackageDimensionsForm = () => {
               defaultValue={0}
               rules={{
                 required: `${key.charAt(0).toUpperCase() + key.slice(1)} is required`,
-                min: { value: 0.01, message: 'Cannot be zero or negative' },
+                min: { value: key === 'weight' && weightInKg ? 10 : 0.01, message: 'Cannot be zero or negative' },
               }}
               render={({ field, fieldState }) => (
                 <CustomInput
-                  label={
-                    key.charAt(0).toUpperCase() +
-                    key.slice(1) +
-                    (key === 'weight' ? ' (g)' : ' (cm)')
-                  }
+                  label={key.charAt(0).toUpperCase() + key.slice(1) + (key === 'weight' ? ` (${weightUnit})` : ' (cm)')}
                   type="number"
                   required
                   {...field}
-                  value={field.value === 0 ? '' : field.value}
+                  value={field.value === 0 ? '' : key === 'weight' && weightInKg ? Number(field.value || 0) / 1000 : field.value}
+                  onChange={(event) => {
+                    const inputValue = Number(event.target.value)
+                    field.onChange(key === 'weight' && weightInKg ? inputValue * 1000 : inputValue)
+                  }}
                   error={!!fieldState.error}
                   helperText={fieldState.error?.message}
                   topMargin={false}

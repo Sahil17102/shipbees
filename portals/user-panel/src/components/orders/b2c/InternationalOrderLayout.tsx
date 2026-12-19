@@ -404,7 +404,7 @@ export default function InternationalOrderLayout({
 
       <Accordion defaultExpanded disableGutters elevation={0} sx={accordionSx}>
         <AccordionSummary expandIcon={<FaChevronDown size={12} />}><Typography fontWeight={800} fontSize="0.82rem">Click here to enter Pieces details</Typography></AccordionSummary>
-        <AccordionDetails><PackageDimensionsForm /></AccordionDetails>
+        <AccordionDetails><PackageDimensionsForm weightUnit="kg" /></AccordionDetails>
       </Accordion>
 
       <Accordion defaultExpanded disableGutters elevation={0} sx={accordionSx}>
