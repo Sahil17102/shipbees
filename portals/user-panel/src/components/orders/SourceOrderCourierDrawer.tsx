@@ -208,7 +208,7 @@ const buildDefaultValues = (order: Record<string, any> | null): B2CFormData => {
     invoiceTerms: normalizeObject(order?.international_details).invoiceTerms || 'CFR',
     invoiceNumber: normalizeObject(order?.international_details).invoiceNumber || undefined,
     invoiceDate: normalizeObject(order?.international_details).invoiceDate || undefined,
-    exportReason: normalizeObject(order?.international_details).exportReason || 'FREE TRADE SAMPLE',
+    exportReason: normalizeObject(order?.international_details).exportReason || 'SALE OF GOODS',
     products,
     weight: Number(order?.weight ?? 0),
     length: Number(order?.length ?? 10),

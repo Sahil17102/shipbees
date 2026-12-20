@@ -19,6 +19,8 @@ export const b2cOrderListSelect = {
   user_id: b2c_orders.user_id,
   order_number: b2c_orders.order_number,
   order_date: b2c_orders.order_date,
+  shipment_scope: b2c_orders.shipment_scope,
+  international_details: b2c_orders.international_details,
   order_amount: b2c_orders.order_amount,
   order_id: b2c_orders.order_id,
   cod_charges: b2c_orders.cod_charges,
