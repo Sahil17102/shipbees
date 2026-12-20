@@ -9599,7 +9599,10 @@ export const createB2CShipmentService = async (
       const commercialSelected = iclBusinessType === 'B2B'
       const requestedExportReason = String(params.export_reason || '').trim()
       const requestedCsbType = String(params.international_csb_type || '').trim()
-      const invoiceFormat = String(params.international_invoice_format || 'PDF').trim().toUpperCase()
+      // ICL's dashboard “Format” is a shipment category (B2C/B2B/COM/etc.),
+      // not a PDF file format.  Never default or translate PDF/PDF_WITH_HSN
+      // into an undocumented provider value.
+      const invoiceFormat = String(params.international_invoice_format || '').trim().toUpperCase()
       const serviceName = String(
         params.international_service_type || process.env.ICL_SERVICE_NAME || 'INTERNATIONAL PRIORITY',
       ).trim()
@@ -9769,7 +9772,7 @@ export const createB2CShipmentService = async (
         ExportReason: validatedInternationalFields.exportReason,
         InvoiceNo: invoiceNumber,
         InvoiceDate: invoiceDate,
-        InvoiceFormat: invoiceFormat === 'PDF_WITH_HSN' ? 'PDF' : invoiceFormat,
+        InvoiceFormat: invoiceFormat,
         CompanyCode: '',
         IsCommercial: commercialSelected ? 1 : 0,
         RequiredPerforma: 'Y',

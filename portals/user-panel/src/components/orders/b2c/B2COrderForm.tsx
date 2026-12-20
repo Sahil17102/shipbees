@@ -204,8 +204,10 @@ export default function B2COrderFormSteps({
       // commercial B2B/CSB-V just because FedEx is selected.
       internationalBusinessType: shipmentScope === 'international' ? 'B2C' : undefined,
       internationalCommercial: false,
-      internationalCsbType: 'CSB4',
-      internationalInvoiceFormat: 'PDF',
+      // ICL dashboard labels are not API enums until verified.  Do not hide a
+      // provider mapping behind a CSB/PDF default.
+      internationalCsbType: '',
+      internationalInvoiceFormat: '',
       invoiceTerms: 'CFR',
       exportReason: '',
     },

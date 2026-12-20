@@ -2,6 +2,13 @@ export type IclBusinessType = 'B2C' | 'B2B'
 
 export type IclKycDocumentType = 'GSTIN' | 'PAN' | 'AADHAAR' | 'DRIVING LICENCE'
 
+// The authenticated ICL dashboard exposes labels, but neither the option
+// values nor an account-level API permission response is available to ShipBees
+// without a provider request.  Keep this false until ICL publishes/authorizes
+// the exact request enums for this account.  This is deliberately a hard stop:
+// do not turn display labels into guessed API values.
+export const ICL_INTERNATIONAL_MAPPING_VERIFIED = false
+
 const BUSINESS_TYPE_ALIASES: Record<string, IclBusinessType> = {
   B2C: 'B2C',
   B2B: 'B2B',
@@ -61,6 +68,11 @@ export const validateIclBusinessFields = ({
   exportReason: unknown
   kycDocumentType: unknown
 }) => {
+  if (!ICL_INTERNATIONAL_MAPPING_VERIFIED) {
+    throw new Error(
+      'ICL international booking is blocked until the dashboard values are verified against the account API mapping. No provider request was made.',
+    )
+  }
   const normalizedCsb = String(csbType || '').trim().toUpperCase()
   if (!CSB_TYPES.has(normalizedCsb)) {
     throw new Error('Select a supported ICL CSB type (CSB3, CSB4 or CSB5).')

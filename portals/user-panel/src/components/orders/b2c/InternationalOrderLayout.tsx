@@ -1,4 +1,5 @@
 import {
+  Alert,
   Accordion,
   AccordionDetails,
   AccordionSummary,
@@ -267,6 +268,9 @@ export default function InternationalOrderLayout({
       </Stack>
 
       <Section title="Account Details">
+        <Alert severity="warning" sx={{ mb: 1 }}>
+          ICL currently exposes dashboard labels, but the account API codes for CSB, export reason, Format and KYC are not verified. International ICL booking is blocked until those mappings are confirmed.
+        </Alert>
         <Grid container spacing={0.8} alignItems="flex-start">
           <Grid size={{ xs: 12, lg: 9 }}><OrderDetailsForm prepaidOnly /></Grid>
           <Grid size={{ xs: 12, sm: 6, lg: 3 }}>
@@ -276,7 +280,7 @@ export default function InternationalOrderLayout({
               render={({ field }) => (
                 <TextField {...field} select fullWidth size="small" label="Business Type" value={field.value || ''} sx={compactFieldSx}>
                   <MenuItem value="B2C">B2C</MenuItem>
-                  <MenuItem value="Commercial">Commercial</MenuItem>
+                  <MenuItem value="B2B">B2B</MenuItem>
                 </TextField>
               )}
             />
@@ -437,18 +441,16 @@ export default function InternationalOrderLayout({
           <Section title="Manifest GST Detail">
             <Grid container spacing={0.7} sx={{ mb: 1 }}>
               <Grid size={{ xs: 12, sm: 6, lg: 3 }}>
-                <Controller name="internationalCsbType" control={control} render={({ field }) => (
-                  <TextField {...field} select fullWidth size="small" label="CSB Type" sx={compactFieldSx}>
-                    <MenuItem value="CSB4">CSB-IV (E-commerce)</MenuItem>
-                    <MenuItem value="CSB5">CSB-V (Commercial)</MenuItem>
+                  <Controller name="internationalCsbType" control={control} render={({ field }) => (
+                  <TextField {...field} select fullWidth size="small" label="CSB Type (mapping pending)" disabled value={field.value || ''} sx={compactFieldSx}>
+                    <MenuItem value="">Not available until verified</MenuItem>
                   </TextField>
                 )} />
               </Grid>
               <Grid size={{ xs: 12, sm: 6, lg: 3 }}>
-                <Controller name="internationalInvoiceFormat" control={control} render={({ field }) => (
-                  <TextField {...field} select fullWidth size="small" label="Document Format" sx={compactFieldSx}>
-                    <MenuItem value="PDF">PDF</MenuItem>
-                    <MenuItem value="PDF_WITH_HSN">PDF with HSN/SAC</MenuItem>
+                  <Controller name="internationalInvoiceFormat" control={control} render={({ field }) => (
+                  <TextField {...field} select fullWidth size="small" label="ICL Format (mapping pending)" disabled value={field.value || ''} sx={compactFieldSx}>
+                    <MenuItem value="">Not available until verified</MenuItem>
                   </TextField>
                 )} />
               </Grid>
