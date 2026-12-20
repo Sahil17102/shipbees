@@ -9603,11 +9603,12 @@ export const createB2CShipmentService = async (
         )
       }
       const requestedExportReason = String(params.export_reason || '').trim()
-      // Existing drafts may still carry a B2C export reason. ICL rejects those
-      // values in commercial (B2B/CSB-V) mode, so normalize them server-side
-      // instead of making the seller recreate the order.
+      // ICL's configured B2B account accepts E-COMMERCE GOODS, while its
+      // courier-mode B2C path rejects all export reasons. Keep the provider
+      // business type and export reason aligned instead of replaying stale
+      // draft values (for example SALE OF GOODS on a B2B account).
       const exportReason = commercialSelected
-        ? 'SALE OF GOODS'
+        ? (iclBusinessType === 'B2B' ? 'E-COMMERCE GOODS' : 'SALE OF GOODS')
         : requestedExportReason || 'E-COMMERCE GOODS'
       const csbType = String(params.international_csb_type || (commercialSelected ? 'CSB5' : 'CSB4')).trim().toUpperCase()
       const invoiceFormat = String(params.international_invoice_format || 'PDF').trim().toUpperCase()
