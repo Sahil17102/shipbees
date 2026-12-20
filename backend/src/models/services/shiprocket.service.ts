@@ -9799,13 +9799,18 @@ export const createB2CShipmentService = async (
         // created in that case) and stop at the first accepted reason.
         const fallbackReasons = [
           'SALE OF GOODS',
+          'SALE_OF_GOODS',
           'E-COMMERCE GOODS',
+          'E_COMMERCE_GOODS',
           'COMMERCIAL SAMPLE',
+          'COMMERCIAL_SAMPLE',
           'SAMPLE',
           'GIFT',
           'RETURN',
           'REPAIR',
           'FREE TRADE SAMPLE',
+          'FREE_TRADE_SAMPLE',
+          'OTHER',
         ].filter((reason) => reason !== iclPayload.ExportReason)
         let lastError: any = error
         for (const fallbackReason of fallbackReasons) {
