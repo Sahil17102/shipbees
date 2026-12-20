@@ -2,6 +2,7 @@ import axiosInstance from './axiosInstance'
 
 export interface CreateShipmentParams {
   order_number: string
+  shipment_scope?: 'domestic' | 'international'
   payment_type: 'cod' | 'prepaid' | 'reverse'
   payment_type_confirmed_by_user?: boolean
   package_weight?: number

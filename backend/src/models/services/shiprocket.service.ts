@@ -6497,6 +6497,7 @@ export const fetchAvailableCouriersWithRatesB2B = async (
 
 export interface ShipmentParams {
   order_number: string // corresponds to b2c_orders.id
+  shipment_scope?: 'domestic' | 'international' | string
   payment_type?: 'cod' | 'prepaid' | 'reverse' | 'replacement'
   freight_mode?: 'fop' | 'fod' | string
   rov_type?: 'owner' | 'courier' | 'carrier' | 'none' | string
@@ -6889,6 +6890,22 @@ export async function createB2COrder({
           shipmentData?.shipment_id ??
           null,
         order_date: normalizeShipmentDateInput(params.order_date),
+        shipment_scope: String(params.shipment_scope || 'domestic').toLowerCase() === 'international'
+          ? 'international'
+          : 'domestic',
+        international_details:
+          String(params.shipment_scope || '').toLowerCase() === 'international'
+            ? {
+                businessType: params.international_business_type ?? null,
+                serviceType: params.international_service_type ?? null,
+                csbType: params.international_csb_type ?? null,
+                invoiceFormat: params.international_invoice_format ?? null,
+                invoiceTerms: params.invoice_terms ?? null,
+                invoiceNumber: params.invoice_number ?? null,
+                invoiceDate: params.invoice_date ?? null,
+                exportReason: params.export_reason ?? null,
+              }
+            : null,
         order_amount: orderAmount,
         cod_charges: storedCodCharges,
         integration_type: params?.integration_type,
@@ -6904,7 +6921,7 @@ export async function createB2COrder({
         address_locality: params.consignee?.locality ?? null,
         city: params.consignee?.city ?? '',
         state: params.consignee?.state ?? '',
-        country: 'India',
+        country: params.consignee?.country || 'India',
         pincode: params.consignee?.pincode ?? '',
 
         // Product info

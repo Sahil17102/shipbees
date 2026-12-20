@@ -201,6 +201,14 @@ const buildDefaultValues = (order: Record<string, any> | null): B2CFormData => {
     city: order?.city || '',
     state: order?.state || '',
     country: order?.country || 'India',
+    internationalBusinessType: normalizeObject(order?.international_details).businessType || undefined,
+    internationalServiceType: normalizeObject(order?.international_details).serviceType || undefined,
+    internationalCsbType: normalizeObject(order?.international_details).csbType || 'CSB4',
+    internationalInvoiceFormat: normalizeObject(order?.international_details).invoiceFormat || 'PDF',
+    invoiceTerms: normalizeObject(order?.international_details).invoiceTerms || 'CFR',
+    invoiceNumber: normalizeObject(order?.international_details).invoiceNumber || undefined,
+    invoiceDate: normalizeObject(order?.international_details).invoiceDate || undefined,
+    exportReason: normalizeObject(order?.international_details).exportReason || 'FREE TRADE SAMPLE',
     products,
     weight: Number(order?.weight ?? 0),
     length: Number(order?.length ?? 10),
@@ -370,6 +378,9 @@ export default function SourceOrderCourierDrawer({
         transaction_fee: Number(data.transactionFee ?? 0),
         gift_wrap: Number(data.giftWrap ?? 0),
         integration_type: data.integrationType,
+        shipment_scope: String(order?.shipment_scope || '').toLowerCase() === 'international'
+          ? 'international'
+          : 'domestic',
         courier_id: Number(data.courierPartnerId),
         courier_partner: data.courierPartner,
         courier_option_key: data.courierOptionKey,
@@ -389,6 +400,7 @@ export default function SourceOrderCourierDrawer({
           city: data.city,
           state: data.state,
           pincode: data.pincode,
+          country: data.country,
         },
         selected_max_slab_weight:
           data.selectedMaxSlabWeight !== undefined && data.selectedMaxSlabWeight !== null
@@ -424,6 +436,14 @@ export default function SourceOrderCourierDrawer({
         zone_id: data.zoneId,
         chargedWeight: data.chargeableWeight ?? undefined,
         volumetricWeight: data.volumetricWeight ?? undefined,
+        international_business_type: data.internationalBusinessType as any,
+        international_service_type: data.internationalServiceType,
+        international_csb_type: data.internationalCsbType,
+        international_invoice_format: data.internationalInvoiceFormat,
+        invoice_terms: data.invoiceTerms,
+        invoice_number: data.invoiceNumber,
+        invoice_date: data.invoiceDate,
+        export_reason: data.exportReason,
       },
     })
   }
@@ -438,7 +458,11 @@ export default function SourceOrderCourierDrawer({
       <FormProvider {...methods}>
         <Box component="form" onSubmit={handleSubmit(onSubmit)}>
           <Stack spacing={2}>
-            <DeliveryDetailsForm />
+            <DeliveryDetailsForm
+              shipmentScope={String(order?.shipment_scope || '').toLowerCase() === 'international'
+                ? 'international'
+                : 'domestic'}
+            />
             <Divider />
             <PickupLocationForm compact />
             <Divider />

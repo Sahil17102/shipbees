@@ -23,6 +23,8 @@ export const b2c_orders = pgTable(
   // Order info
   order_number: varchar('order_number', { length: 50 }).notNull(), // unique order number from frontend
   order_date: varchar('order_date', { length: 50 }).notNull(),
+  shipment_scope: varchar('shipment_scope', { length: 20 }).notNull().default('domestic'),
+  international_details: jsonb('international_details'),
 
   order_amount: numeric('order_amount').$type<number>().notNull(), // total collectable amount
   order_id: varchar('order_id', { length: 100 }).unique(), // unique order id from backend

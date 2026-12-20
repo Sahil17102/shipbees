@@ -393,6 +393,7 @@ export default function B2COrderFormSteps({
 
     const payload: CreateShipmentParams = {
       order_number: normalizedOrderId,
+      shipment_scope: shipmentScope,
       payment_type: data.orderType,
       order_amount: productTotalWithTax,
       order_date: data.orderDate,
@@ -457,6 +458,20 @@ export default function B2COrderFormSteps({
       })),
       pickup_date: data.pickupDate,
       pickup_time: data.pickupTime,
+      international_business_type: data.internationalBusinessType as
+        | 'B2C'
+        | 'C2C'
+        | 'Sample'
+        | 'Commercial'
+        | 'Gift'
+        | undefined,
+      international_service_type: data.internationalServiceType,
+      international_csb_type: data.internationalCsbType,
+      international_invoice_format: data.internationalInvoiceFormat,
+      invoice_terms: data.invoiceTerms,
+      invoice_number: data.invoiceNumber,
+      invoice_date: data.invoiceDate,
+      export_reason: data.exportReason,
     }
 
     saveDraftMutation.mutate(payload, {
@@ -569,6 +584,7 @@ export default function B2COrderFormSteps({
 
       const payload: CreateShipmentParams = {
         order_number: normalizedOrderId,
+        shipment_scope: shipmentScope,
         payment_type: shipmentPaymentType,
         order_amount: productTotalWithTax,
         order_date: data?.orderDate,
