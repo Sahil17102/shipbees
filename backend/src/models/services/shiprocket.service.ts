@@ -9587,12 +9587,20 @@ export const createB2CShipmentService = async (
       const iclBusinessType = ['B2B', 'COMMERCIAL'].includes(requestedInternationalBusinessType)
         ? 'B2B'
         : 'B2C'
+      // ICL currently rejects every export-reason value for courier-mode
+      // BusinessType=B2C (including E-COMMERCE GOODS, GIFT and SAMPLE). Do
+      // not keep retrying the provider or silently reclassify the shipment;
+      // that can create a misdeclared international booking. The account must
+      // use ICL's commercial/freight mode (CSB-V) for this shipment, or the
+      // seller must select another international courier.
+      if (iclBusinessType === 'B2C') {
+        throw new HttpError(
+          400,
+          'ICL/FedEx account does not support B2C courier-mode bookings. Use ICL commercial/freight mode (CSB-V) or select another international courier.',
+        )
+      }
       const requestedExportReason = String(params.export_reason || '').trim()
-      // ICL's B2C endpoint requires the e-commerce customs category. Gift,
-      // sale-of-goods and free-trade-sample are rejected for BusinessType-B2C.
-      const exportReason = iclBusinessType === 'B2C'
-        ? 'E-COMMERCE GOODS'
-        : requestedExportReason || 'FREE TRADE SAMPLE'
+      const exportReason = requestedExportReason || 'FREE TRADE SAMPLE'
       const csbType = String(params.international_csb_type || 'CSB4').trim().toUpperCase()
       const invoiceFormat = String(params.international_invoice_format || 'PDF').trim().toUpperCase()
       const serviceName = String(
