@@ -9587,6 +9587,11 @@ export const createB2CShipmentService = async (
       const iclBusinessType = ['B2B', 'COMMERCIAL'].includes(requestedInternationalBusinessType)
         ? 'B2B'
         : 'B2C'
+      const requestedExportReason = String(params.export_reason || '').trim()
+      const exportReason =
+        iclBusinessType === 'B2C' && requestedExportReason.toUpperCase() === 'FREE TRADE SAMPLE'
+          ? 'SALE OF GOODS'
+          : requestedExportReason || (iclBusinessType === 'B2C' ? 'SALE OF GOODS' : 'FREE TRADE SAMPLE')
       const csbType = String(params.international_csb_type || 'CSB4').trim().toUpperCase()
       const invoiceFormat = String(params.international_invoice_format || 'PDF').trim().toUpperCase()
       const serviceName = String(
@@ -9739,7 +9744,7 @@ export const createB2CShipmentService = async (
         CSBType: ['CSB3', 'CSB4', 'CSB5'].includes(csbType) ? csbType : 'CSB4',
         TermofInvoice: String(params.invoice_terms || 'CFR').trim().toUpperCase(),
         // Keep export reason paired with the selected ICL business type.
-        ExportReason: String(params.export_reason || 'FREE TRADE SAMPLE').trim(),
+        ExportReason: exportReason,
         InvoiceNo: invoiceNumber,
         InvoiceDate: invoiceDate,
         InvoiceFormat: invoiceFormat === 'PDF_WITH_HSN' ? 'PDF' : invoiceFormat,

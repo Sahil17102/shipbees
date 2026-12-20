@@ -161,6 +161,13 @@ const buildCourierReadyAddress = (order: Record<string, any> | null) => {
 }
 
 const buildDefaultValues = (order: Record<string, any> | null): B2CFormData => {
+  const internationalDetails = normalizeObject(order?.international_details)
+  const internationalBusinessType = String(internationalDetails.businessType || '').trim().toUpperCase()
+  const savedExportReason = String(internationalDetails.exportReason || '').trim()
+  const normalizedExportReason =
+    internationalBusinessType === 'B2C' && savedExportReason.toUpperCase() === 'FREE TRADE SAMPLE'
+      ? 'SALE OF GOODS'
+      : savedExportReason || 'SALE OF GOODS'
   const products = normalizeProducts(order?.products)
   const productTotals = getProductTotals(products, order?.order_amount)
   const trustedOrderAmount = Math.max(0, Number(order?.order_amount ?? productTotals.totalWithTax ?? 0))
@@ -201,14 +208,14 @@ const buildDefaultValues = (order: Record<string, any> | null): B2CFormData => {
     city: order?.city || '',
     state: order?.state || '',
     country: order?.country || 'India',
-    internationalBusinessType: normalizeObject(order?.international_details).businessType || undefined,
-    internationalServiceType: normalizeObject(order?.international_details).serviceType || undefined,
-    internationalCsbType: normalizeObject(order?.international_details).csbType || 'CSB4',
-    internationalInvoiceFormat: normalizeObject(order?.international_details).invoiceFormat || 'PDF',
-    invoiceTerms: normalizeObject(order?.international_details).invoiceTerms || 'CFR',
-    invoiceNumber: normalizeObject(order?.international_details).invoiceNumber || undefined,
-    invoiceDate: normalizeObject(order?.international_details).invoiceDate || undefined,
-    exportReason: normalizeObject(order?.international_details).exportReason || 'SALE OF GOODS',
+    internationalBusinessType: internationalDetails.businessType || undefined,
+    internationalServiceType: internationalDetails.serviceType || undefined,
+    internationalCsbType: internationalDetails.csbType || 'CSB4',
+    internationalInvoiceFormat: internationalDetails.invoiceFormat || 'PDF',
+    invoiceTerms: internationalDetails.invoiceTerms || 'CFR',
+    invoiceNumber: internationalDetails.invoiceNumber || undefined,
+    invoiceDate: internationalDetails.invoiceDate || undefined,
+    exportReason: normalizedExportReason,
     products,
     weight: Number(order?.weight ?? 0),
     length: Number(order?.length ?? 10),
