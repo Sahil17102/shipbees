@@ -9602,7 +9602,12 @@ export const createB2CShipmentService = async (
         )
       }
       const requestedExportReason = String(params.export_reason || '').trim()
-      const exportReason = requestedExportReason || (commercialSelected ? 'SALE OF GOODS' : 'E-COMMERCE GOODS')
+      // Existing drafts may still carry a B2C export reason. ICL rejects those
+      // values in commercial (B2B/CSB-V) mode, so normalize them server-side
+      // instead of making the seller recreate the order.
+      const exportReason = commercialSelected
+        ? 'SALE OF GOODS'
+        : requestedExportReason || 'E-COMMERCE GOODS'
       const csbType = String(params.international_csb_type || (commercialSelected ? 'CSB5' : 'CSB4')).trim().toUpperCase()
       const invoiceFormat = String(params.international_invoice_format || 'PDF').trim().toUpperCase()
       const serviceName = String(
@@ -9619,6 +9624,11 @@ export const createB2CShipmentService = async (
       const manualDocumentType = String(
         params.pickup?.kyc_document_type || params.company?.kyc_document_type || '',
       ).trim()
+      const normalizedManualDocumentType = manualDocumentType.toLowerCase().includes('pan')
+        ? 'Pan Number'
+        : manualDocumentType.toLowerCase().includes('gst')
+          ? 'GSTIN (Normal)'
+          : manualDocumentType
       const manualDocumentNumber = String(
         params.pickup?.kyc_document_number || params.company?.kyc_document_number || '',
       ).trim().toUpperCase()
@@ -9636,7 +9646,7 @@ export const createB2CShipmentService = async (
           shipperKyc?.panNumber ||
           '',
       ).trim().toUpperCase()
-      const shipperDocumentType = manualDocumentType || (shipperGstin ? 'GSTIN (Normal)' : shipperPan ? 'Pan Number' : '')
+      const shipperDocumentType = normalizedManualDocumentType || (shipperGstin ? 'GSTIN (Normal)' : shipperPan ? 'Pan Number' : '')
       const shipperDocumentNumber = manualDocumentNumber || shipperGstin || shipperPan
       if (!shipperDocumentType || !shipperDocumentNumber) {
         throw new HttpError(
