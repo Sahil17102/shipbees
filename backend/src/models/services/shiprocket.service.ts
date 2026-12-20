@@ -9588,10 +9588,13 @@ export const createB2CShipmentService = async (
         ? 'B2B'
         : 'B2C'
       const requestedExportReason = String(params.export_reason || '').trim()
-      const exportReason =
-        iclBusinessType === 'B2C' && requestedExportReason.toUpperCase() === 'FREE TRADE SAMPLE'
-          ? 'SALE OF GOODS'
-          : requestedExportReason || (iclBusinessType === 'B2C' ? 'SALE OF GOODS' : 'FREE TRADE SAMPLE')
+      // ICL's B2C endpoint rejects SALE OF GOODS (the provider returns
+      // "not allowed for BusinessType-B2C"). Keep all B2C requests on the
+      // provider-supported FREE TRADE SAMPLE value, including legacy drafts
+      // that were saved with the previous UI default.
+      const exportReason = iclBusinessType === 'B2C'
+        ? 'FREE TRADE SAMPLE'
+        : requestedExportReason || 'FREE TRADE SAMPLE'
       const csbType = String(params.international_csb_type || 'CSB4').trim().toUpperCase()
       const invoiceFormat = String(params.international_invoice_format || 'PDF').trim().toUpperCase()
       const serviceName = String(

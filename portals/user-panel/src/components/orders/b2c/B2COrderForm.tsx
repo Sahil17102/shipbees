@@ -200,10 +200,9 @@ export default function B2COrderFormSteps({
       internationalCsbType: 'CSB4',
       internationalInvoiceFormat: 'PDF',
       invoiceTerms: 'CFR',
-      // ICL rejects FREE TRADE SAMPLE for B2C shipments. SALE OF GOODS is the
-      // provider-compatible default; users can still edit the reason for their
-      // specific export documentation.
-      exportReason: 'SALE OF GOODS',
+      // ICL rejects SALE OF GOODS for B2C shipments. Use the provider-
+      // compatible B2C default for new orders.
+      exportReason: 'FREE TRADE SAMPLE',
     },
   })
 
