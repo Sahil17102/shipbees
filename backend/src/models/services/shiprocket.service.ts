@@ -9585,7 +9585,8 @@ export const createB2CShipmentService = async (
       const requestedInternationalBusinessType = String(
         params.international_business_type || 'B2C',
       ).trim().toUpperCase()
-      const commercialSelected = Boolean(params.international_commercial) || ['B2B', 'COMMERCIAL'].includes(requestedInternationalBusinessType)
+      const providerRequiresCommercial = ['fedex', 'icl'].some((name) => selectedInternationalCourier.toLowerCase().includes(name))
+      const commercialSelected = providerRequiresCommercial || Boolean(params.international_commercial) || ['B2B', 'COMMERCIAL'].includes(requestedInternationalBusinessType)
       const iclBusinessType = commercialSelected
         ? 'B2B'
         : 'B2C'

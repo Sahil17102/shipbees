@@ -162,12 +162,11 @@ const buildCourierReadyAddress = (order: Record<string, any> | null) => {
 
 const buildDefaultValues = (order: Record<string, any> | null): B2CFormData => {
   const internationalDetails = normalizeObject(order?.international_details)
-  const internationalBusinessType = String(internationalDetails.businessType || '').trim().toUpperCase()
   const savedExportReason = String(internationalDetails.exportReason || '').trim()
-  // ICL B2C shipments use the e-commerce customs category.
-  const normalizedExportReason = internationalBusinessType === 'B2C'
-    ? 'E-COMMERCE GOODS'
-    : savedExportReason || 'FREE TRADE SAMPLE'
+  const isInternational = String(order?.shipment_scope || '').trim().toLowerCase() === 'international'
+  // The configured ICL/FedEx account accepts commercial (CSB-V) mode only.
+  // Normalize older international drafts when the courier drawer is reopened.
+  const normalizedExportReason = isInternational ? 'SALE OF GOODS' : savedExportReason || 'FREE TRADE SAMPLE'
   const products = normalizeProducts(order?.products)
   const productTotals = getProductTotals(products, order?.order_amount)
   const trustedOrderAmount = Math.max(0, Number(order?.order_amount ?? productTotals.totalWithTax ?? 0))
@@ -208,9 +207,10 @@ const buildDefaultValues = (order: Record<string, any> | null): B2CFormData => {
     city: order?.city || '',
     state: order?.state || '',
     country: order?.country || 'India',
-    internationalBusinessType: internationalDetails.businessType || undefined,
+    internationalBusinessType: isInternational ? 'Commercial' : internationalDetails.businessType || undefined,
     internationalServiceType: internationalDetails.serviceType || undefined,
-    internationalCsbType: internationalDetails.csbType || 'CSB4',
+    internationalCommercial: isInternational,
+    internationalCsbType: isInternational ? 'CSB5' : internationalDetails.csbType || 'CSB4',
     internationalInvoiceFormat: internationalDetails.invoiceFormat || 'PDF',
     invoiceTerms: internationalDetails.invoiceTerms || 'CFR',
     invoiceNumber: internationalDetails.invoiceNumber || undefined,
@@ -444,6 +444,7 @@ export default function SourceOrderCourierDrawer({
         chargedWeight: data.chargeableWeight ?? undefined,
         volumetricWeight: data.volumetricWeight ?? undefined,
         international_business_type: data.internationalBusinessType as any,
+        international_commercial: Boolean(data.internationalCommercial),
         international_service_type: data.internationalServiceType,
         international_csb_type: data.internationalCsbType,
         international_invoice_format: data.internationalInvoiceFormat,
