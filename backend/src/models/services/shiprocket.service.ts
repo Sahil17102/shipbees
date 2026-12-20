@@ -9561,6 +9561,15 @@ export const createB2CShipmentService = async (
       const invoiceNumber = String(params.invoice_number || params.order_number).trim()
       const invoiceDate = dayjs(params.invoice_date || params.order_date || new Date()).format('DD/MM/YYYY')
       const selectedInternationalCourier = String(params.courier_partner || 'FedEx').trim()
+      // The order form exposes several seller-facing labels, while ICL accepts
+      // only its B2B/B2C business classifications. C2C, Sample and Gift are
+      // consumer shipments and must not be sent as the old hard-coded B2B type.
+      const requestedInternationalBusinessType = String(
+        params.international_business_type || 'B2C',
+      ).trim().toUpperCase()
+      const iclBusinessType = ['B2B', 'COMMERCIAL'].includes(requestedInternationalBusinessType)
+        ? 'B2B'
+        : 'B2C'
       const csbType = String(params.international_csb_type || 'CSB4').trim().toUpperCase()
       const invoiceFormat = String(params.international_invoice_format || 'PDF').trim().toUpperCase()
       const serviceName = String(
@@ -9712,8 +9721,7 @@ export const createB2CShipmentService = async (
         CODAmount: '',
         CSBType: ['CSB3', 'CSB4', 'CSB5'].includes(csbType) ? csbType : 'CSB4',
         TermofInvoice: String(params.invoice_terms || 'CFR').trim().toUpperCase(),
-        // ICL's B2B contract does not accept "SALE OF GOODS". Keep this paired
-        // with Buisness_Type/IsCommercial exactly as shown in their booking spec.
+        // Keep export reason paired with the selected ICL business type.
         ExportReason: String(params.export_reason || 'FREE TRADE SAMPLE').trim(),
         InvoiceNo: invoiceNumber,
         InvoiceDate: invoiceDate,
@@ -9722,9 +9730,7 @@ export const createB2CShipmentService = async (
         IsCommercial: 0,
         RequiredPerforma: 'Y',
         RequiredLable: 'Y',
-        // ICL's supplied booking contract uses its own customs classification here.
-        // It must not be inferred from ShipBees' B2C/B2B order-tab terminology.
-        Buisness_Type: 'B2B',
+        Buisness_Type: iclBusinessType,
         Selfinvoice: 1,
         KYCDocumentType: 'PERFORMA Invoice',
         KYCImage: performaInvoice.toString('base64'),
