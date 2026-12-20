@@ -164,10 +164,10 @@ const buildDefaultValues = (order: Record<string, any> | null): B2CFormData => {
   const internationalDetails = normalizeObject(order?.international_details)
   const internationalBusinessType = String(internationalDetails.businessType || '').trim().toUpperCase()
   const savedExportReason = String(internationalDetails.exportReason || '').trim()
-  // ICL rejects SALE OF GOODS for B2C shipments. Normalize legacy drafts and
-  // the old UI default to the provider-supported B2C reason.
+  // ICL rejects SALE OF GOODS and FREE TRADE SAMPLE for B2C shipments.
+  // Normalize legacy drafts to the provider-compatible B2C reason.
   const normalizedExportReason = internationalBusinessType === 'B2C'
-    ? 'FREE TRADE SAMPLE'
+    ? 'GIFT'
     : savedExportReason || 'FREE TRADE SAMPLE'
   const products = normalizeProducts(order?.products)
   const productTotals = getProductTotals(products, order?.order_amount)

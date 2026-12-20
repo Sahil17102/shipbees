@@ -437,7 +437,14 @@ export default function InternationalOrderLayout({
               ].map(([name, label]) => (
                 <Grid key={name} size={{ xs: 12, sm: 6, lg: 3 }}>
                   <Controller name={name as keyof B2CFormData} control={control} render={({ field }) => (
-                    <TextField {...field} value={field.value ?? ''} fullWidth size="small" type={name === 'invoiceDate' ? 'date' : 'text'} label={label} InputLabelProps={name === 'invoiceDate' ? { shrink: true } : undefined} sx={compactFieldSx} />
+                    <TextField {...field} value={field.value ?? ''} fullWidth size="small" type={name === 'invoiceDate' ? 'date' : 'text'} label={label} InputLabelProps={name === 'invoiceDate' ? { shrink: true } : undefined} sx={compactFieldSx} select={name === 'exportReason'}>
+                      {name === 'exportReason' && [
+                        ['GIFT', 'Gift'],
+                        ['SAMPLE', 'Sample'],
+                        ['RETURN', 'Return'],
+                        ['REPAIR', 'Repair'],
+                      ].map(([value, text]) => <MenuItem key={value} value={value}>{text}</MenuItem>)}
+                    </TextField>
                   )} />
                 </Grid>
               ))}
