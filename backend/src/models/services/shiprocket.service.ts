@@ -9802,14 +9802,26 @@ export const createB2CShipmentService = async (
           'SALE_OF_GOODS',
           'E-COMMERCE GOODS',
           'E_COMMERCE_GOODS',
+          'COMMERCIAL GOODS',
+          'COMMERCIAL_GOODS',
+          'COMMERCIAL SHIPMENT',
+          'COMMERCIAL_SHIPMENT',
           'COMMERCIAL SAMPLE',
           'COMMERCIAL_SAMPLE',
           'SAMPLE',
           'GIFT',
           'RETURN',
+          'RETURN OF GOODS',
+          'RETURN_OF_GOODS',
           'REPAIR',
+          'REPAIR AND RETURN',
+          'REPAIR_AND_RETURN',
+          'PERSONAL EFFECTS',
+          'PERSONAL_EFFECTS',
+          'DOCUMENTS',
           'FREE TRADE SAMPLE',
           'FREE_TRADE_SAMPLE',
+          'OTHERS',
           'OTHER',
         ].filter((reason) => reason !== iclPayload.ExportReason)
         let lastError: any = error
@@ -9828,7 +9840,16 @@ export const createB2CShipmentService = async (
             }
           }
         }
-        if (lastError) throw lastError
+        if (lastError) {
+          const finalProviderError = String(lastError?.message || '')
+          if (/export\s*reason.*not allowed/i.test(finalProviderError)) {
+            throw new HttpError(
+              502,
+              'FedEx/ICL rejected every configured export reason for this B2B account. Ask ICL to enable an export reason for the account (BusinessType=B2B/CSB-V), then retry the shipment.',
+            )
+          }
+          throw lastError
+        }
       }
       const iclResponse = shipmentData?.Response || {}
       const iclAwb = String(iclResponse?.AWBNo || '').trim()
