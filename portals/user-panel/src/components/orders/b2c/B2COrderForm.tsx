@@ -147,6 +147,8 @@ export type B2CFormData = {
   consigneeIecNumber?: string
   consigneeDocumentType?: string
   consigneeDocumentNumber?: string
+  senderKycDocumentType?: string
+  senderKycDocumentNumber?: string
 }
 
 export default function B2COrderFormSteps({
@@ -434,6 +436,8 @@ export default function B2COrderFormSteps({
         city: data.pickupCity ?? '',
         state: data.pickupState ?? '',
         pincode: data.pickupLocationPincode ?? '',
+        kyc_document_type: data.senderKycDocumentType,
+        kyc_document_number: data.senderKycDocumentNumber,
         pickup_date: data.pickupDate,
         pickup_time: data.pickupTime,
       },
@@ -628,6 +632,8 @@ export default function B2COrderFormSteps({
           city: data?.pickupCity ?? '',
           state: data?.pickupState ?? '',
           pincode: data.pickupLocationPincode ?? data.pincode,
+          kyc_document_type: data.senderKycDocumentType,
+          kyc_document_number: data.senderKycDocumentNumber,
           pickup_date: data.pickupDate,
           pickup_time: data.pickupTime,
         },

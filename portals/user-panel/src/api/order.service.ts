@@ -49,6 +49,8 @@ export interface CreateShipmentParams {
     pincode: string
     phone: string
     gst_number?: string
+    kyc_document_type?: string
+    kyc_document_number?: string
     name?: string
     pickup_date?: string
     pickup_time?: string

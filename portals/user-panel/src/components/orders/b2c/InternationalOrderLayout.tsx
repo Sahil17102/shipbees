@@ -296,6 +296,31 @@ export default function InternationalOrderLayout({
                 <Typography variant="caption" fontWeight={700}>Sender details (manual)</Typography>
               </Stack>
               <PickupLocationForm compact manual />
+              <Paper variant="outlined" sx={{ p: 0.85, mt: 0.35, borderColor: alpha(ACCENT, 0.25), bgcolor: alpha(ACCENT, 0.025) }}>
+                <Typography variant="caption" fontWeight={800} color={NAVY}>
+                  Sender KYC (required for international booking)
+                </Typography>
+                <Typography variant="caption" display="block" color="text.secondary" sx={{ mb: 0.6 }}>
+                  Enter the document used for the verified sender account. Upload/verify it first in Profile → KYC.
+                </Typography>
+                <Grid container spacing={0.65}>
+                  <Grid size={{ xs: 12, sm: 5 }}>
+                    <Controller name="senderKycDocumentType" control={control} render={({ field }) => (
+                      <TextField {...field} select fullWidth size="small" label="KYC document" value={field.value || ''} sx={compactFieldSx}>
+                        <MenuItem value="PAN">PAN</MenuItem>
+                        <MenuItem value="Aadhaar">Aadhaar</MenuItem>
+                        <MenuItem value="Driving Licence">Driving Licence</MenuItem>
+                        <MenuItem value="GSTIN">GSTIN</MenuItem>
+                      </TextField>
+                    )} />
+                  </Grid>
+                  <Grid size={{ xs: 12, sm: 7 }}>
+                    <Controller name="senderKycDocumentNumber" control={control} render={({ field }) => (
+                      <TextField {...field} fullWidth size="small" label="KYC document number" value={field.value || ''} sx={compactFieldSx} />
+                    )} />
+                  </Grid>
+                </Grid>
+              </Paper>
             </Stack>
           </Section>
         </Grid>
