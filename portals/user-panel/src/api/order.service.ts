@@ -97,6 +97,7 @@ export interface CreateShipmentParams {
   export_reason?: string
   /** International customs/business classification selected in the order form. */
   international_business_type?: 'B2C' | 'C2C' | 'Sample' | 'Commercial' | 'Gift'
+  international_commercial?: boolean
   amazon_request_token?: string
   amazon_rate_id?: string
   amazon_service_id?: string

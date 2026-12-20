@@ -6528,6 +6528,7 @@ export interface ShipmentParams {
   selected_max_slab_weight?: number
   courier_option_key?: string
   international_business_type?: 'B2C' | 'C2C' | 'Sample' | 'Commercial' | 'Gift' | string
+  international_commercial?: boolean
   international_service_type?: string
   international_csb_type?: string
   international_invoice_format?: string
@@ -9584,7 +9585,8 @@ export const createB2CShipmentService = async (
       const requestedInternationalBusinessType = String(
         params.international_business_type || 'B2C',
       ).trim().toUpperCase()
-      const iclBusinessType = ['B2B', 'COMMERCIAL'].includes(requestedInternationalBusinessType)
+      const commercialSelected = Boolean(params.international_commercial) || ['B2B', 'COMMERCIAL'].includes(requestedInternationalBusinessType)
+      const iclBusinessType = commercialSelected
         ? 'B2B'
         : 'B2C'
       // ICL currently rejects every export-reason value for courier-mode
@@ -9600,8 +9602,8 @@ export const createB2CShipmentService = async (
         )
       }
       const requestedExportReason = String(params.export_reason || '').trim()
-      const exportReason = requestedExportReason || 'FREE TRADE SAMPLE'
-      const csbType = String(params.international_csb_type || 'CSB4').trim().toUpperCase()
+      const exportReason = requestedExportReason || (commercialSelected ? 'SALE OF GOODS' : 'E-COMMERCE GOODS')
+      const csbType = String(params.international_csb_type || (commercialSelected ? 'CSB5' : 'CSB4')).trim().toUpperCase()
       const invoiceFormat = String(params.international_invoice_format || 'PDF').trim().toUpperCase()
       const serviceName = String(
         params.international_service_type || process.env.ICL_SERVICE_NAME || 'INTERNATIONAL PRIORITY',
@@ -9758,7 +9760,7 @@ export const createB2CShipmentService = async (
         InvoiceDate: invoiceDate,
         InvoiceFormat: invoiceFormat === 'PDF_WITH_HSN' ? 'PDF' : invoiceFormat,
         CompanyCode: '',
-        IsCommercial: 0,
+        IsCommercial: commercialSelected ? 1 : 0,
         RequiredPerforma: 'Y',
         RequiredLable: 'Y',
         Buisness_Type: iclBusinessType,

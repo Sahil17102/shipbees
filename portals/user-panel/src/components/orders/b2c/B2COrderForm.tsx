@@ -466,6 +466,7 @@ export default function B2COrderFormSteps({
         | 'Commercial'
         | 'Gift'
         | undefined,
+      international_commercial: Boolean(data.internationalCommercial),
       international_service_type: data.internationalServiceType,
       international_csb_type: data.internationalCsbType,
       international_invoice_format: data.internationalInvoiceFormat,
@@ -660,6 +661,7 @@ export default function B2COrderFormSteps({
           | 'Commercial'
           | 'Gift'
           | undefined,
+        international_commercial: Boolean(data.internationalCommercial),
         international_service_type: data.internationalServiceType,
         international_csb_type: data.internationalCsbType,
         international_invoice_format: data.internationalInvoiceFormat,
