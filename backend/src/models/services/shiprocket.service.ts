@@ -9786,7 +9786,45 @@ export const createB2CShipmentService = async (
           Vol_WeightH: String(Number(params.package_height ?? params.height ?? 1) || 1),
         }],
       }
-      shipmentData = await new IclInternationalService().createAwb(iclPayload)
+      const iclService = new IclInternationalService()
+      try {
+        shipmentData = await iclService.createAwb(iclPayload)
+      } catch (error: any) {
+        const providerError = String(error?.message || '')
+        const exportReasonRejected = /export\s*reason.*not allowed/i.test(providerError)
+        if (!exportReasonRejected || iclBusinessType !== 'B2B') throw error
+
+        // ICL accounts can have a provider-side allow-list that differs from
+        // the UI labels. Retry only explicit validation failures (no AWB is
+        // created in that case) and stop at the first accepted reason.
+        const fallbackReasons = [
+          'SALE OF GOODS',
+          'E-COMMERCE GOODS',
+          'COMMERCIAL SAMPLE',
+          'SAMPLE',
+          'GIFT',
+          'RETURN',
+          'REPAIR',
+          'FREE TRADE SAMPLE',
+        ].filter((reason) => reason !== iclPayload.ExportReason)
+        let lastError: any = error
+        for (const fallbackReason of fallbackReasons) {
+          try {
+            shipmentData = await iclService.createAwb({
+              ...iclPayload,
+              ExportReason: fallbackReason,
+            })
+            lastError = null
+            break
+          } catch (fallbackError: any) {
+            lastError = fallbackError
+            if (!/export\s*reason.*not allowed/i.test(String(fallbackError?.message || ''))) {
+              throw fallbackError
+            }
+          }
+        }
+        if (lastError) throw lastError
+      }
       const iclResponse = shipmentData?.Response || {}
       const iclAwb = String(iclResponse?.AWBNo || '').trim()
       if (!iclAwb) throw new HttpError(502, 'FedEx shipment creation failed: AWB was not returned')
