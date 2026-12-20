@@ -471,12 +471,9 @@ export default function B2COrderFormSteps({
       pickup_time: data.pickupTime,
       international_business_type: data.internationalBusinessType as
         | 'B2C'
-        | 'C2C'
-        | 'Sample'
-        | 'Commercial'
-        | 'Gift'
+        | 'B2B'
         | undefined,
-      international_commercial: Boolean(data.internationalCommercial),
+      international_commercial: data.internationalBusinessType === 'B2B',
       international_service_type: data.internationalServiceType,
       international_csb_type: data.internationalCsbType,
       international_invoice_format: data.internationalInvoiceFormat,
@@ -668,12 +665,9 @@ export default function B2COrderFormSteps({
         courier_option_key: data.courierOptionKey,
         international_business_type: data.internationalBusinessType as
           | 'B2C'
-          | 'C2C'
-          | 'Sample'
-          | 'Commercial'
-          | 'Gift'
+          | 'B2B'
           | undefined,
-        international_commercial: Boolean(data.internationalCommercial),
+        international_commercial: data.internationalBusinessType === 'B2B',
         international_service_type: data.internationalServiceType,
         international_csb_type: data.internationalCsbType,
         international_invoice_format: data.internationalInvoiceFormat,

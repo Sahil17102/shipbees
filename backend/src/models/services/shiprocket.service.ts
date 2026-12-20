@@ -54,6 +54,7 @@ import { getIclVendorCodeForCourier, getIclVendorDisplayName } from '../../utils
 import {
   type IclBusinessType,
   normalizeIclBusinessType,
+  normalizeIclShipperDocumentType,
   validateIclBusinessFields,
 } from '../../utils/iclInternationalPolicy'
 import { db } from '../client'
@@ -6532,7 +6533,7 @@ export interface ShipmentParams {
   selected_rate_card_id?: string
   selected_max_slab_weight?: number
   courier_option_key?: string
-  international_business_type?: 'B2C' | 'C2C' | 'Sample' | 'Commercial' | 'Gift' | string
+  international_business_type?: 'B2C' | 'B2B' | string
   international_commercial?: boolean
   international_service_type?: string
   international_csb_type?: string
@@ -9596,13 +9597,10 @@ export const createB2CShipmentService = async (
       } catch (error: any) {
         throw new HttpError(400, String(error?.message || 'Select a supported ICL business type.'))
       }
-      const commercialSelected = iclBusinessType === 'B2B'
-      const requestedExportReason = String(params.export_reason || '').trim()
+      const requestedGiftValue = String(params.export_reason || '').trim()
       const requestedCsbType = String(params.international_csb_type || '').trim()
-      // ICL's dashboard “Format” is a shipment category (B2C/B2B/COM/etc.),
-      // not a PDF file format.  Never default or translate PDF/PDF_WITH_HSN
-      // into an undocumented provider value.
-      const invoiceFormat = String(params.international_invoice_format || '').trim().toUpperCase()
+      // Dashboard Format is a report template, not a verified API enum.
+      const requestedReportTemplate = String(params.international_invoice_format || '').trim()
       const serviceName = String(
         params.international_service_type || process.env.ICL_SERVICE_NAME || 'INTERNATIONAL PRIORITY',
       ).trim()
@@ -9617,11 +9615,14 @@ export const createB2CShipmentService = async (
       const manualDocumentType = String(
         params.pickup?.kyc_document_type || params.company?.kyc_document_type || '',
       ).trim()
-      const normalizedManualDocumentType = manualDocumentType.toLowerCase().includes('pan')
-        ? 'Pan Number'
-        : manualDocumentType.toLowerCase().includes('gst')
-          ? 'GSTIN (Normal)'
-          : manualDocumentType
+      let normalizedManualDocumentType = ''
+      if (manualDocumentType) {
+        try {
+          normalizedManualDocumentType = normalizeIclShipperDocumentType(manualDocumentType)
+        } catch (error: any) {
+          throw new HttpError(400, String(error?.message || 'Select a verified ICL shipper identity document type.'))
+        }
+      }
       const manualDocumentNumber = String(
         params.pickup?.kyc_document_number || params.company?.kyc_document_number || '',
       ).trim().toUpperCase()
@@ -9639,84 +9640,28 @@ export const createB2CShipmentService = async (
           shipperKyc?.panNumber ||
           '',
       ).trim().toUpperCase()
-      const shipperDocumentType = normalizedManualDocumentType || (shipperGstin ? 'GSTIN (Normal)' : shipperPan ? 'Pan Number' : '')
+      const shipperDocumentType = normalizedManualDocumentType || (shipperGstin ? 'GSTIN (Normal)' : shipperPan ? 'PAN Number' : '')
       const shipperDocumentNumber = manualDocumentNumber || shipperGstin || shipperPan
       if (!shipperDocumentType || !shipperDocumentNumber) {
         throw new HttpError(
           400,
-          'International booking requires a verified shipper KYC document and document number.',
+          'International booking requires a shipper identity document type and document number.',
         )
       }
-      let validatedInternationalFields
       try {
-        validatedInternationalFields = validateIclBusinessFields({
+        validateIclBusinessFields({
           businessType: iclBusinessType,
           csbType: requestedCsbType,
-          exportReason: requestedExportReason,
-          kycDocumentType: shipperDocumentType,
+          giftValue: requestedGiftValue,
+          reportTemplate: requestedReportTemplate,
+          shipperDocumentType,
         })
       } catch (error: any) {
         throw new HttpError(400, String(error?.message || 'Invalid ICL international booking fields.'))
       }
-      const invoiceProducts: Product[] = items.map((item) => ({
-        name: String(item.name || 'Product').trim() || 'Product',
-        sku: String(item.sku || '').trim(),
-        qty: Math.max(1, Number(item.qty ?? item.quantity ?? 1) || 1),
-        price: Math.max(0, Number(item.price || 0) || 0),
-        hsn: String(item.hsn || item.hsnCode || '').trim(),
-        discount: Math.max(0, Number(item.discount || 0) || 0),
-        tax_rate: Math.max(0, Number(item.tax_rate ?? 0) || 0),
-      }))
-      if (invoiceProducts.length === 0) {
-        invoiceProducts.push({
-          name: content,
-          sku: '',
-          qty: pieces,
-          price: shipmentValue / pieces,
-          hsn: '',
-          discount: 0,
-          tax_rate: 0,
-        })
-      }
-
-      // ICL treats Selfinvoice=1 as a request to attach the shipment's performa invoice.
-      // Their production API rejects the booking unless both the exact document type and
-      // a base64-encoded PDF are supplied as KYCDocumentType/KYCImage.
-      const performaInvoice = await generateInvoicePDF({
-        invoiceNumber,
-        invoiceDate,
-        invoiceAmount: shipmentValue,
-        buyerName: String(params.consignee?.name || ''),
-        buyerPhone: String(params.consignee?.phone || ''),
-        buyerEmail: String(params.consignee?.email || ''),
-        buyerAddress: String(params.consignee?.address || ''),
-        buyerCity: String(params.consignee?.city || ''),
-        buyerState: String(params.consignee?.state || ''),
-        buyerPincode: String(params.consignee?.pincode || ''),
-        products: invoiceProducts,
-        shippingCharges: 0,
-        transactionFee: 0,
-        discount: 0,
-        prepaidAmount: 0,
-        orderType: 'prepaid',
-        courierName: selectedInternationalCourier,
-        courierId: String(params.courier_id || 9102),
-        companyName: String(params.company?.name || params.pickup?.warehouse_name || 'Shipper'),
-        companyGST: String(params.company?.gst || ''),
-        sellerName: String(params.company?.name || params.pickup?.warehouse_name || 'Shipper'),
-        sellerAddress: [params.pickup?.address, params.pickup?.address_2, params.pickup?.city, params.pickup?.state, params.pickup?.pincode]
-          .map((value) => String(value || '').trim())
-          .filter(Boolean)
-          .join(', '),
-        orderId: String(params.order_number || ''),
-        serviceType: serviceName,
-        pickupPincode: String(params.pickup?.pincode || ''),
-        deliveryPincode: String(params.consignee?.pincode || ''),
-        orderDate: String(params.order_date || ''),
-      })
-      if (!performaInvoice.length) {
-        throw new HttpError(500, 'Unable to generate the performa invoice required for FedEx.')
-      }
+      // Shipper/consignee identity, KYC uploads and invoice documents are
+      // distinct dashboard models. Do not manufacture a KYC upload from the
+      // generated invoice or send it through KYCDocumentType/KYCImage.
       const shipperAddress = splitIclAddress(
         params.pickup?.address,
         params.pickup?.address_2,
@@ -9766,21 +9711,12 @@ export const createB2CShipmentService = async (
         Currency: 'INR',
         ShipmentValue: String(shipmentValue),
         CODAmount: '',
-        CSBType: validatedInternationalFields.csbType,
         TermofInvoice: String(params.invoice_terms || 'CFR').trim().toUpperCase(),
-        // Keep export reason paired with the selected ICL business type.
-        ExportReason: validatedInternationalFields.exportReason,
         InvoiceNo: invoiceNumber,
         InvoiceDate: invoiceDate,
-        InvoiceFormat: invoiceFormat,
         CompanyCode: '',
-        IsCommercial: commercialSelected ? 1 : 0,
-        RequiredPerforma: 'Y',
         RequiredLable: 'Y',
         Buisness_Type: iclBusinessType,
-        Selfinvoice: 1,
-        KYCDocumentType: 'PERFORMA Invoice',
-        KYCImage: performaInvoice.toString('base64'),
         Dimensions: [{
           ActualWeight: String(weightKg),
           Vol_WeightL: String(Number(params.package_length ?? params.length ?? 1) || 1),

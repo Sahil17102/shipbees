@@ -3,7 +3,7 @@ import { eq } from 'drizzle-orm'
 import { db } from '../../client'
 import { courier_credentials } from '../../schema/courierCredentials'
 import { decryptSecret } from '../../../utils/secretEncryption'
-import { ICL_ADDRESS_LINE_LIMIT } from '../../../utils/iclPayload'
+import { validateIclAwbPayload } from '../../../utils/iclPayload'
 
 const PROVIDER = 'icl'
 const DEFAULT_API_BASE = 'https://cloud.iclinternational.in'
@@ -98,35 +98,7 @@ export class IclInternationalService {
   }
 
   async createAwb(payload: Record<string, any>) {
-    const required = [
-      'CustomerRefNo', 'OriginName', 'DestinationName', 'ShipperName', 'ShipperAdd1',
-      'ShipperCity', 'ShipperState', 'ShipperPin', 'ConsigneeName', 'ConsigneeAdd1',
-      'ConsigneeCity', 'ConsigneeState', 'ConsigneePin', 'VendorName', 'ServiceName',
-      'ProductCode', 'Pieces', 'Weight', 'Content', 'Currency', 'ShipmentValue',
-    ]
-    const missing = required.filter((field) => !String(payload?.[field] ?? '').trim())
-    if (missing.length) throw new Error(`Missing required ICL fields: ${missing.join(', ')}`)
-    if (!Array.isArray(payload?.Dimensions) || payload.Dimensions.length === 0) {
-      throw new Error('At least one Dimensions entry is required')
-    }
-    if (!String(payload?.DocumentType || '').trim() || !String(payload?.DocumentNumber || '').trim()) {
-      throw new Error('ICL bookings require the shipper KYC document type and number')
-    }
-    for (const field of ['ShipperAdd1', 'ShipperAdd2', 'ConsigneeAdd1', 'ConsigneeAdd2']) {
-      if (String(payload?.[field] || '').length > ICL_ADDRESS_LINE_LIMIT) {
-        throw new Error(`ICL ${field} cannot exceed ${ICL_ADDRESS_LINE_LIMIT} characters`)
-      }
-    }
-    const businessType = String(payload?.Buisness_Type || '').trim().toUpperCase()
-    const exportReason = String(payload?.ExportReason || '').trim().toUpperCase()
-    if (Number(payload?.Selfinvoice) === 1) {
-      if (String(payload?.KYCDocumentType || '').trim().toUpperCase() !== 'PERFORMA INVOICE') {
-        throw new Error('ICL self-invoice bookings require KYCDocumentType PERFORMA Invoice')
-      }
-      if (!String(payload?.KYCImage || '').trim().startsWith('JVBERi0')) {
-        throw new Error('ICL self-invoice bookings require a base64-encoded PDF in KYCImage')
-      }
-    }
+    validateIclAwbPayload(payload)
     const { UserId: _userId, Password: _password, CustomerCode: _customerCode, ...booking } = payload
     const data = await this.postAwb(booking)
     if (data?.Response?.Status?.toLowerCase() !== 'success' || !String(data?.Response?.AWBNo || '').trim()) {
