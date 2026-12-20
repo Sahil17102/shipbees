@@ -276,10 +276,7 @@ export default function InternationalOrderLayout({
               render={({ field }) => (
                 <TextField {...field} select fullWidth size="small" label="Business Type" value={field.value || ''} sx={compactFieldSx}>
                   <MenuItem value="B2C">B2C</MenuItem>
-                  <MenuItem value="C2C">C2C</MenuItem>
-                  <MenuItem value="Sample">Sample</MenuItem>
                   <MenuItem value="Commercial">Commercial</MenuItem>
-                  <MenuItem value="Gift">Gift</MenuItem>
                 </TextField>
               )}
             />
@@ -464,6 +461,7 @@ export default function InternationalOrderLayout({
                   <Controller name={name as keyof B2CFormData} control={control} render={({ field }) => (
                     <TextField {...field} value={field.value ?? ''} fullWidth size="small" type={name === 'invoiceDate' ? 'date' : 'text'} label={label} InputLabelProps={name === 'invoiceDate' ? { shrink: true } : undefined} sx={compactFieldSx} select={name === 'exportReason'}>
                       {name === 'exportReason' && [
+                        ['DOCUMENTS', 'Documents'],
                         ['SALE OF GOODS', 'Sale of Goods'],
                         ['E-COMMERCE GOODS', 'E-commerce Goods'],
                         ['GIFT', 'Gift'],

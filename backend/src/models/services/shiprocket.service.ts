@@ -51,6 +51,11 @@ import { getBucketName } from '../../utils/functions'
 import { normalizeShipmentDateInput, parseShipmentDate } from '../../utils/shipmentDate'
 import { splitIclAddress } from '../../utils/iclPayload'
 import { getIclVendorCodeForCourier, getIclVendorDisplayName } from '../../utils/iclVendor'
+import {
+  type IclBusinessType,
+  normalizeIclBusinessType,
+  validateIclBusinessFields,
+} from '../../utils/iclInternationalPolicy'
 import { db } from '../client'
 import { b2b_orders } from '../schema/b2bOrders'
 import { b2c_orders } from '../schema/b2cOrders'
@@ -9579,38 +9584,21 @@ export const createB2CShipmentService = async (
       const invoiceNumber = String(params.invoice_number || params.order_number).trim()
       const invoiceDate = dayjs(params.invoice_date || params.order_date || new Date()).format('DD/MM/YYYY')
       const selectedInternationalCourier = String(params.courier_partner || 'FedEx').trim()
-      // The order form exposes several seller-facing labels, while ICL accepts
-      // only its B2B/B2C business classifications. C2C, Sample and Gift are
-      // consumer shipments and must not be sent as the old hard-coded B2B type.
-      const requestedInternationalBusinessType = String(
-        params.international_business_type || 'B2C',
-      ).trim().toUpperCase()
-      const providerRequiresCommercial = ['fedex', 'icl'].some((name) => selectedInternationalCourier.toLowerCase().includes(name))
-      const commercialSelected = providerRequiresCommercial || Boolean(params.international_commercial) || ['B2B', 'COMMERCIAL'].includes(requestedInternationalBusinessType)
-      const iclBusinessType = commercialSelected
-        ? 'B2B'
-        : 'B2C'
-      // ICL currently rejects every export-reason value for courier-mode
-      // BusinessType=B2C (including E-COMMERCE GOODS, GIFT and SAMPLE). Do
-      // not keep retrying the provider or silently reclassify the shipment;
-      // that can create a misdeclared international booking. The account must
-      // use ICL's commercial/freight mode (CSB-V) for this shipment, or the
-      // seller must select another international courier.
-      if (iclBusinessType === 'B2C') {
-        throw new HttpError(
-          400,
-          'ICL/FedEx account does not support B2C courier-mode bookings. Use ICL commercial/freight mode (CSB-V) or select another international courier.',
+      // Preserve the seller's selected business type. FedEx/ICL must not turn
+      // a B2C order into B2B implicitly; the provider receives only the type
+      // explicitly selected by the seller (or the B2C form default).
+      let iclBusinessType: IclBusinessType
+      try {
+        iclBusinessType = normalizeIclBusinessType(
+          params.international_business_type,
+          params.international_commercial,
         )
+      } catch (error: any) {
+        throw new HttpError(400, String(error?.message || 'Select a supported ICL business type.'))
       }
+      const commercialSelected = iclBusinessType === 'B2B'
       const requestedExportReason = String(params.export_reason || '').trim()
-      // ICL's configured B2B account accepts E-COMMERCE GOODS, while its
-      // courier-mode B2C path rejects all export reasons. Keep the provider
-      // business type and export reason aligned instead of replaying stale
-      // draft values (for example SALE OF GOODS on a B2B account).
-      const exportReason = commercialSelected
-        ? (iclBusinessType === 'B2B' ? 'E-COMMERCE GOODS' : 'SALE OF GOODS')
-        : requestedExportReason || 'E-COMMERCE GOODS'
-      const csbType = String(params.international_csb_type || (commercialSelected ? 'CSB5' : 'CSB4')).trim().toUpperCase()
+      const requestedCsbType = String(params.international_csb_type || '').trim()
       const invoiceFormat = String(params.international_invoice_format || 'PDF').trim().toUpperCase()
       const serviceName = String(
         params.international_service_type || process.env.ICL_SERVICE_NAME || 'INTERNATIONAL PRIORITY',
@@ -9653,8 +9641,19 @@ export const createB2CShipmentService = async (
       if (!shipperDocumentType || !shipperDocumentNumber) {
         throw new HttpError(
           400,
-          'FedEx international booking requires a verified shipper GSTIN or PAN in KYC.',
+          'International booking requires a verified shipper KYC document and document number.',
         )
+      }
+      let validatedInternationalFields
+      try {
+        validatedInternationalFields = validateIclBusinessFields({
+          businessType: iclBusinessType,
+          csbType: requestedCsbType,
+          exportReason: requestedExportReason,
+          kycDocumentType: shipperDocumentType,
+        })
+      } catch (error: any) {
+        throw new HttpError(400, String(error?.message || 'Invalid ICL international booking fields.'))
       }
       const invoiceProducts: Product[] = items.map((item) => ({
         name: String(item.name || 'Product').trim() || 'Product',
@@ -9764,10 +9763,10 @@ export const createB2CShipmentService = async (
         Currency: 'INR',
         ShipmentValue: String(shipmentValue),
         CODAmount: '',
-        CSBType: ['CSB3', 'CSB4', 'CSB5'].includes(csbType) ? csbType : 'CSB4',
+        CSBType: validatedInternationalFields.csbType,
         TermofInvoice: String(params.invoice_terms || 'CFR').trim().toUpperCase(),
         // Keep export reason paired with the selected ICL business type.
-        ExportReason: exportReason,
+        ExportReason: validatedInternationalFields.exportReason,
         InvoiceNo: invoiceNumber,
         InvoiceDate: invoiceDate,
         InvoiceFormat: invoiceFormat === 'PDF_WITH_HSN' ? 'PDF' : invoiceFormat,
@@ -9787,70 +9786,10 @@ export const createB2CShipmentService = async (
         }],
       }
       const iclService = new IclInternationalService()
-      try {
-        shipmentData = await iclService.createAwb(iclPayload)
-      } catch (error: any) {
-        const providerError = String(error?.message || '')
-        const exportReasonRejected = /export\s*reason.*not allowed/i.test(providerError)
-        if (!exportReasonRejected || iclBusinessType !== 'B2B') throw error
-
-        // ICL accounts can have a provider-side allow-list that differs from
-        // the UI labels. Retry only explicit validation failures (no AWB is
-        // created in that case) and stop at the first accepted reason.
-        const fallbackReasons = [
-          'SALE OF GOODS',
-          'SALE_OF_GOODS',
-          'E-COMMERCE GOODS',
-          'E_COMMERCE_GOODS',
-          'COMMERCIAL GOODS',
-          'COMMERCIAL_GOODS',
-          'COMMERCIAL SHIPMENT',
-          'COMMERCIAL_SHIPMENT',
-          'COMMERCIAL SAMPLE',
-          'COMMERCIAL_SAMPLE',
-          'SAMPLE',
-          'GIFT',
-          'RETURN',
-          'RETURN OF GOODS',
-          'RETURN_OF_GOODS',
-          'REPAIR',
-          'REPAIR AND RETURN',
-          'REPAIR_AND_RETURN',
-          'PERSONAL EFFECTS',
-          'PERSONAL_EFFECTS',
-          'DOCUMENTS',
-          'FREE TRADE SAMPLE',
-          'FREE_TRADE_SAMPLE',
-          'OTHERS',
-          'OTHER',
-        ].filter((reason) => reason !== iclPayload.ExportReason)
-        let lastError: any = error
-        for (const fallbackReason of fallbackReasons) {
-          try {
-            shipmentData = await iclService.createAwb({
-              ...iclPayload,
-              ExportReason: fallbackReason,
-            })
-            lastError = null
-            break
-          } catch (fallbackError: any) {
-            lastError = fallbackError
-            if (!/export\s*reason.*not allowed/i.test(String(fallbackError?.message || ''))) {
-              throw fallbackError
-            }
-          }
-        }
-        if (lastError) {
-          const finalProviderError = String(lastError?.message || '')
-          if (/export\s*reason.*not allowed/i.test(finalProviderError)) {
-            throw new HttpError(
-              502,
-              'FedEx/ICL rejected every configured export reason for this B2B account. Ask ICL to enable an export reason for the account (BusinessType=B2B/CSB-V), then retry the shipment.',
-            )
-          }
-          throw lastError
-        }
-      }
+      // Make exactly one provider request with the seller-selected category.
+      // Never retry with a different export reason: that can misdeclare the
+      // shipment and can create a second AWB after a provider-side retry.
+      shipmentData = await iclService.createAwb(iclPayload)
       const iclResponse = shipmentData?.Response || {}
       const iclAwb = String(iclResponse?.AWBNo || '').trim()
       if (!iclAwb) throw new HttpError(502, 'FedEx shipment creation failed: AWB was not returned')

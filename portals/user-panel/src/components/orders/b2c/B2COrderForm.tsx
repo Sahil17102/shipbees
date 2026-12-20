@@ -199,15 +199,15 @@ export default function B2COrderFormSteps({
       country: shipmentScope === 'domestic' ? 'India' : '',
       internationalCourierName: '',
       internationalServiceType: '',
-      // The configured ICL/FedEx account accepts commercial (CSB-V) mode only.
-      // Keep international orders bookable by using the provider-compatible
-      // classification by default; domestic orders are unaffected.
-      internationalBusinessType: shipmentScope === 'international' ? 'Commercial' : undefined,
-      internationalCommercial: shipmentScope === 'international',
-      internationalCsbType: shipmentScope === 'international' ? 'CSB5' : 'CSB4',
+      // Preserve the actual international order category. The backend will
+      // validate the selected category; it must not be silently converted to
+      // commercial B2B/CSB-V just because FedEx is selected.
+      internationalBusinessType: shipmentScope === 'international' ? 'B2C' : undefined,
+      internationalCommercial: false,
+      internationalCsbType: 'CSB4',
       internationalInvoiceFormat: 'PDF',
       invoiceTerms: 'CFR',
-      exportReason: shipmentScope === 'international' ? 'SALE OF GOODS' : 'E-COMMERCE GOODS',
+      exportReason: '',
     },
   })
 
