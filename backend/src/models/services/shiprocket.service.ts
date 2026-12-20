@@ -9588,11 +9588,10 @@ export const createB2CShipmentService = async (
         ? 'B2B'
         : 'B2C'
       const requestedExportReason = String(params.export_reason || '').trim()
-      // ICL's B2C endpoint rejects both SALE OF GOODS and FREE TRADE SAMPLE
-      // (the provider returns "not allowed for BusinessType-B2C"). GIFT is
-      // the provider-compatible B2C reason; normalize legacy drafts.
+      // ICL's B2C endpoint requires the e-commerce customs category. Gift,
+      // sale-of-goods and free-trade-sample are rejected for BusinessType-B2C.
       const exportReason = iclBusinessType === 'B2C'
-        ? 'GIFT'
+        ? 'E-COMMERCE GOODS'
         : requestedExportReason || 'FREE TRADE SAMPLE'
       const csbType = String(params.international_csb_type || 'CSB4').trim().toUpperCase()
       const invoiceFormat = String(params.international_invoice_format || 'PDF').trim().toUpperCase()

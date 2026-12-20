@@ -439,6 +439,7 @@ export default function InternationalOrderLayout({
                   <Controller name={name as keyof B2CFormData} control={control} render={({ field }) => (
                     <TextField {...field} value={field.value ?? ''} fullWidth size="small" type={name === 'invoiceDate' ? 'date' : 'text'} label={label} InputLabelProps={name === 'invoiceDate' ? { shrink: true } : undefined} sx={compactFieldSx} select={name === 'exportReason'}>
                       {name === 'exportReason' && [
+                        ['E-COMMERCE GOODS', 'E-commerce Goods'],
                         ['GIFT', 'Gift'],
                         ['SAMPLE', 'Sample'],
                         ['RETURN', 'Return'],
