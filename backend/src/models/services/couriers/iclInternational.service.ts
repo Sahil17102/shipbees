@@ -4,45 +4,38 @@ import { db } from '../../client'
 import { courier_credentials } from '../../schema/courierCredentials'
 import { decryptSecret } from '../../../utils/secretEncryption'
 import { validateIclAwbPayload } from '../../../utils/iclPayload'
-
-const PROVIDER = 'icl'
-const DEFAULT_API_BASE = 'https://cloud.iclinternational.in'
-const AWB_PATH = '/api/v1/Awbentry/Awbentry'
+import {
+  assertApprovedIclApiBase,
+  getIclEnvironmentConfig,
+  ICL_AWB_PATH,
+  type IclDocumentedResponseBody,
+  type IclEnvironment,
+} from '../../../utils/iclContract'
 
 type IclCredentials = { apiBase: string; userId: string; password: string; customerCode: string }
-type IclResponse = {
-  Response?: {
-    Status?: string
-    AWBNo?: string
-    APIError?: string
-    APIStatus?: string
-    Error?: Array<{ Description?: string }>
-    [key: string]: any
-  }
-}
-
 const safeDecrypt = (value: string) => {
   if (!value) return ''
   try { return decryptSecret(value) } catch { return value }
 }
 
-const getCredentials = async (): Promise<IclCredentials> => {
+const getCredentials = async (environment: IclEnvironment): Promise<IclCredentials> => {
+  const config = getIclEnvironmentConfig(environment)
   const [row] = await db.select({
     userId: courier_credentials.username,
     customerCode: courier_credentials.clientId,
     password: courier_credentials.password,
-  }).from(courier_credentials).where(eq(courier_credentials.provider, PROVIDER)).limit(1)
+  }).from(courier_credentials).where(eq(courier_credentials.provider, config.provider)).limit(1)
 
-  const apiBase = String(process.env.ICL_API_BASE || DEFAULT_API_BASE).trim().replace(/\/+$/, '')
-  const userId = String(row?.userId || process.env.ICL_USER_ID || '').trim()
-  const customerCode = String(row?.customerCode || process.env.ICL_CUSTOMER_CODE || userId).trim()
-  const password = row?.password ? safeDecrypt(row.password) : String(process.env.ICL_PASSWORD || '').trim()
-  if (apiBase !== DEFAULT_API_BASE) throw new Error('Use the approved ICL production API URL')
-  if (!userId || !password || !customerCode) throw new Error('ICL User ID, password and customer code are not configured')
+  const prefix = config.envPrefix
+  const apiBase = assertApprovedIclApiBase(environment, process.env[`${prefix}_API_BASE`] || config.apiBase)
+  const userId = String(row?.userId || process.env[`${prefix}_USER_ID`] || '').trim()
+  const customerCode = String(row?.customerCode || process.env[`${prefix}_CUSTOMER_CODE`] || '').trim()
+  const password = row?.password ? safeDecrypt(row.password) : String(process.env[`${prefix}_PASSWORD`] || '').trim()
+  if (!userId || !password || !customerCode) throw new Error(`ICL ${environment} User ID, password and customer code are not configured`)
   return { apiBase, userId, password, customerCode }
 }
 
-const providerMessage = (data: IclResponse, fallback: string) => {
+const providerMessage = (data: IclDocumentedResponseBody, fallback: string) => {
   const response = data?.Response
   const errors = Array.isArray(response?.Error)
     ? response.Error.map((item) => String(item?.Description || '').trim()).filter(Boolean)
@@ -51,23 +44,19 @@ const providerMessage = (data: IclResponse, fallback: string) => {
 }
 
 const requestError = (error: unknown, fallback: string) => {
-  const axiosError = error as AxiosError<IclResponse>
+  const axiosError = error as AxiosError<IclDocumentedResponseBody>
   return axiosError.response?.data
     ? providerMessage(axiosError.response.data, axiosError.message || fallback)
     : axiosError.message || fallback
 }
 
-const authorizationFailed = (data: IclResponse) => {
-  const message = providerMessage(data, '').toLowerCase()
-  return ['not authorized', 'unauthorized', 'invalid credential', 'invalid user', 'invalid password']
-    .some((part) => message.includes(part))
-}
-
 export class IclInternationalService {
+  constructor(private readonly environment: IclEnvironment = 'production') {}
+
   private async postAwb(payload: Record<string, any>) {
-    const credentials = await getCredentials()
+    const credentials = await getCredentials(this.environment)
     try {
-      const response = await axios.post<IclResponse>(`${credentials.apiBase}${AWB_PATH}`, {
+      const response = await axios.post<IclDocumentedResponseBody>(`${credentials.apiBase}${ICL_AWB_PATH}`, {
         ...payload,
         UserId: credentials.userId,
         Password: credentials.password,
@@ -83,21 +72,15 @@ export class IclInternationalService {
     }
   }
 
-  /** ICL documents no login route. This incomplete request cannot create an AWB. */
+  /** The supplied contract documents only a booking endpoint; a safe connection probe does not exist. */
   async testConnection() {
-    const data = await this.postAwb({})
-    if (authorizationFailed(data)) throw new Error(providerMessage(data, 'ICL credentials were rejected'))
-    const credentials = await getCredentials()
-    return {
-      connected: true,
-      apiBase: credentials.apiBase,
-      userId: credentials.userId,
-      customerCode: credentials.customerCode,
-      check: 'Credentials accepted; no shipment was created',
-    }
+    throw new Error('ICL connection test is disabled: the original contract contains no non-booking validation endpoint. No provider request was made.')
   }
 
   async createAwb(payload: Record<string, any>) {
+    if (this.environment === 'uat') {
+      throw new Error('ICL UAT booking is disabled in application workflows. Use the mock contract test unless an explicit UAT booking is separately approved.')
+    }
     validateIclAwbPayload(payload)
     const { UserId: _userId, Password: _password, CustomerCode: _customerCode, ...booking } = payload
     const data = await this.postAwb(booking)

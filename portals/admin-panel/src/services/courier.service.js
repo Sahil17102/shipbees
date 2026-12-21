@@ -229,6 +229,12 @@ export const updateIclCredentials = async (payload) => {
   return data.data
 }
 
+export const updateIclUatCredentials = async (payload) => {
+  const { data } = await api.put('/admin/couriers/credentials/icl/uat', payload)
+  if (!data?.success) throw new Error(data?.message || 'Failed to update FedEx UAT credentials')
+  return data.data
+}
+
 export const testIclCredentials = async () => {
   const { data } = await api.post('/admin/couriers/credentials/icl/test')
   if (!data?.success) throw new Error(data?.message || 'FedEx credential check failed')

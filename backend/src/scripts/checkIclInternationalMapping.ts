@@ -13,6 +13,14 @@ import {
   validateIclDashboardSelection,
 } from '../utils/iclInternationalPolicy'
 import { validateIclAwbPayload } from '../utils/iclPayload'
+import { validateIclDocumentedMockFixture } from '../utils/iclPayload'
+import { iclDocumentedB2bCsb4Mock } from '../fixtures/iclDocumentedB2bCsb4.fixture'
+import {
+  assertApprovedIclApiBase,
+  getIclEnvironmentConfig,
+  ICL_DOCUMENTED_REQUEST_FIELDS,
+  ICL_DOCUMENTED_RESPONSE_FIELDS,
+} from '../utils/iclContract'
 
 const expectError = (fn: () => unknown, fragment: string) => {
   assert.throws(fn, (error: unknown) => String((error as Error)?.message || error).includes(fragment))
@@ -76,26 +84,21 @@ for (const businessType of ['B2C', 'B2B'] as const) {
   }), 'No provider request was made')
 }
 
-const mockAwbPayload = {
-  CustomerRefNo: 'MOCK-ONLY', OriginName: 'IN', DestinationName: 'US',
-  ShipperName: 'Mock Shipper', ShipperAdd1: 'Address', ShipperAdd2: '',
-  ShipperCity: 'Delhi', ShipperState: 'Delhi', ShipperPin: '110001',
-  ConsigneeName: 'Mock Consignee', ConsigneeAdd1: 'Address', ConsigneeAdd2: '',
-  ConsigneeCity: 'New York', ConsigneeState: 'NY', ConsigneePin: '10001',
-  VendorName: 'FEDEX', ServiceName: 'INTERNATIONAL PRIORITY', ProductCode: 'SPX',
-  Pieces: '1', Weight: '1', Content: 'Mock product', Currency: 'INR', ShipmentValue: '100',
-  DocumentType: 'PAN Number', DocumentNumber: 'MOCKPAN000', Buisness_Type: 'B2C',
-  Dimensions: [{ ActualWeight: '1', Vol_WeightL: '10', Vol_WeightW: '10', Vol_WeightH: '10' }],
-}
-assert.equal(validateIclAwbPayload(mockAwbPayload), undefined)
-for (const unverifiedField of ['ExportReason', 'InvoiceFormat', 'Selfinvoice', 'KYCDocumentType', 'KYCImage']) {
-  assert.equal(unverifiedField in mockAwbPayload, false)
-}
-expectError(() => validateIclAwbPayload({
-  ...mockAwbPayload,
-  Selfinvoice: 1,
-  KYCDocumentType: 'PERFORMA Invoice',
-  KYCImage: 'JVBERi0mock',
-}), 'must remain separate')
+assert.equal(validateIclDocumentedMockFixture(iclDocumentedB2bCsb4Mock), undefined)
+assert.equal(Object.keys(iclDocumentedB2bCsb4Mock).length, ICL_DOCUMENTED_REQUEST_FIELDS.length)
+assert.deepEqual(Object.keys(iclDocumentedB2bCsb4Mock), [...ICL_DOCUMENTED_REQUEST_FIELDS])
+expectError(() => validateIclAwbPayload(iclDocumentedB2bCsb4Mock), 'must remain separate')
+expectError(() => validateIclDocumentedMockFixture({
+  ...iclDocumentedB2bCsb4Mock,
+  Buisness_Type: 'B2C',
+}), 'only the B2B/CSB4 mock combination')
 
-console.log('ICL dashboard mapping checks passed (mock-only; no provider calls made).')
+assert.equal(getIclEnvironmentConfig('production').provider, 'icl')
+assert.equal(getIclEnvironmentConfig('uat').provider, 'icl_uat')
+assert.equal(getIclEnvironmentConfig('production').envPrefix, 'ICL')
+assert.equal(getIclEnvironmentConfig('uat').envPrefix, 'ICL_UAT')
+assert.equal(ICL_DOCUMENTED_RESPONSE_FIELDS.length, 21)
+assert.equal(assertApprovedIclApiBase('production', 'https://cloud.iclinternational.in/'), 'https://cloud.iclinternational.in')
+assert.equal(assertApprovedIclApiBase('uat', 'https://uatcloud.iclinternational.in'), 'https://uatcloud.iclinternational.in')
+expectError(() => assertApprovedIclApiBase('uat', 'https://cloud.iclinternational.in'), 'approved ICL uat API URL')
+console.log('ICL contract and dashboard mapping checks passed (mock-only; no provider calls made).')

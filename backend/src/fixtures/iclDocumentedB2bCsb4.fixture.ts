@@ -1,0 +1,28 @@
+// Sanitized mock-only fixture based on "Booking API request and responseV1".
+// It must never be imported by a runtime booking path.
+export const iclDocumentedB2bCsb4Mock = {
+  UserId: 'UAT_MOCK_USER', Password: 'UAT_MOCK_PASSWORD', CustomerCode: 'UAT_MOCK_CUSTOMER',
+  CustomerRefNo: 'MOCK-CONTRACT-ONLY', OriginName: 'HYD', DestinationName: 'US',
+  ShipperName: 'Mock Exporter', ShipperContact: 'Mock Contact', ShipperAdd1: 'Mock Address 1',
+  ShipperAdd2: 'Mock Address 2', ShipperCity: 'Hyderabad', ShipperState: 'Telangana',
+  ShipperPin: '500001', ShipperTelno: '0000000000', ShipperMobile: '0000000000',
+  ShipperEmail: 'mock@example.invalid', DocumentType: 'GSTIN (Normal)',
+  DocumentNumber: 'MOCKGSTIN', ConsigneeName: 'Mock Consignee', ConsigneeContact: 'Mock Receiver',
+  ConsigneeAdd1: 'Mock Destination 1', ConsigneeAdd2: 'Mock Destination 2',
+  ConsigneeCity: 'New York', ConsigneeState: 'NY', ConsigneePin: '10001',
+  ConsigneeTelno: '0000000000', ConsigneeMobile: '0000000000',
+  ConsigneeEmail: 'receiver@example.invalid', ConsigneeDocumentType: 'Pan Number',
+  ConsigneeDocumentNumber: 'MOCKPAN', Instruction: 'MOCK ONLY - DO NOT BOOK', VendorName: 'FDX',
+  ServiceName: 'INTERNATIONAL PRIORITY', ProductCode: 'SPX', Dox_Spx: 'SPX', Pieces: '1',
+  Weight: '1', Content: 'Mock sample', Currency: 'INR', ShipmentValue: '100', CODAmount: '0',
+  CSBType: 'CSB4', TermofInvoice: 'CFR', ExportReason: 'FREE TRADE SAMPLE',
+  InvoiceNo: 'MOCK-INVOICE', InvoiceDate: '01/01/2026', CompanyCode: '', IsCommercial: 0,
+  RequiredPerforma: 'Y', RequiredLable: 'Y', Buisness_Type: 'B2B', Selfinvoice: 1,
+  KYCDocumentType: 'PERFORMA Invoice', KYCImage: 'TU9DSy1PTkxZ', ImageType: 'PDF',
+  Dimensions: [{ ActualWeight: '1', Vol_WeightL: '10', Vol_WeightW: '10', Vol_WeightH: '10' }],
+  additionalInfo: { discount: '0', Freight_Charges: '0', Insurance: '0', Other_charges: '0', SpecifyCharges: '' },
+  Buyerdetails: { DestinationCode: 'US', Name: 'Mock Buyer', Person: 'Mock Person', Address1: 'Mock Address 1', Address2: '', PinCode: '10001', City: 'New York', State: 'NY', Telephone: '0000000000', Mobile: '0000000000', Email: 'buyer@example.invalid', countryCode: 'US', IECNo: '' },
+  ManifestGstDetails: { GST_Invoice: '0', LUTIGST: '0', TotalIGST: '0', BankADCode: '', BankAccount: '', BankIFSC: '', LUTNumber: '', ExchangeRate: '1', Firm: '', NFEI: '0', PayofIGST: '0', ECommerce: '0', MEISScheme: '0', Format: 'CSB4', IECNo: '' },
+  fedexSpecial: { chkDangerousgd: '0', Dangergd: '', chkDryIce: '0', Totalwt: '0', chkSatdelv: '0', satddil: '', chkAlcohol: '0', AlcoholPck: '', AlcoholCnt: '', FdxBillShipmentTo: '', ShipmentChargesAccountNo: '', fdxPaidBy: '', DutiesPaymentAccountNo: '', bsobroker: { chkBSOBroker: '0', bsobrokername: '', bsocontactname: '', country_code: '', bso_address1: '', bso_statecode: '', bso_city: '', bso_postalcode: '', bso_phoneno: '' } },
+  upsSpecial: { chkInsuCvrg: '0', Insurance_value: '0', UPSBillShipmentTo: '', UPSShipmentChargesAccountNo: '', UPSPostalCode: '', UPSCountryCode: '' },
+} as const
