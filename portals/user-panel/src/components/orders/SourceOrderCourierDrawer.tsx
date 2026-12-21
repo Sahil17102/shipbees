@@ -1,5 +1,5 @@
 import { Alert, Box, Button, Checkbox, Divider, FormControlLabel, Stack } from '@mui/material'
-import { FormProvider, useForm } from 'react-hook-form'
+import { FormProvider, useFieldArray, useForm } from 'react-hook-form'
 import { useEffect, useMemo, useState } from 'react'
 import { fetchAvailableCouriers } from '../../api/courier'
 import { useBookExistingB2COrderCourier } from '../../hooks/Orders/useOrders'
@@ -12,6 +12,7 @@ import PickupLocationForm from './PickupLocationForm'
 import { SelectCourierForm } from './SelectCourierForm'
 import type { B2CFormData, Product } from './b2c/B2COrderForm'
 import PackageDimensionsForm from './b2c/PackageDimensionsForm'
+import PackageDetailsForm from './b2c/PackageDetailsForm'
 
 type SourceOrderCourierDrawerProps = {
   open: boolean
@@ -256,7 +257,8 @@ export default function SourceOrderCourierDrawer({
   const methods = useForm<B2CFormData>({
     defaultValues: buildDefaultValues(order),
   })
-  const { handleSubmit, reset, setError, setValue } = methods
+  const { control, handleSubmit, reset, setError, setValue } = methods
+  const { fields, append, remove } = useFieldArray({ control, name: 'products' })
   const bookCourier = useBookExistingB2COrderCourier(onClose)
   const salesChannelPaymentMeta = useMemo(() => getSalesChannelPaymentMeta(order), [order])
   const requiresManualPaymentConfirmation =
@@ -452,6 +454,15 @@ export default function SourceOrderCourierDrawer({
         invoice_number: data.invoiceNumber,
         invoice_date: data.invoiceDate,
         export_reason: data.exportReason,
+        order_items: data.products.map((product) => ({
+          name: product.productName,
+          sku: product.sku || 'NA',
+          qty: Number(product.quantity),
+          price: Number(product.price),
+          hsn: String(product.hsnCode || '').trim(),
+          discount: Number(product.discount || 0),
+          tax_rate: Number(product.taxRate || 0),
+        })),
       },
     })
   }
@@ -475,6 +486,8 @@ export default function SourceOrderCourierDrawer({
             <PickupLocationForm compact />
             <Divider />
             <PackageDimensionsForm />
+            <Divider />
+            <PackageDetailsForm control={control} fields={fields} append={append} remove={remove} />
             <Divider />
             {requiresManualPaymentConfirmation && (
               <>

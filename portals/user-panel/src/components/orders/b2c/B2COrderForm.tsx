@@ -178,7 +178,7 @@ export default function B2COrderFormSteps({
 
   const methods = useForm<B2CFormData>({
     defaultValues: {
-      products: [{ productName: '', price: 0, quantity: 1 }],
+      products: [{ productName: '', price: 0, quantity: 1, hsnCode: '' }],
       weight: 0,
       length: 0,
       breadth: 0,
@@ -254,7 +254,7 @@ export default function B2COrderFormSteps({
   useEffect(() => {
     if (!cloneState?.cloneOrder) return
     reset({
-      products: [{ productName: '', price: 0, quantity: 1 }],
+      products: [{ productName: '', price: 0, quantity: 1, hsnCode: '' }],
       weight: 0,
       length: 0,
       breadth: 0,
@@ -369,7 +369,7 @@ export default function B2COrderFormSteps({
 
   const saveDraft = async () => {
     const productFields = fields.flatMap((_, idx) =>
-      ['productName', 'price', 'quantity'].map(
+      ['productName', 'price', 'quantity', 'hsnCode'].map(
         (key) => `products.${idx}.${key}` as keyof B2CFormData,
       ),
     )
@@ -711,7 +711,7 @@ export default function B2COrderFormSteps({
   const validateStep = async () => {
     if (currentStep === 0) {
       const productFields = fields.flatMap((_, idx) =>
-        ['productName', 'price', 'quantity'].map(
+        ['productName', 'price', 'quantity', 'hsnCode'].map(
           (key) => `products.${idx}.${key}` as keyof B2CFormData,
         ),
       )

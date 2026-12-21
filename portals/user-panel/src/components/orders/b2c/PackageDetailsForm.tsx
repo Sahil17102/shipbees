@@ -1,7 +1,20 @@
-import { Box, Button, Grid, IconButton, Paper, Stack, Typography, alpha } from '@mui/material'
+import {
+  Autocomplete,
+  Box,
+  Button,
+  Chip,
+  Grid,
+  IconButton,
+  Paper,
+  Stack,
+  TextField,
+  Typography,
+  alpha,
+} from '@mui/material'
 import {
   type Control,
   Controller,
+  useWatch,
   type UseFieldArrayAppend,
   type UseFieldArrayRemove,
 } from 'react-hook-form'
@@ -9,6 +22,7 @@ import { BiRupee } from 'react-icons/bi'
 import { FaPlus, FaTrash } from 'react-icons/fa'
 import { TbPercentage } from 'react-icons/tb'
 import CustomInput from '../../UI/inputs/CustomInput'
+import { getHsnSuggestions } from '../../../utils/hsnCatalog'
 import type { B2CFormData } from './B2COrderForm'
 
 const ACCENT = '#6B50F6'
@@ -21,6 +35,8 @@ interface PackageDetailsFormProps {
 }
 
 const PackageDetailsForm = ({ control, fields, remove, append }: PackageDetailsFormProps) => {
+  const products = useWatch({ control, name: 'products' })
+
   return (
     <Stack gap={0.65}>
       {fields.map((item, index) => (
@@ -158,9 +174,67 @@ const PackageDetailsForm = ({ control, fields, remove, append }: PackageDetailsF
                 <Controller
                   name={`products.${index}.hsnCode` as const}
                   control={control}
-                  render={({ field }) => (
-                    <CustomInput label="HSN Code (Optional)" topMargin={false} dense {...field} />
-                  )}
+                  rules={{
+                    required: 'HSN code is required',
+                    pattern: {
+                      value: /^\d{4,8}$/,
+                      message: 'Enter a 4 to 8 digit HSN code',
+                    },
+                  }}
+                  render={({ field, fieldState }) => {
+                    const suggestions = getHsnSuggestions(products?.[index]?.productName ?? '')
+                    return (
+                      <Stack gap={0.5}>
+                        <Autocomplete
+                          freeSolo
+                          options={suggestions}
+                          inputValue={String(field.value ?? '')}
+                          getOptionLabel={(option) =>
+                            typeof option === 'string'
+                              ? option
+                              : `${option.code} — ${option.description}`
+                          }
+                          onInputChange={(_, value, reason) => {
+                            if (reason !== 'reset') field.onChange(value.replace(/\D/g, '').slice(0, 8))
+                          }}
+                          onChange={(_, option) => {
+                            if (typeof option === 'string') {
+                              field.onChange(option.replace(/\D/g, '').slice(0, 8))
+                            } else if (option) {
+                              field.onChange(option.code)
+                            }
+                          }}
+                          renderInput={(params) => (
+                            <TextField
+                              {...params}
+                              required
+                              label="HSN Code"
+                              onBlur={field.onBlur}
+                              error={!!fieldState.error}
+                              helperText={fieldState.error?.message || 'Select a suggestion or enter the confirmed HSN.'}
+                              size="small"
+                              slotProps={{ htmlInput: { ...params.inputProps, inputMode: 'numeric', maxLength: 8 } }}
+                            />
+                          )}
+                        />
+                        {suggestions.length > 0 && (
+                          <Stack direction="row" gap={0.4} flexWrap="wrap">
+                            {suggestions.map((suggestion) => (
+                              <Chip
+                                key={suggestion.code}
+                                size="small"
+                                variant={field.value === suggestion.code ? 'filled' : 'outlined'}
+                                color={field.value === suggestion.code ? 'primary' : 'default'}
+                                label={`${suggestion.code} · ${suggestion.description}`}
+                                onClick={() => field.onChange(suggestion.code)}
+                                sx={{ height: 22, maxWidth: '100%', '& .MuiChip-label': { px: 0.7, fontSize: '0.68rem' } }}
+                              />
+                            ))}
+                          </Stack>
+                        )}
+                      </Stack>
+                    )
+                  }}
                 />
               </Grid>
 
@@ -189,7 +263,7 @@ const PackageDetailsForm = ({ control, fields, remove, append }: PackageDetailsF
         <Button
           variant="outlined"
           startIcon={<FaPlus />}
-          onClick={() => append({ productName: '', price: 0, quantity: 1 })}
+          onClick={() => append({ productName: '', price: 0, quantity: 1, hsnCode: '' })}
           sx={{
             mt: 0.25,
             borderStyle: 'solid',

@@ -45,6 +45,7 @@ import {
   resolveDelhiveryShippingMode,
 } from '../../utils/delhiveryCourier'
 import { getAmazonOrderLabelReference } from '../../utils/orderLabels'
+import { assertOrderItemsHaveValidHsn } from '../../utils/orderItemHsn'
 import { buildDelhiveryLtlShipmentDetailsPayload } from '../../utils/delhiveryLtlPayload'
 import { parseDelhiveryTrackingTimestamp } from '../../utils/delhiveryTrackingTime'
 import { getBucketName } from '../../utils/functions'
@@ -6713,6 +6714,7 @@ type ExistingB2COrderBookingOptions = {
 // Booking is deliberately a separate action.
 export const createB2COrderDraftService = async (params: ShipmentParams, userId: string) => {
   await requireMerchantOrderReadiness(userId, { requireMinimumWalletBalance: false })
+  assertOrderItemsHaveValidHsn(params.order_items)
 
   const draftParams = {
     ...params,
@@ -7223,6 +7225,7 @@ export const createB2CShipmentService = async (
   options: ExistingB2COrderBookingOptions = {},
 ) => {
   await requireMerchantOrderReadiness(userId, { requireMinimumWalletBalance: false })
+  assertOrderItemsHaveValidHsn(params.order_items)
 
   // 🔹 Handle provider_code: Convert provider_code to integration_type if provided
   // Users can send either integration_type (direct) or provider_code (opaque code from serviceability API)
@@ -11028,6 +11031,9 @@ export const bookExistingB2COrderWithCourierService = async (
     throw new HttpError(400, 'This order already has an AWB')
   }
 
+  const orderItems = normalizeB2COrderItemsForBooking(payload.order_items ?? existingOrder.products)
+  assertOrderItemsHaveValidHsn(orderItems)
+
   if (String(existingOrder.order_id || '').startsWith('shopify_')) {
     const { isShopifyDevelopmentSandboxOrder, syncShopifyStatusForLocalOrder } = await import(
       './shopify.service'
@@ -11088,7 +11094,6 @@ export const bookExistingB2COrderWithCourierService = async (
     }
   }
 
-  const orderItems = normalizeB2COrderItemsForBooking(existingOrder.products)
   const trustedSourceOrderAmount = isSalesChannelOrder(existingOrder)
   let paymentType = String(existingOrder.order_type || 'prepaid').toLowerCase() === 'cod' ? 'cod' : 'prepaid'
   if (String(existingOrder.order_id || '').startsWith('woo_')) {
