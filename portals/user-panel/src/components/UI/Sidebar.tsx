@@ -126,6 +126,11 @@ const navItems: NavItem[] = [
         path: '/orders/create',
         icon: <BiListPlus size={ICON_SIZE_BI} />,
       },
+      {
+        text: 'International Requests',
+        path: '/orders/international-manual',
+        icon: <FaFileAlt size={ICON_SIZE_FA} />,
+      },
     ],
   },
   {

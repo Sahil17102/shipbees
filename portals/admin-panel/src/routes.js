@@ -49,6 +49,7 @@ import ApiIntegration from 'views/Integrations/ApiIntegration'
 import AdminNdr from 'views/Ops/AdminNdr'
 import AdminRto from 'views/Ops/AdminRto'
 import ManualCourierOperations from 'views/Ops/ManualCourierOperations'
+import ManualInternationalBookings from 'views/Ops/ManualInternationalBookings'
 import AdminNotificationsPage from 'views/Notifications/AdminNotificationsPage'
 import AssistedBooking from 'views/Orders/AssistedBooking'
 import Orders from 'views/Orders/Orders'
@@ -176,6 +177,14 @@ const dashRoutes = [
         layout: '/admin',
       },
       // Pickups UI removed; cancellation is available from Orders or API
+      {
+        path: '/ops/manual-international',
+        name: 'International Requests',
+        icon: <IconWorld />,
+        permission: 'internationalManualBookings',
+        component: () => (<AdminRoute><ManualInternationalBookings /></AdminRoute>),
+        layout: '/admin',
+      },
     ],
   },
 
