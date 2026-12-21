@@ -25,7 +25,11 @@ export default function InternationalRateResults({ quotes }: { quotes: Internati
                   <Typography variant="body2">Customs/handling: {money(quote.customsClearanceFee + quote.handlingFee, quote.currency)}</Typography>
                   <Typography variant="body2">Estimated delivery: <strong>{quote.estimatedDelivery}</strong></Typography>
                 </Stack>
-                <Stack direction="row" spacing={1} mt={2}><Chip size="small" label={quote.dutiesMode} color={quote.dutiesMode === 'DDP' ? 'success' : 'warning'} /><Chip size="small" label="Prepaid" variant="outlined" /></Stack>
+                <Stack direction="row" spacing={1} mt={2} flexWrap="wrap" useFlexGap>
+                  <Chip size="small" label={quote.dutiesMode} color={quote.dutiesMode === 'DDP' ? 'success' : 'warning'} />
+                  <Chip size="small" label="Prepaid" variant="outlined" />
+                  <Chip size="small" label={quote.rateScope === 'postal-code' ? `Pincode ${quote.destinationPostalCode}` : 'Country-wide rate'} variant="outlined" color={quote.rateScope === 'postal-code' ? 'primary' : 'default'} />
+                </Stack>
               </CardContent>
             </Card>
           </Grid>

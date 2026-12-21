@@ -20,6 +20,21 @@ export default function InternationalRateCalculator() {
           {SHIPPING_COUNTRIES.filter((item) => item.code !== 'IN').map((item) => <MenuItem key={item.code} value={item.code}>{item.name} ({item.code})</MenuItem>)}
         </TextField>
       </Grid>
+      <Grid size={{ xs: 12, md: 6 }}>
+        <TextField
+          fullWidth
+          label="Destination postal / ZIP code"
+          inputProps={{ maxLength: 24 }}
+          {...register('deliveryPostalCode', {
+            pattern: {
+              value: /^[A-Za-z0-9][A-Za-z0-9 /-]{0,23}$/,
+              message: 'Enter a valid postal / ZIP code',
+            },
+          })}
+          error={!!errors.deliveryPostalCode}
+          helperText={(errors.deliveryPostalCode?.message as string) || 'Optional for country-wide couriers; required for Self and pincode-based services'}
+        />
+      </Grid>
       <Grid size={{ xs: 12, md: 3 }}><TextField fullWidth type="number" label="Actual weight (kg)" inputProps={{ min: 0.01, step: 0.01 }} {...register('weight', { required: 'Weight is required', min: 0.01 })} /></Grid>
       <Grid size={{ xs: 12, md: 3 }}><TextField fullWidth type="number" label="Pieces" inputProps={{ min: 1, step: 1 }} {...register('numberOfBoxes', { required: true, min: 1 })} /></Grid>
       <Grid size={{ xs: 12, md: 4 }}><TextField fullWidth type="number" label="Length (cm)" inputProps={{ min: 0.01, step: 0.01 }} {...register('length', { required: true, min: 0.01 })} /></Grid>

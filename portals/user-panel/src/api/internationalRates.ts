@@ -2,6 +2,7 @@ import api from './axiosInstance'
 
 export type InternationalQuoteInput = {
   countryCode: string
+  destinationPostalCode?: string
   actualWeightKg: number
   lengthCm: number
   widthCm: number
@@ -21,6 +22,8 @@ export type InternationalQuote = {
   currency: string
   dutiesMode: 'DDU' | 'DDP'
   estimatedDelivery: string
+  destinationPostalCode?: string | null
+  rateScope?: 'postal-code' | 'country'
   actualWeightKg: number
   volumetricWeightKg: number
   chargeableWeightKg: number

@@ -262,7 +262,7 @@ const getPostalStats = async () => {
   return value
 }
 
-const ensureTableAndSeeds = async () => {
+export const ensureInternationalServiceabilityTableAndSeeds = async () => {
   await pool.query(`
     create table if not exists shipray_international_serviceability (
       id bigserial primary key, country_code varchar(2) not null, country_name varchar(120) not null,
@@ -296,7 +296,7 @@ const serialize = (row: any) => ({
 
 export const listInternationalServiceability = async (_req: Request, res: Response) => {
   try {
-    await ensureTableAndSeeds()
+    await ensureInternationalServiceabilityTableAndSeeds()
     const [result, stats] = await Promise.all([
       pool.query('select * from shipray_international_serviceability order by region,country_name,courier_name'),
       getPostalStats(),
@@ -390,7 +390,7 @@ export const getInternationalPostalSyncStatus = async (_req: Request, res: Respo
 
 export const createInternationalServiceability = async (req: Request, res: Response) => {
   try {
-    await ensureTableAndSeeds()
+    await ensureInternationalServiceabilityTableAndSeeds()
     const body = req.body || {}
     const code = String(body.countryCode || '').trim().toUpperCase()
     const pattern = String(body.postalPattern || '').trim()
@@ -438,7 +438,7 @@ export const deleteInternationalServiceability = async (req: Request, res: Respo
 
 export const checkInternationalServiceability = async (req: Request, res: Response) => {
   try {
-    await ensureTableAndSeeds()
+    await ensureInternationalServiceabilityTableAndSeeds()
     const code = String(req.body?.countryCode || '').trim().toUpperCase()
     const postalCode = String(req.body?.postalCode || '').trim().toUpperCase()
     const result = await pool.query(

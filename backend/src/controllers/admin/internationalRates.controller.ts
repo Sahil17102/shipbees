@@ -1,6 +1,8 @@
 import { Request, Response } from 'express'
 import { pool } from '../../models/client'
 import { getInternationalCourierDisplayName } from '../../utils/iclVendor'
+import { selectInternationalRatesForPostalCode } from '../../utils/internationalRatePostal'
+import { ensureInternationalServiceabilityTableAndSeeds } from './internationalServiceability.controller'
 
 const countries = [
   ['AT', 'Austria', 'Europe'], ['BE', 'Belgium', 'Europe'], ['BG', 'Bulgaria', 'Europe'],
@@ -573,9 +575,21 @@ const internationalEdd: Record<string, string> = {
 
 export const calculateInternationalRateQuote = async (req: Request, res: Response) => {
   try {
-    await ensureTableAndDefaults()
+    await Promise.all([
+      ensureTableAndDefaults(),
+      ensureInternationalServiceabilityTableAndSeeds(),
+    ])
     const body = req.body || {}
     const country = requiredText(body.countryCode || body.country, 'Destination country', 120)
+    const destinationPostalCode = String(
+      body.destinationPostalCode ?? body.postalCode ?? body.pincode ?? '',
+    ).trim()
+    if (
+      destinationPostalCode &&
+      !/^[A-Z0-9][A-Z0-9 /-]{0,23}$/i.test(destinationPostalCode)
+    ) {
+      throw new Error('Destination postal code must use 1-24 letters, numbers, spaces, slash or hyphen')
+    }
     const actualWeightKg = toNumber(body.actualWeightKg ?? body.weight, 'Actual weight', 0.01, 10000)
     const lengthCm = toNumber(body.lengthCm ?? body.length, 'Length', 0.01, 500)
     const widthCm = toNumber(body.widthCm ?? body.width ?? body.breadth, 'Width', 0.01, 500)
@@ -595,7 +609,23 @@ export const calculateInternationalRateQuote = async (req: Request, res: Respons
       [country],
     )
 
-    const rawQuotes = result.rows.map((row: any) => {
+    const postalRules = await pool.query(
+      `select courier_name, postal_pattern
+       from shipray_international_serviceability
+       where is_active = true and upper(country_code) = upper($1)
+       order by courier_name, id`,
+      [country],
+    )
+    const postalSelection = selectInternationalRatesForPostalCode(
+      result.rows,
+      postalRules.rows,
+      destinationPostalCode,
+    )
+    const postalSensitiveCouriers = new Set(
+      postalSelection.postalSensitiveCourierNames.map((name) => name.toLowerCase()),
+    )
+
+    const rawQuotes = postalSelection.rates.map((row: any) => {
       const rate = serialize(row)
       const baseWeightKg = Number(rate.baseWeightKg || 0.5)
       const excessWeightKg = Math.max(0, chargeableWeightKg - baseWeightKg)
@@ -624,6 +654,10 @@ export const calculateInternationalRateQuote = async (req: Request, res: Respons
         currency: rate.currency,
         dutiesMode: rate.dutiesMode,
         estimatedDelivery: internationalEdd[rate.courierName] || '5-12 business days',
+        destinationPostalCode: postalSelection.postalCode || null,
+        rateScope: postalSensitiveCouriers.has(rate.courierName.toLowerCase())
+          ? 'postal-code'
+          : 'country',
         actualWeightKg: round(actualWeightKg),
         volumetricWeightKg: round(volumetricWeightKg),
         chargeableWeightKg: round(chargeableWeightKg),
@@ -658,11 +692,13 @@ export const calculateInternationalRateQuote = async (req: Request, res: Respons
         volumetricWeightKg: Math.round(volumetricWeightKg * 100) / 100,
         chargeableWeightKg: Math.round(chargeableWeightKg * 100) / 100,
         volumetricDivisor: 5000,
+        destinationPostalCode: postalSelection.postalCode,
+        postalDependentCouriersHidden: postalSelection.hiddenCourierNames.join(', '),
       },
     })
   } catch (error: any) {
     const message = error?.message || 'Unable to calculate international rates'
-    const validation = message.includes('required') || message.includes('must be')
+    const validation = message.includes('required') || message.includes('must be') || message.includes('must use')
     return res.status(validation ? 400 : 500).json({ message })
   }
 }
