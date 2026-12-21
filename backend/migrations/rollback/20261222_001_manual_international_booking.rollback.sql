@@ -1,0 +1,8 @@
+BEGIN;
+DROP TRIGGER IF EXISTS shipbees_manual_intl_audit_append_only ON shipbees_manual_international_audit_logs;
+DROP FUNCTION IF EXISTS shipbees_reject_manual_intl_audit_mutation();
+DROP TABLE IF EXISTS shipbees_manual_international_audit_logs;
+DROP TABLE IF EXISTS shipbees_manual_international_wallet_reconciliations;
+DROP TABLE IF EXISTS shipbees_external_international_awbs;
+DROP TABLE IF EXISTS shipbees_manual_international_bookings;
+COMMIT;

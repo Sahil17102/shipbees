@@ -26,6 +26,7 @@ const AdminImpersonation = lazy(() => import('../pages/auth/AdminImpersonation')
 const Orders = lazy(() => import('../pages/orders/Orders'))
 const B2COrdersList = lazy(() => import('../components/orders/b2c/B2COrdersList'))
 const B2bOrders = lazy(() => import('../pages/orders/B2bOrders'))
+const ManualInternationalBookings = lazy(() => import('../pages/orders/ManualInternationalBookings'))
 
 // Settings
 const Settings = lazy(() => import('../pages/settings/Settings'))
@@ -227,6 +228,7 @@ export default function AppRoutes() {
                 </RequireMerchantReady>
               }
             />
+            <Route path="/orders/international-manual" element={<RequireMerchantReady><ManualInternationalBookings /></RequireMerchantReady>} />
             <Route path="/settings/invoice_preferences" element={<InvoicePreferences />} />
             <Route path="/settings/label_config" element={<LabelSettingsPage />} />
             <Route path="/settings/users_management" element={<UsersManagement />} />

@@ -9,6 +9,7 @@ export const hasAdminAccess = (session, module, required = 'view') => {
 const inferRouteModule = (route) => {
   if (route.permission) return route.permission
   const path = String(route.path || '').toLowerCase()
+  if (path.includes('manual-international')) return 'internationalManualBookings'
   if (path.includes('manual-courier')) return 'manualCouriers'
   if (path.includes('ndr')) return 'ndr'
   if (path.includes('rto')) return 'rto'
