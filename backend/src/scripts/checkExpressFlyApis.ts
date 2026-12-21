@@ -141,6 +141,29 @@ const startMockServer = async () => {
                 },
                 price_info: { sub_total: 80, cod_charge: 0, total: 94.4 },
               },
+              {
+                tempRateId: 'temp-rate-dtdc',
+                courierInfo: {
+                  logisticId: 'logistic-dtdc',
+                  logisticName: 'DTDC',
+                  apiName: 'DTDC Surface',
+                },
+                price_info: { sub_total: 82, cod_charge: 0, total: 96.76 },
+              },
+              {
+                temp_rate_id: 'temp-rate-delhivery',
+                logistic_id: 'logistic-delhivery',
+                api_name: 'Delhivery Surface',
+                price_info: { sub_total: 84, cod_charge: 0, total: 99.12 },
+              },
+              {
+                temp_rate_id: 'temp-rate-ekart',
+                courier_info: {
+                  logistic_name: 'EKART',
+                  api_name: 'Ekart Surface',
+                },
+                price_info: { sub_total: 86, cod_charge: 0, total: 101.48 },
+              },
             ],
           },
         })
@@ -283,7 +306,18 @@ const main = async () => {
     mock.failNextWarehouseCreateAsDuplicate()
     const firstQuote = await expressFly.expressFlyQuote(quoteParams)
     assert.equal(firstQuote.orderId, 'order-1')
-    assert.equal(firstQuote.rates.length, 1)
+    assert.equal(firstQuote.rates.length, 4)
+    assert.deepEqual(
+      firstQuote.rates.map((rate: any) => rate.courier_info.api_name),
+      ['Xpressbees Surface', 'DTDC Surface', 'Delhivery Surface', 'Ekart Surface'],
+    )
+    assert.deepEqual(
+      firstQuote.rates.map((rate: any) => rate.temp_rate_id),
+      ['temp-rate-1', 'temp-rate-dtdc', 'temp-rate-delhivery', 'temp-rate-ekart'],
+    )
+    assert.equal(firstQuote.rates[1].courier_info.logistic_id, 'logistic-dtdc')
+    assert.equal(firstQuote.rates[2].courier_info.logistic_id, 'logistic-delhivery')
+    assert.match(firstQuote.rates[3].courier_info.logistic_id, /^name:[a-f0-9]{16}$/)
 
     const repeatedQuote = await expressFly.expressFlyQuote(quoteParams)
     assert.equal(repeatedQuote.orderId, 'order-1')

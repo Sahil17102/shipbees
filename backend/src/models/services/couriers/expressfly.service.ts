@@ -75,6 +75,59 @@ const makeProviderWalletError = (params: {
 const trim = (value: unknown) => String(value ?? '').trim()
 const firstText = (...values: unknown[]) => values.map(trim).find(Boolean) || ''
 
+const expressFlyServiceFallbackId = (name: string) =>
+  name
+    ? `name:${createHash('sha256').update(name.toLowerCase()).digest('hex').slice(0, 16)}`
+    : ''
+
+export const normalizeExpressFlyRate = (rate: any) => {
+  const courier = rate?.courier_info || rate?.courierInfo || {}
+  const serviceName = firstText(
+    courier?.api_name,
+    courier?.apiName,
+    courier?.logistic_name,
+    courier?.logisticName,
+    courier?.courier_name,
+    courier?.courierName,
+    rate?.api_name,
+    rate?.apiName,
+    rate?.logistic_name,
+    rate?.logisticName,
+    rate?.courier_name,
+    rate?.courierName,
+  )
+  const serviceId = firstText(
+    courier?.logistic_id,
+    courier?.logisticId,
+    courier?.courier_id,
+    courier?.courierId,
+    courier?._id,
+    rate?.logistic_id,
+    rate?.logisticId,
+    rate?.courier_id,
+    rate?.courierId,
+    expressFlyServiceFallbackId(serviceName),
+  )
+  const tempRateId = firstText(rate?.temp_rate_id, rate?.tempRateId)
+
+  return {
+    ...rate,
+    temp_rate_id: tempRateId,
+    courier_info: {
+      ...courier,
+      logistic_id: serviceId,
+      api_name: serviceName,
+      logistic_name: firstText(
+        courier?.logistic_name,
+        courier?.logisticName,
+        rate?.logistic_name,
+        rate?.logisticName,
+        serviceName,
+      ),
+    },
+  }
+}
+
 const normalizeCourierServiceControls = (metadata: unknown): ExpressFlyCourierServiceControl[] => {
   const rows = (metadata as any)?.[EXPRESSFLY_COURIER_SERVICES_METADATA_KEY]
   if (!Array.isArray(rows)) return []
@@ -118,11 +171,12 @@ const saveExpressFlyCourierServices = async (services: ExpressFlyCourierServiceC
 }
 
 export const syncExpressFlyCourierServices = async (rates: any[]) => {
+  const normalizedRates = rates.map(normalizeExpressFlyRate)
   const existing = await getExpressFlyCourierServices()
   const byId = new Map(existing.map((service) => [service.externalId, service]))
   const now = new Date().toISOString()
 
-  for (const rate of rates) {
+  for (const rate of normalizedRates) {
     const externalId = trim(rate?.courier_info?.logistic_id)
     if (!externalId) continue
     const current = byId.get(externalId)
@@ -146,7 +200,9 @@ export const syncExpressFlyCourierServices = async (rates: any[]) => {
   const enabledIds = new Set(
     services.filter((service) => service.isEnabled).map((service) => service.externalId),
   )
-  return rates.filter((rate) => enabledIds.has(trim(rate?.courier_info?.logistic_id)))
+  return normalizedRates.filter((rate) =>
+    enabledIds.has(trim(rate?.courier_info?.logistic_id)),
+  )
 }
 
 export const updateExpressFlyCourierServiceStatus = async (
@@ -608,7 +664,9 @@ export const expressFlyUpdateOrder = async (orderId: string, params: any) => {
 
 export const expressFlyGetRates = async (orderId: string) => {
   const response: any = await request('GET', `/orders/get-rates/${encodeURIComponent(orderId)}`)
-  const rates = Array.isArray(response?.data?.rates) ? response.data.rates : []
+  const rates = Array.isArray(response?.data?.rates)
+    ? response.data.rates.map(normalizeExpressFlyRate)
+    : []
   return { response, rates }
 }
 
