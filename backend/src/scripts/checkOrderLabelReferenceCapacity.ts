@@ -11,9 +11,13 @@ const run = async () => {
     throw new Error('DATABASE_URL is required to verify order label reference capacity')
   }
 
+  const databaseUrl = new URL(process.env.DATABASE_URL)
+  const isLocalDatabase = ['127.0.0.1', 'localhost', '::1'].includes(databaseUrl.hostname)
+  const requiresSsl = !isLocalDatabase && databaseUrl.searchParams.get('sslmode') !== 'disable'
+
   const client = new Client({
     connectionString: process.env.DATABASE_URL,
-    ssl: { rejectUnauthorized: false },
+    ssl: requiresSsl ? { rejectUnauthorized: false } : false,
   })
 
   try {

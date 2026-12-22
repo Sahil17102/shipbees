@@ -18,6 +18,7 @@ if (url === String(process.env.DATABASE_URL || '').trim()) {
 }
 
 const schema = `manual_booking_test_${randomUUID().replace(/-/g, '')}`
+const rollbackSchema = `manual_booking_rollback_${randomUUID().replace(/-/g, '')}`
 const migrationPath = resolve(process.cwd(), 'migrations/features/20261222_001_manual_international_booking.sql')
 const rollbackPath = resolve(process.cwd(), 'migrations/rollback/20261222_001_manual_international_booking.rollback.sql')
 
@@ -111,9 +112,31 @@ const run = async () => {
 
   const rollbackSql = await readFile(rollbackPath, 'utf8')
   await assert.rejects(() => main.query(rollbackSql), /Refusing destructive schema rollback/)
-  console.log('Manual international database checks passed: cross-table AWB concurrency, wallet row locking/floor, persistent idempotency, four-eyes and append-only audit protections.')
+  await main.query('rollback')
+
+  await main.query(`create schema ${rollbackSchema}`)
+  await main.query(`set search_path to ${rollbackSchema}, public`)
+  await main.query(`
+    create table users(id uuid primary key);
+    create table wallet_transactions(id uuid primary key);
+    create table b2c_orders(id uuid primary key, awb_number text);
+    create table b2b_orders(id uuid primary key, awb_number text);
+  `)
+  await main.query(await readFile(migrationPath, 'utf8'))
+  await main.query(rollbackSql)
+  const rollbackState = await main.query<{ feature_table: string | null; registry_table: string | null }>(`
+    select
+      to_regclass('shipbees_manual_international_bookings')::text feature_table,
+      to_regclass('shipbees_awb_registry')::text registry_table
+  `)
+  assert.equal(rollbackState.rows[0].feature_table, null, 'empty feature schema must roll back')
+  assert.equal(rollbackState.rows[0].registry_table, 'shipbees_awb_registry', 'AWB registry must survive schema rollback')
+  await main.query(`set search_path to ${schema}, public`)
+
+  console.log('Manual international database checks passed: cross-table AWB concurrency, wallet row locking/floor, persistent idempotency, four-eyes, append-only audit protections, rollback refusal and empty-schema rollback.')
   } finally {
     await main.query('rollback').catch(() => undefined)
+    await main.query(`drop schema if exists ${rollbackSchema} cascade`).catch(() => undefined)
     await main.query(`drop schema if exists ${schema} cascade`).catch(() => undefined)
     await main.end()
   }

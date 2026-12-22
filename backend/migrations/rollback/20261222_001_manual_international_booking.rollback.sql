@@ -24,19 +24,19 @@ BEGIN
 END $$;
 
 DO $$ BEGIN
-  IF to_regclass('public.shipbees_manual_international_bookings') IS NOT NULL THEN
+  IF to_regclass('shipbees_manual_international_bookings') IS NOT NULL THEN
     DROP TRIGGER IF EXISTS shipbees_manual_intl_four_eyes ON shipbees_manual_international_bookings;
   END IF;
 END $$;
 DROP FUNCTION IF EXISTS shipbees_enforce_manual_intl_four_eyes();
 DO $$ BEGIN
-  IF to_regclass('public.shipbees_manual_international_audit_logs') IS NOT NULL THEN
+  IF to_regclass('shipbees_manual_international_audit_logs') IS NOT NULL THEN
     DROP TRIGGER IF EXISTS shipbees_manual_intl_audit_append_only ON shipbees_manual_international_audit_logs;
   END IF;
 END $$;
 DROP FUNCTION IF EXISTS shipbees_reject_manual_intl_audit_mutation();
 DO $$ BEGIN
-  IF to_regclass('public.shipbees_external_international_awbs') IS NOT NULL THEN
+  IF to_regclass('shipbees_external_international_awbs') IS NOT NULL THEN
     DROP TRIGGER IF EXISTS shipbees_manual_awb_registry ON shipbees_external_international_awbs;
   END IF;
 END $$;
