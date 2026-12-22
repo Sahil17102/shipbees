@@ -137,6 +137,16 @@ export const attachExternalInternationalAwb = async (bookingId: string, input: a
   const service = clean(input.service, 50)
   const awb = clean(input.awb, 100).toUpperCase()
   const normalizedAwb = normalizeExternalAwb(awb)
+  let customsDeclaration: Record<string, string> = {}
+  if (input.customsDeclaration) {
+    try {
+      const parsed = typeof input.customsDeclaration === 'string' ? JSON.parse(input.customsDeclaration) : input.customsDeclaration
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('invalid declaration')
+      customsDeclaration = Object.fromEntries(['csbType', 'exportReason', 'format', 'documentType', 'documentNumber'].map((key) => [key, clean(parsed[key], 200)]))
+    } catch {
+      throw new HttpError(400, 'Customs declaration must be valid JSON')
+    }
+  }
   if (!SUPPORTED_MANUAL_INTERNATIONAL_PROVIDERS.includes(provider)) throw new HttpError(400, 'Provider is not on the verified international tracking allowlist')
   if (!service || normalizedAwb.length < 6) throw new HttpError(400, 'Service and a valid genuine AWB are required')
   let trackingUrl: string | null
@@ -146,6 +156,9 @@ export const attachExternalInternationalAwb = async (bookingId: string, input: a
   if (!['pending_admin_review', 'awb_attached'].includes(booking.status)) throw new HttpError(409, 'Booking is not ready for AWB attachment')
   const [currentOrder] = await db.select().from(b2c_orders).where(eq(b2c_orders.id, booking.orderId)).limit(1)
   if (!currentOrder || createManualInternationalShipmentHash(currentOrder) !== booking.shipmentSnapshotHash) throw new HttpError(409, 'Shipment details changed after submission; request seller correction and resubmission before attaching an AWB')
+  const orderInternationalDetails = (currentOrder.international_details || {}) as Record<string, unknown>
+  const orderBusinessType = String(orderInternationalDetails.businessType || orderInternationalDetails.business_type || '').toUpperCase()
+  if (Object.values(customsDeclaration).some(Boolean) && orderBusinessType !== 'C2C') throw new HttpError(400, 'C2C customs declarations are allowed only for shipments explicitly classified as C2C')
   if (await duplicateAwbExists(db, normalizedAwb, bookingId)) throw new HttpError(409, 'AWB is already mapped to another shipment')
   const uploaded = await uploadBufferToR2({ buffer: file!.buffer, filename: `${normalizedAwb}.pdf`, contentType: 'application/pdf', userId: booking.sellerId, uploadId: `${bookingId}-${randomUUID()}`, folderKey: 'manual-international-labels', cacheControl: 'private, no-store' })
   try {
@@ -162,7 +175,7 @@ export const attachExternalInternationalAwb = async (bookingId: string, input: a
         await tx.update(manualInternationalLabelObjects).set({ state: 'replaced', replacedByKey: uploaded.key, updatedAt: new Date() }).where(eq(manualInternationalLabelObjects.objectKey, existing.labelKey))
       }
       await tx.update(manualInternationalBookings).set({ status: 'awb_attached', freightAmount: null, gstPercent: null, gstAmount: null, totalAmount: null, financialApprovedAt: null, financialApprovedBy: null, updatedAt: new Date() }).where(eq(manualInternationalBookings.id, bookingId))
-      await audit(tx, bookingId, existing ? 'external_awb_replaced' : 'external_awb_attached', context, { fromStatus: booking.status, toStatus: 'awb_attached', metadata: { provider, service, awbLast4: normalizedAwb.slice(-4), labelVerified: true, financialApprovalInvalidated: Boolean(existing), trackingDomain: trackingUrl ? new URL(trackingUrl).hostname : null } })
+      await audit(tx, bookingId, existing ? 'external_awb_replaced' : 'external_awb_attached', context, { fromStatus: booking.status, toStatus: 'awb_attached', metadata: { provider, service, awbLast4: normalizedAwb.slice(-4), labelVerified: true, financialApprovalInvalidated: Boolean(existing), trackingDomain: trackingUrl ? new URL(trackingUrl).hostname : null, customsDeclaration } })
       return mapping
     })
   } catch (error) {

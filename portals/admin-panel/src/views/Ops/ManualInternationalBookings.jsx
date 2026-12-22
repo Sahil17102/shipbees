@@ -56,6 +56,79 @@ const blankAwb = {
   label: null,
 };
 
+const copyableValue = (value) => String(value ?? "").trim();
+const getC2CFields = (detail) => {
+  const order = detail?.order || {};
+  const pickup = order.pickup_details || {};
+  const international = order.international_details || {};
+  const products = Array.isArray(order.products) ? order.products : [];
+  const firstProduct = products[0] || {};
+  return [
+    ["Business Type", international.businessType || international.business_type || ""],
+    ["Origin", pickup.city || ""],
+    ["Origin code", international.originName || international.origin_code || pickup.origin_name || ""],
+    ["Shipper / company", order.buyer_name || pickup.warehouse_name || ""],
+    ["Shipper contact", pickup.name || ""],
+    ["Shipper address 1", pickup.address || order.address_line_1 || ""],
+    ["Shipper address 2", pickup.address_2 || order.address_line_2 || ""],
+    ["Shipper pincode", pickup.pincode || ""],
+    ["Shipper city", pickup.city || ""],
+    ["Shipper state", pickup.state || ""],
+    ["Shipper telephone", pickup.phone || ""],
+    ["Shipper mobile", pickup.phone || ""],
+    ["Shipper email", pickup.email || ""],
+    ["Shipper document type", international.shipperDocumentType || international.documentType || ""],
+    ["Shipper document number", international.shipperDocumentNumber || international.documentNumber || ""],
+    ["Destination", order.country || ""],
+    ["Destination code", international.destinationCode || ""],
+    ["Consignee / company", order.buyer_name || ""],
+    ["Consignee contact", order.consignee_contact_name || order.buyer_name || ""],
+    ["Consignee address 1", order.address || order.address_line_1 || ""],
+    ["Consignee address 2", order.address_locality || order.address_line_2 || ""],
+    ["Consignee pincode", order.pincode || ""],
+    ["Consignee city", order.city || ""],
+    ["Consignee state", order.state || ""],
+    ["Consignee telephone", order.consignee_telephone || order.buyer_phone || ""],
+    ["Consignee mobile", order.buyer_phone || ""],
+    ["Consignee email", order.buyer_email || ""],
+    ["Vendor", international.vendorName || "FEDERAL EXPRESS CORPORATION"],
+    ["Vendor code", international.vendorCode || "FDX"],
+    ["Service", international.serviceName || "INTERNATIONAL PRIORITY"],
+    ["Product", international.productName || "OTHER PACKAGE"],
+    ["Product code", international.productCode || "SPX"],
+    ["Shipment value", order.order_amount || order.invoice_amount || ""],
+    ["Currency", order.currency || "INR"],
+    ["Pieces", order.pieces || products.reduce((sum, item) => sum + Number(item.quantity || item.qty || 1), 0) || ""],
+    ["Actual weight (kg)", order.weight || ""],
+    ["Length (cm)", order.length || ""],
+    ["Breadth (cm)", order.breadth || ""],
+    ["Height (cm)", order.height || ""],
+    ["Commercial", "No (C2C personal shipment)"],
+    ["Self invoice", "No"],
+    ["Payment type", order.order_type || ""],
+    ["Reference no.", order.order_number || ""],
+    ["Content", order.content || products.map((item) => item.productName || item.name).filter(Boolean).join(", ")],
+    ["Instruction", order.instruction || ""],
+    ["Invoice no.", order.invoice_number || ""],
+    ["Invoice date", order.invoice_date || ""],
+    ["HSN code", firstProduct.hsnCode || firstProduct.hsn || ""],
+    ["Quantity", firstProduct.quantity || firstProduct.qty || ""],
+    ["Rate", firstProduct.price || ""],
+  ].map(([label, value]) => [label, copyableValue(value)]);
+};
+
+const formatC2CSummary = (fields, customs = {}) => [
+  "ShipBees · ICL C2C Copy Booking Details",
+  ...fields.map(([label, value]) => `${label}: ${value}`),
+  "",
+  "Manual customs declaration (verify in ICL before entry)",
+  `CSB Type: ${copyableValue(customs.csbType)}`,
+  `Export Reason: ${copyableValue(customs.exportReason)}`,
+  `Format: ${copyableValue(customs.format)}`,
+  `Document Type: ${copyableValue(customs.documentType)}`,
+  `Document Number: ${copyableValue(customs.documentNumber)}`,
+].join("\n");
+
 export default function ManualInternationalBookings() {
   const toast = useToast();
   const drawer = useDisclosure();
@@ -82,6 +155,13 @@ export default function ManualInternationalBookings() {
   const [detail, setDetail] = useState(null);
   const [reason, setReason] = useState("");
   const [awb, setAwb] = useState(blankAwb);
+  const [customs, setCustoms] = useState({
+    csbType: "",
+    exportReason: "",
+    format: "",
+    documentType: "",
+    documentNumber: "",
+  });
   const [finance, setFinance] = useState({
     freightAmount: "",
     gstPercent: "18",
@@ -109,12 +189,30 @@ export default function ManualInternationalBookings() {
   useEffect(() => {
     void load();
   }, [load]);
-  const open = async (id) => {
+  const open = async (id, copyAfterLoad = false) => {
     setBusy(true);
     try {
-      setDetail(await getManualInternationalBooking(id));
+      const nextDetail = await getManualInternationalBooking(id);
+      setDetail(nextDetail);
       setReason("");
       setAwb(blankAwb);
+      const nextCustoms = {
+        csbType: nextDetail?.order?.international_details?.csbType || "",
+        exportReason: nextDetail?.order?.international_details?.exportReason || "",
+        format: nextDetail?.order?.international_details?.format || "",
+        documentType: nextDetail?.order?.international_details?.documentType || "",
+        documentNumber: nextDetail?.order?.international_details?.documentNumber || "",
+      };
+      setCustoms(nextCustoms);
+      if (copyAfterLoad) {
+        const businessType = String(nextDetail?.order?.international_details?.businessType || nextDetail?.order?.international_details?.business_type || "").toUpperCase();
+        if (businessType !== "C2C") {
+          toast({ status: "warning", title: "Copy details is available only for explicit C2C requests" });
+        } else {
+          await navigator.clipboard.writeText(formatC2CSummary(getC2CFields(nextDetail), nextCustoms));
+          toast({ status: "success", title: "C2C booking details copied" });
+        }
+      }
       drawer.onOpen();
     } catch (e) {
       toast({
@@ -143,6 +241,24 @@ export default function ManualInternationalBookings() {
   };
   const b = detail?.booking;
   const mapping = detail?.mapping;
+  const c2cFields = detail ? getC2CFields(detail) : [];
+  const isC2C = String(detail?.order?.international_details?.businessType || detail?.order?.international_details?.business_type || "").toUpperCase() === "C2C";
+  const copyText = async (value, label) => {
+    try {
+      await navigator.clipboard.writeText(copyableValue(value));
+      toast({ status: "success", title: `${label} copied` });
+    } catch (e) {
+      toast({ status: "error", title: "Clipboard access was unavailable" });
+    }
+  };
+  const copySummary = async () => {
+    try {
+      await navigator.clipboard.writeText(formatC2CSummary(c2cFields, customs));
+      toast({ status: "success", title: "Complete C2C booking summary copied" });
+    } catch (e) {
+      toast({ status: "error", title: "Clipboard access was unavailable" });
+    }
+  };
   const total = (
     Number(finance.freightAmount || 0) *
     (1 + Number(finance.gstPercent || 0) / 100)
@@ -230,9 +346,18 @@ export default function ManualInternationalBookings() {
                   </Text>
                 </Box>
               </Grid>
-              <Button mt={4} width="100%" onClick={() => open(row.booking.id)}>
-                Review request
-              </Button>
+              <HStack mt={4} width="100%">
+                <Button flex="1" onClick={() => open(row.booking.id)}>
+                  Review request
+                </Button>
+                <Button
+                  flex="1"
+                  variant="outline"
+                  onClick={() => open(row.booking.id, true)}
+                >
+                  Copy booking details
+                </Button>
+              </HStack>
             </Box>
           ))}
         </SimpleGrid>
@@ -284,6 +409,48 @@ export default function ManualInternationalBookings() {
                     <Text>{b.sellerNote}</Text>
                   </Box>
                 )}
+                <Box borderWidth="1px" borderColor={isC2C ? "purple.200" : "orange.200"} borderRadius="lg" p={4} bg={isC2C ? "purple.50" : "orange.50"}>
+                  <Flex justify="space-between" align="center" gap={3} wrap="wrap" mb={3}>
+                    <Box>
+                      <Text fontWeight="800">ICL C2C Copy Booking Details</Text>
+                      <Text fontSize="sm" color="gray.600">
+                        {isC2C ? "Copy these values into the authorized ICL C2C AWB Entry form. No ICL automation is performed." : "This helper is restricted to requests explicitly classified as C2C."}
+                      </Text>
+                    </Box>
+                    {isC2C && (
+                      <HStack>
+                        <Button size="sm" onClick={copySummary}>Copy complete summary</Button>
+                        <Button size="sm" variant="outline" as="a" href="https://app.iclindia.com/" target="_blank" rel="noreferrer">
+                          Open official ICL dashboard
+                        </Button>
+                      </HStack>
+                    )}
+                  </Flex>
+                  {isC2C && (
+                    <Stack spacing={3}>
+                      <SimpleGrid columns={{ base: 1, md: 2 }} spacing={2}>
+                        {c2cFields.map(([label, value]) => (
+                          <HStack key={label} align="stretch">
+                            <Input value={value} isReadOnly bg="white" aria-label={label} />
+                            <Button size="sm" onClick={() => copyText(value, label)} isDisabled={!value}>Copy</Button>
+                          </HStack>
+                        ))}
+                      </SimpleGrid>
+                      <Divider />
+                      <Text fontWeight="700">Manual customs declaration</Text>
+                      <Text fontSize="sm" color="gray.600">
+                        Enter and verify these values in ICL before attaching the externally generated AWB. They are recorded in the ShipBees audit event only; they are not sent to ICL.
+                      </Text>
+                      <SimpleGrid columns={{ base: 1, md: 2 }} spacing={3}>
+                        <FormControl><FormLabel>CSB Type</FormLabel><Input value={customs.csbType} onChange={(e) => setCustoms({ ...customs, csbType: e.target.value })} placeholder="e.g. CSB4" /></FormControl>
+                        <FormControl><FormLabel>Export Reason</FormLabel><Input value={customs.exportReason} onChange={(e) => setCustoms({ ...customs, exportReason: e.target.value })} placeholder="Verify in ICL" /></FormControl>
+                        <FormControl><FormLabel>Format</FormLabel><Input value={customs.format} onChange={(e) => setCustoms({ ...customs, format: e.target.value })} placeholder="e.g. C2C" /></FormControl>
+                        <FormControl><FormLabel>Document Type</FormLabel><Input value={customs.documentType} onChange={(e) => setCustoms({ ...customs, documentType: e.target.value })} placeholder="e.g. Aadhaar Number" /></FormControl>
+                        <FormControl><FormLabel>Document Number</FormLabel><Input value={customs.documentNumber} onChange={(e) => setCustoms({ ...customs, documentNumber: e.target.value })} /></FormControl>
+                      </SimpleGrid>
+                    </Stack>
+                  )}
+                </Box>
                 <Divider />
                 {canOperate &&
                   ["pending_admin_review", "needs_correction"].includes(
@@ -406,7 +573,7 @@ export default function ManualInternationalBookings() {
                         isDisabled={!awb.label || !awb.awb || !awb.service}
                         onClick={() =>
                           act(
-                            () => attachManualInternationalAwb(b.id, awb),
+                            () => attachManualInternationalAwb(b.id, { ...awb, customsDeclaration: JSON.stringify(customs) }),
                             "AWB and label verified"
                           )
                         }
