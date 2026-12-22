@@ -182,6 +182,7 @@ const dashRoutes = [
         name: 'International Requests',
         icon: <IconWorld />,
         permission: 'internationalManualBookings',
+        permissionAny: ['internationalManualBookings', 'internationalManualFinance'],
         component: () => (<AdminRoute><ManualInternationalBookings /></AdminRoute>),
         layout: '/admin',
       },

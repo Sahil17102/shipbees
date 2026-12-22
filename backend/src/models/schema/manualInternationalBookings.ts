@@ -1,5 +1,6 @@
 import {
   index,
+  integer,
   jsonb,
   numeric,
   pgTable,
@@ -20,6 +21,7 @@ export const manualInternationalBookings = pgTable(
     orderId: uuid('order_id').notNull().references(() => b2c_orders.id, { onDelete: 'restrict' }),
     sellerId: uuid('seller_id').notNull().references(() => users.id, { onDelete: 'restrict' }),
     submittedBy: uuid('submitted_by').references(() => users.id, { onDelete: 'set null' }),
+    shipmentSnapshotHash: varchar('shipment_snapshot_hash', { length: 64 }).notNull(),
     status: varchar('status', { length: 40 }).notNull().default('pending_admin_review'),
     sellerNote: text('seller_note'),
     adminReason: text('admin_reason'),
@@ -59,6 +61,25 @@ export const externalInternationalAwbs = pgTable(
   (table) => ({
     bookingUnique: uniqueIndex('shipbees_external_intl_awb_booking_unique').on(table.bookingId),
     awbUnique: uniqueIndex('shipbees_external_intl_awb_unique').on(table.normalizedAwb),
+  }),
+)
+
+export const manualInternationalLabelObjects = pgTable(
+  'shipbees_manual_international_label_objects',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    bookingId: uuid('booking_id').notNull().references(() => manualInternationalBookings.id, { onDelete: 'restrict' }),
+    objectKey: text('object_key').notNull(),
+    state: varchar('state', { length: 20 }).notNull(),
+    replacedByKey: text('replaced_by_key'),
+    cleanupAttempts: integer('cleanup_attempts').notNull().default(0),
+    cleanupError: text('cleanup_error'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => ({
+    objectUnique: uniqueIndex('shipbees_manual_intl_label_object_unique').on(table.objectKey),
+    cleanupIdx: index('shipbees_manual_intl_label_cleanup_idx').on(table.state, table.updatedAt),
   }),
 )
 

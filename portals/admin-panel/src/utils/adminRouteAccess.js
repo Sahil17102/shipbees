@@ -38,6 +38,9 @@ export const filterAdminRoutes = (routes, session) => {
       if (!module) return null
       if (!route.permission && session.scopeType !== 'all') return null
       if (route.fullScopeOnly && session.scopeType !== 'all') return null
+      if (route.permissionAny) {
+        return route.permissionAny.some((candidate) => hasAdminAccess(session, candidate, route.permissionLevel || 'view')) ? route : null
+      }
       return hasAdminAccess(session, module, route.permissionLevel || 'view') ? route : null
     })
     .filter(Boolean)

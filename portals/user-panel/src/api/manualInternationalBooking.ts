@@ -8,3 +8,6 @@ export const submitManualInternationalBooking = async (orderId: string, note: st
 
 export const getManualInternationalLabel = async (id: string) =>
   (await api.get(`/orders/international/manual-bookings/${id}/label`)).data.data
+
+export const cancelManualInternationalBooking = async (id: string, reason: string) =>
+  (await api.post(`/orders/international/manual-bookings/${id}/cancel`, { reason })).data.data

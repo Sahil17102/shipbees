@@ -70,6 +70,7 @@ const PERMISSION_MODULES = [
   ['support', 'Support'],
   ['manualCouriers', 'Manual couriers'],
   ['internationalManualBookings', 'Manual international bookings'],
+  ['internationalManualFinance', 'Manual international finance'],
   ['shipping', 'Shipping configuration'],
   ['disputes', 'Weight disputes'],
   ['franchise', 'Franchise management'],

@@ -97,6 +97,7 @@ export const resolveAdminAccess = async (userId: string): Promise<AdminAccessCon
 
 export const inferAdminModule = (baseUrl: string, path: string) => {
   const source = `${baseUrl}${path}`.toLowerCase()
+  if (source.includes('/manual-international-bookings') && (source.includes('/approve-financials') || source.includes('/confirm'))) return 'internationalManualFinance'
   if (source.includes('/manual-international-bookings')) return 'internationalManualBookings'
   if (source.includes('/manual-couriers')) return 'manualCouriers'
   if (source.includes('/weight-reconciliation')) return 'disputes'

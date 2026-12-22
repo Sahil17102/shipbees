@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { assertPdfLabel, calculateSellerCharge, normalizeExternalAwb, SUPPORTED_MANUAL_INTERNATIONAL_PROVIDERS, validateOfficialTrackingUrl } from '../utils/manualInternationalBooking'
+import { assertManualInternationalTransition, assertPdfLabel, calculateSellerCharge, createManualInternationalShipmentHash, MANUAL_LABEL_URL_EXPIRY_SECONDS, normalizeExternalAwb, SUPPORTED_MANUAL_INTERNATIONAL_PROVIDERS, validateOfficialTrackingUrl } from '../utils/manualInternationalBooking'
 
 const expectThrow = (run: () => unknown, contains: string) => {
   assert.throws(run, (error: any) => String(error?.message).includes(contains))
@@ -37,11 +37,21 @@ const run = async () => {
   expectThrow(() => validateOfficialTrackingUrl('fedex', 'https://fedex.com.evil.example/track'), 'verified official')
   expectThrow(() => validateOfficialTrackingUrl('dhl', 'http://dhl.com/track'), 'HTTPS')
   assert.deepEqual(SUPPORTED_MANUAL_INTERNATIONAL_PROVIDERS, ['icl', 'fedex', 'dhl', 'ups'])
-  assert.doesNotThrow(() => assertPdfLabel({ buffer: Buffer.from('%PDF-1.7 mocked label'), mimetype: 'application/pdf', size: 21 }))
+  assert.equal(MANUAL_LABEL_URL_EXPIRY_SECONDS, 300, 'manual label URLs must expire within five minutes')
+  const mockPdf = Buffer.from('%PDF-1.7\n1 0 obj<<>>endobj\n%%EOF')
+  assert.doesNotThrow(() => assertPdfLabel({ buffer: mockPdf, mimetype: 'application/pdf', size: mockPdf.length }))
   expectThrow(() => assertPdfLabel({ buffer: Buffer.from('not-pdf'), mimetype: 'application/pdf' }), 'valid PDF')
+  expectThrow(() => assertPdfLabel({ buffer: Buffer.from('%PDF-1.7 truncated'), mimetype: 'application/pdf' }), 'incomplete')
+  assert.doesNotThrow(() => assertManualInternationalTransition('pending_admin_review', 'cancelled'))
+  assert.doesNotThrow(() => assertManualInternationalTransition('cancelled', 'pending_admin_review'))
+  expectThrow(() => assertManualInternationalTransition('confirmed', 'cancelled'), 'Invalid manual booking transition')
+  assert.equal(createManualInternationalShipmentHash({ buyer_name: 'A', products: [{ price: 1, name: 'x' }] }), createManualInternationalShipmentHash({ products: [{ name: 'x', price: 1 }], buyer_name: 'A' }))
+  assert.notEqual(createManualInternationalShipmentHash({ buyer_name: 'A' }), createManualInternationalShipmentHash({ buyer_name: 'B' }))
 
   const staff = { userId: 'u', actorType: 'staff' as const, staffId: 's', roleId: 'r', roleCode: 'ops', roleName: 'Ops', scopeType: 'all' as const, permissions: { internationalManualBookings: 'operate' as const } }
   assert.equal(inferAdminModule('/api/admin/manual-international-bookings', '/1'), 'internationalManualBookings')
+  assert.equal(inferAdminModule('/api/admin/manual-international-bookings', '/1/approve-financials'), 'internationalManualFinance')
+  assert.equal(inferAdminModule('/api/admin/manual-international-bookings', '/1/confirm'), 'internationalManualFinance')
   assert.equal(inferRequiredLevel('POST', '/api/admin/manual-international-bookings', '/1/confirm'), 'approve')
   assert.equal(hasAdminPermission(staff, 'internationalManualBookings', 'operate'), true)
   assert.equal(hasAdminPermission(staff, 'internationalManualBookings', 'approve'), false)

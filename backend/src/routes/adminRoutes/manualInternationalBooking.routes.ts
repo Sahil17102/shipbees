@@ -1,6 +1,7 @@
 import { Router } from 'express'
 import multer from 'multer'
 import {
+  cancelAdminManualInternationalBookingController,
   approveManualInternationalFinancialsController,
   attachManualInternationalAwbController,
   confirmManualInternationalBookingController,
@@ -26,4 +27,5 @@ router.post('/:id/reject', rejectManualInternationalBookingController)
 router.post('/:id/attach-awb', labelUpload.single('label'), attachManualInternationalAwbController)
 router.post('/:id/approve-financials', approveManualInternationalFinancialsController)
 router.post('/:id/confirm', confirmManualInternationalBookingController)
+router.post('/:id/cancel', cancelAdminManualInternationalBookingController)
 export default router

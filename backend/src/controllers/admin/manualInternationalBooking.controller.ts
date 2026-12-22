@@ -1,5 +1,6 @@
 import { Response } from 'express'
 import {
+  cancelManualInternationalBooking,
   approveManualInternationalFinancials,
   attachExternalInternationalAwb,
   confirmManualInternationalBooking,
@@ -40,5 +41,9 @@ export const approveManualInternationalFinancialsController = async (req: any, r
 }
 export const confirmManualInternationalBookingController = async (req: any, res: Response) => {
   try { return res.json({ success: true, data: await confirmManualInternationalBooking(req.params.id, req.get('idempotency-key') || req.body?.idempotencyKey, context(req)) }) }
+  catch (error) { return sendError(res, error) }
+}
+export const cancelAdminManualInternationalBookingController = async (req: any, res: Response) => {
+  try { return res.json({ success: true, data: await cancelManualInternationalBooking(req.params.id, req.body?.reason, context(req)) }) }
   catch (error) { return sendError(res, error) }
 }

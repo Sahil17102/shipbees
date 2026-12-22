@@ -1,5 +1,6 @@
 import { Response } from 'express'
 import {
+  cancelManualInternationalBooking,
   getManualInternationalBooking,
   getSellerManualInternationalLabel,
   listSellerManualInternationalBookings,
@@ -25,6 +26,11 @@ export const submitManualInternationalBookingController = async (req: any, res: 
     const data = await submitManualInternationalBooking(sellerId(req), String(req.body?.orderId || ''), req.body?.note, context(req))
     return res.status(201).json({ success: true, data })
   } catch (error) { return sendError(res, error) }
+}
+
+export const cancelSellerManualInternationalBookingController = async (req: any, res: Response) => {
+  try { return res.json({ success: true, data: await cancelManualInternationalBooking(req.params.id, req.body?.reason, context(req), sellerId(req)) }) }
+  catch (error) { return sendError(res, error) }
 }
 
 export const listSellerManualInternationalBookingsController = async (req: any, res: Response) => {

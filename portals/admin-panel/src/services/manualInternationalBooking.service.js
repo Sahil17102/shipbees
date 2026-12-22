@@ -5,6 +5,7 @@ export const listManualInternationalBookings = async (params = {}) => (await api
 export const getManualInternationalBooking = async (id) => (await api.get(`${base}/${id}`)).data.data
 export const requestManualInternationalCorrection = async (id, reason) => (await api.post(`${base}/${id}/correction`, { reason })).data.data
 export const rejectManualInternationalBooking = async (id, reason) => (await api.post(`${base}/${id}/reject`, { reason })).data.data
+export const cancelManualInternationalBooking = async (id, reason) => (await api.post(`${base}/${id}/cancel`, { reason })).data.data
 export const attachManualInternationalAwb = async (id, values) => {
   const body = new FormData()
   Object.entries(values).forEach(([key, value]) => value != null && body.append(key, value))

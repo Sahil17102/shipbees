@@ -35,7 +35,7 @@ assert.deepEqual(topupLookup.awbNumbers, [])
 assert.deepEqual(topupLookup.orderIds, [])
 
 const adminWalletSource = fs.readFileSync(
-  path.resolve(process.cwd(), '../admin-dashboard/src/views/Wallets/AdminWallets.jsx'),
+  path.resolve(process.cwd(), '../portals/admin-panel/src/views/Wallets/AdminWallets.jsx'),
   'utf8',
 )
 
