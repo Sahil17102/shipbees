@@ -28,9 +28,11 @@ const expectError = (fn: () => unknown, fragment: string) => {
 
 assert.equal(normalizeIclBusinessType('B2C', false), 'B2C')
 assert.equal(normalizeIclBusinessType('B2B', false), 'B2B')
+assert.equal(normalizeIclBusinessType('C2C', false), 'C2C')
 expectError(() => normalizeIclBusinessType('Commercial', true), 'Unsupported ICL business type')
 expectError(() => normalizeIclBusinessType('', true), 'Select B2B explicitly')
 expectError(() => normalizeIclBusinessType('B2C', true), 'cannot be marked as Commercial')
+expectError(() => normalizeIclBusinessType('C2C', true), 'cannot be marked as Commercial')
 
 assert.deepEqual(ICL_DASHBOARD_CSB_TYPES, ['CSB4', 'CSB5', 'COMMERCIAL'])
 assert.deepEqual(ICL_DASHBOARD_GIFT_VALUES, ['SALE', 'Commercial', 'Samples not for sale'])
@@ -74,7 +76,7 @@ expectError(() => validateIclDashboardSelection({
 }), 'CSB type')
 
 assert.equal(ICL_INTERNATIONAL_MAPPING_VERIFIED, false)
-for (const businessType of ['B2C', 'B2B'] as const) {
+for (const businessType of ['C2C', 'B2C', 'B2B'] as const) {
   expectError(() => validateIclBusinessFields({
     businessType,
     csbType: businessType === 'B2C' ? 'CSB4' : 'CSB5',

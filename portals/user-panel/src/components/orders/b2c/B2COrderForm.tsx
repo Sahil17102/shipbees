@@ -129,6 +129,7 @@ export type B2CFormData = {
   zone?: string
   zoneId?: string
   internationalBusinessType?: string
+  internationalOriginName?: string
   internationalCourierName?: string
   internationalServiceType?: string
   internationalCsbType?: string
@@ -203,6 +204,7 @@ export default function B2COrderFormSteps({
       // validate the selected category; it must not be silently converted to
       // commercial B2B/CSB-V just because FedEx is selected.
       internationalBusinessType: shipmentScope === 'international' ? 'B2C' : undefined,
+      internationalOriginName: '',
       internationalCommercial: false,
       // ICL dashboard labels are not API enums until verified.  Do not hide a
       // provider mapping behind a CSB/PDF default.
@@ -470,9 +472,11 @@ export default function B2COrderFormSteps({
       pickup_date: data.pickupDate,
       pickup_time: data.pickupTime,
       international_business_type: data.internationalBusinessType as
+        | 'C2C'
         | 'B2C'
         | 'B2B'
         | undefined,
+      international_origin_name: data.internationalOriginName,
       international_commercial: data.internationalBusinessType === 'B2B',
       international_service_type: data.internationalServiceType,
       international_csb_type: data.internationalCsbType,
@@ -664,9 +668,11 @@ export default function B2COrderFormSteps({
         courier_partner: data.courierPartner,
         courier_option_key: data.courierOptionKey,
         international_business_type: data.internationalBusinessType as
+          | 'C2C'
           | 'B2C'
           | 'B2B'
           | undefined,
+        international_origin_name: data.internationalOriginName,
         international_commercial: data.internationalBusinessType === 'B2B',
         international_service_type: data.internationalServiceType,
         international_csb_type: data.internationalCsbType,

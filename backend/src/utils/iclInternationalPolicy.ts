@@ -1,4 +1,6 @@
-export type IclBusinessType = 'B2C' | 'B2B'
+// C2C is a dashboard-supported personal-shipment classification. It is kept
+// distinct from B2C/B2B and is never coerced into either commercial type.
+export type IclBusinessType = 'C2C' | 'B2C' | 'B2B'
 
 export type IclShipperDocumentType = 'GSTIN (Normal)' | 'IEC CERTIFICATE' | 'PAN Number'
 
@@ -63,6 +65,7 @@ export const ICL_DASHBOARD_KYC_UPLOAD_TYPES = [
 export const ICL_INTERNATIONAL_MAPPING_VERIFIED = false
 
 const BUSINESS_TYPE_ALIASES: Record<string, IclBusinessType> = {
+  C2C: 'C2C',
   B2C: 'B2C',
   B2B: 'B2B',
 }
@@ -85,7 +88,7 @@ export const normalizeIclBusinessType = (
   const mapped = BUSINESS_TYPE_ALIASES[normalized]
   const commercial = commercialFlag === true || String(commercialFlag).toLowerCase() === 'true'
 
-  if (mapped === 'B2C' && commercial) {
+  if ((mapped === 'B2C' || mapped === 'C2C') && commercial) {
     throw new Error('ICL business type B2C cannot be marked as Commercial.')
   }
   if (mapped) return mapped

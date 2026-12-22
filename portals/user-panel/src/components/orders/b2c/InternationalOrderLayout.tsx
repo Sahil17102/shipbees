@@ -288,6 +288,7 @@ export default function InternationalOrderLayout({
               control={control}
               render={({ field }) => (
                 <TextField {...field} select fullWidth size="small" label="Business Type" value={field.value || ''} sx={compactFieldSx}>
+                  <MenuItem value="C2C">C2C (personal shipment)</MenuItem>
                   <MenuItem value="B2C">B2C</MenuItem>
                   <MenuItem value="B2B">B2B</MenuItem>
                 </TextField>
@@ -414,6 +415,25 @@ export default function InternationalOrderLayout({
                 )}
               />
               <TextField fullWidth disabled size="small" label="Product" value="DOX / NON-DOX" sx={compactFieldSx} />
+              <Controller
+                name="internationalOriginName"
+                control={control}
+                rules={{ required: 'Enter the verified ICL origin code' }}
+                render={({ field, fieldState }) => (
+                  <TextField
+                    {...field}
+                    fullWidth
+                    required
+                    size="small"
+                    label="ICL origin code"
+                    placeholder="e.g. JAI"
+                    value={field.value || ''}
+                    error={!!fieldState.error}
+                    helperText={fieldState.error?.message || 'Use the origin code assigned by ICL for this pickup.'}
+                    sx={compactFieldSx}
+                  />
+                )}
+              />
               <Grid container spacing={0.65}>
                 <Grid size={8}>
                   <TextField fullWidth disabled size="small" label="Shipment Value" value={totalOrderValue.toFixed(2)} sx={compactFieldSx} />

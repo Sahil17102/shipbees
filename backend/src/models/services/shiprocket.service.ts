@@ -6534,7 +6534,8 @@ export interface ShipmentParams {
   selected_rate_card_id?: string
   selected_max_slab_weight?: number
   courier_option_key?: string
-  international_business_type?: 'B2C' | 'B2B' | string
+  international_business_type?: 'C2C' | 'B2C' | 'B2B' | string
+  international_origin_name?: string
   international_commercial?: boolean
   international_service_type?: string
   international_csb_type?: string
@@ -9675,9 +9676,15 @@ export const createB2CShipmentService = async (
       )
       const iclVendorCode = getIclVendorCodeForCourier(selectedInternationalCourier)
       const iclVendorName = getIclVendorDisplayName(iclVendorCode)
+      const originName = String(
+        params.international_origin_name || params.pickup?.origin_name || params.pickup?.warehouse_code || '',
+      ).trim().toUpperCase()
+      if (!originName) {
+        throw new HttpError(400, 'International booking requires the verified ICL origin code (for example JAI).')
+      }
       const iclPayload = {
         CustomerRefNo: params.order_number,
-        OriginName: 'IN',
+        OriginName: originName,
         DestinationName: destinationCode,
         ShipperName: params.company?.name || params.pickup?.warehouse_name || params.pickup?.name,
         ShipperContact: params.pickup?.name || params.company?.name || 'Shipper',

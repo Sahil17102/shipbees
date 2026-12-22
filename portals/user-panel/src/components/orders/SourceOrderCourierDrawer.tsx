@@ -208,7 +208,11 @@ const buildDefaultValues = (order: Record<string, any> | null): B2CFormData => {
     city: order?.city || '',
     state: order?.state || '',
     country: order?.country || 'India',
-    internationalBusinessType: isInternational ? 'Commercial' : internationalDetails.businessType || undefined,
+    // Preserve the source shipment category; never turn an international C2C
+    // or B2C shipment into the dashboard's display-only "Commercial" label.
+    internationalBusinessType: isInternational
+      ? (internationalDetails.businessType || 'B2C')
+      : internationalDetails.businessType || undefined,
     internationalServiceType: internationalDetails.serviceType || undefined,
     internationalCommercial: isInternational,
     internationalCsbType: isInternational ? 'CSB5' : internationalDetails.csbType || 'CSB4',
@@ -445,7 +449,7 @@ export default function SourceOrderCourierDrawer({
         zone_id: data.zoneId,
         chargedWeight: data.chargeableWeight ?? undefined,
         volumetricWeight: data.volumetricWeight ?? undefined,
-        international_business_type: data.internationalBusinessType as 'B2C' | 'B2B' | undefined,
+        international_business_type: data.internationalBusinessType as 'C2C' | 'B2C' | 'B2B' | undefined,
         international_commercial: data.internationalBusinessType === 'B2B',
         international_service_type: data.internationalServiceType,
         international_csb_type: data.internationalCsbType,
