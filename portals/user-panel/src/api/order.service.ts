@@ -90,6 +90,7 @@ export interface CreateShipmentParams {
   chargedWeight?: number | null
   volumetricWeight?: number | null
   courier_option_key?: string
+  international_origin_name?: string
   international_service_type?: string
   international_csb_type?: string
   international_invoice_format?: string
@@ -98,7 +99,7 @@ export interface CreateShipmentParams {
   invoice_date?: string
   export_reason?: string
   /** International customs/business classification selected in the order form. */
-  international_business_type?: 'B2C' | 'B2B'
+  international_business_type?: 'B2C' | 'B2B' | 'C2C'
   international_commercial?: boolean
   amazon_request_token?: string
   amazon_rate_id?: string

@@ -6614,6 +6614,10 @@ export interface ShipmentParams {
     email?: string
     gst_number?: string
     pan_number?: string
+    // Optional ICL-origin metadata supplied by international booking flows.
+    // These fields are read only when present and do not alter domestic payloads.
+    origin_name?: string
+    warehouse_code?: string
     kyc_document_type?: string
     kyc_document_number?: string
     pickup_date?: string
