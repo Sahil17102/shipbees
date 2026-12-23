@@ -64,6 +64,7 @@ import {
   MdCancel,
   MdContentCopy,
   MdDownload,
+  MdEdit,
   MdKeyboardReturn,
   MdLocalOffer,
   MdLocalShipping,
@@ -1335,6 +1336,9 @@ const B2COrdersList = () => {
         const isCancelled = ['cancelled', 'canceled'].includes(
           String(row.order_status || '').trim().toLowerCase(),
         )
+        const canEditDraft =
+          String(row.order_status || '').trim().toLowerCase() === 'draft' &&
+          !String(row.awb_number || '').trim()
         const isDocumentReady = isDocumentGenerationReady(row)
         const isLabelGenerating = documentGenerationRef === `${row.id}-label`
         const isInvoiceGenerating = documentGenerationRef === `${row.id}-invoice`
@@ -1435,6 +1439,15 @@ const B2COrdersList = () => {
                 icon: <MdVisibility />,
                 label: 'View Details',
                 onClick: () => handleViewDetails(row),
+              })}
+              {canEditDraft && renderActionItem({
+                key: 'edit-draft',
+                icon: <MdEdit />,
+                label: 'Edit Draft',
+                onClick: () => navigate(
+                  `/orders/create?type=b2c&scope=${String(row.shipment_scope || 'domestic').toLowerCase() === 'international' ? 'international' : 'domestic'}`,
+                  { state: { editDraftOrderId: String(row.id), editDraftOrder: row } },
+                ),
               })}
               {renderActionItem({
                 key: 'clone-order',

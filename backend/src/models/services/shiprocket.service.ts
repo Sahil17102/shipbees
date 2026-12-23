@@ -46,6 +46,7 @@ import {
 } from '../../utils/delhiveryCourier'
 import { getAmazonOrderLabelReference } from '../../utils/orderLabels'
 import { assertOrderItemsHaveValidHsn } from '../../utils/orderItemHsn'
+import { assertEditableInternationalDraft, resolveInternationalDraftClassification } from '../../utils/internationalDraftPolicy'
 import { buildDelhiveryLtlShipmentDetailsPayload } from '../../utils/delhiveryLtlPayload'
 import { parseDelhiveryTrackingTimestamp } from '../../utils/delhiveryTrackingTime'
 import { getBucketName } from '../../utils/functions'
@@ -6543,6 +6544,7 @@ export interface ShipmentParams {
   invoice_number?: string
   invoice_date?: string
   export_reason?: string
+  international_form_details?: Record<string, unknown>
   amazon_request_token?: string
   amazon_rate_id?: string
   amazon_service_id?: string
@@ -6715,9 +6717,21 @@ type ExistingB2COrderBookingOptions = {
 export const createB2COrderDraftService = async (params: ShipmentParams, userId: string) => {
   await requireMerchantOrderReadiness(userId, { requireMinimumWalletBalance: false })
   assertOrderItemsHaveValidHsn(params.order_items)
+  let classification: ReturnType<typeof resolveInternationalDraftClassification>
+  try {
+    classification = resolveInternationalDraftClassification(
+      params.shipment_scope,
+      params.international_business_type,
+      params.international_commercial,
+    )
+  } catch (error: any) {
+    throw new HttpError(400, String(error?.message || 'Invalid international shipment classification.'))
+  }
 
   const draftParams = {
     ...params,
+    international_business_type: classification.businessType ?? undefined,
+    international_commercial: classification.commercial,
     order_date: parseShipmentDate(params.order_date),
     invoice_date: params.invoice_date
       ? normalizeShipmentDateInput(params.invoice_date)
@@ -6753,6 +6767,112 @@ export const createB2COrderDraftService = async (params: ShipmentParams, userId:
       selectedMaxSlabWeight: params.selected_max_slab_weight ?? undefined,
     }),
   )
+}
+
+// Update only an unbooked draft owned by the authenticated seller. This is
+// intentionally separate from booking/update paths so a draft edit can never
+// mutate a confirmed shipment or touch a wallet/provider.
+export const updateB2COrderDraftService = async (
+  orderId: string,
+  params: ShipmentParams,
+  userId: string,
+) => {
+  await requireMerchantOrderReadiness(userId, { requireMinimumWalletBalance: false })
+  assertOrderItemsHaveValidHsn(params.order_items)
+
+  const id = String(orderId || '').trim()
+  if (!id) throw new HttpError(400, 'Draft order ID is required.')
+
+  let classification: ReturnType<typeof resolveInternationalDraftClassification>
+  try {
+    classification = resolveInternationalDraftClassification(
+      params.shipment_scope,
+      params.international_business_type,
+      params.international_commercial,
+    )
+  } catch (error: any) {
+    throw new HttpError(400, String(error?.message || 'Invalid international shipment classification.'))
+  }
+  const businessType = classification.businessType
+
+  const [existing] = await db
+    .select({ id: b2c_orders.id, orderNumber: b2c_orders.order_number, status: b2c_orders.order_status, awbNumber: b2c_orders.awb_number })
+    .from(b2c_orders)
+    .where(and(eq(b2c_orders.id, id), eq(b2c_orders.user_id, userId)))
+    .limit(1)
+  if (!existing) throw new HttpError(404, 'Draft order not found.')
+  try {
+    assertEditableInternationalDraft(existing.status, existing.awbNumber)
+  } catch (error: any) {
+    throw new HttpError(409, String(error?.message || 'This draft is no longer editable.'))
+  }
+
+  const scope = String(params.shipment_scope || 'domestic').toLowerCase() === 'international'
+    ? 'international'
+    : 'domestic'
+  const pickupDetails: Record<string, any> = params.pickup && typeof params.pickup === 'object'
+    ? params.pickup as Record<string, any>
+    : {}
+  const rtoDetails = params.rto && typeof params.rto === 'object' ? params.rto : null
+  const [updated] = await db
+    .update(b2c_orders)
+    .set({
+      order_date: normalizeShipmentDateInput(params.order_date),
+      shipment_scope: scope,
+      international_details: scope === 'international'
+        ? {
+            businessType,
+            commercial: classification.commercial,
+            originName: params.international_origin_name ?? pickupDetails.origin_name ?? pickupDetails.warehouse_code ?? null,
+            serviceType: params.international_service_type ?? null,
+            csbType: params.international_csb_type ?? null,
+            invoiceFormat: params.international_invoice_format ?? null,
+            invoiceTerms: params.invoice_terms ?? null,
+            invoiceNumber: params.invoice_number ?? null,
+            invoiceDate: params.invoice_date ?? null,
+            exportReason: params.export_reason ?? null,
+            formDetails: params.international_form_details ?? {},
+          }
+        : null,
+      order_amount: Number(params.order_amount ?? 0),
+      buyer_name: params.consignee?.name ?? '',
+      buyer_phone: params.consignee?.phone ?? '',
+      buyer_email: params.consignee?.email || null,
+      address: params.consignee?.address ?? '',
+      address_line_1: params.consignee?.address_line_1 ?? params.consignee?.address ?? null,
+      address_line_2: params.consignee?.address_line_2 ?? params.consignee?.address_2 ?? null,
+      address_landmark: params.consignee?.landmark ?? null,
+      address_locality: params.consignee?.locality ?? null,
+      city: params.consignee?.city ?? '',
+      state: params.consignee?.state ?? '',
+      country: params.consignee?.country || 'India',
+      pincode: params.consignee?.pincode ?? '',
+      products: Array.isArray(params.order_items) ? params.order_items : [],
+      weight: Number(params.package_weight ?? 0),
+      length: Number(params.package_length ?? 0),
+      breadth: Number(params.package_breadth ?? 0),
+      height: Number(params.package_height ?? 0),
+      order_type: params.payment_type || 'prepaid',
+      prepaid_amount: Number(params.prepaid_amount ?? 0),
+      shipping_charges: Number(params.shipping_charges ?? 0),
+      transaction_fee: Number(params.transaction_fee ?? 0),
+      gift_wrap: Number(params.gift_wrap ?? 0),
+      discount: Number(params.discount ?? 0),
+      pickup_location_id: params.pickup_location_id ?? pickupDetails.warehouse_name ?? null,
+      pickup_details: pickupDetails as any,
+      rto_details: rtoDetails,
+      is_rto_different: params.is_rto_different === 'yes',
+      invoice_number: params.invoice_number ?? null,
+      invoice_date: params.invoice_date ?? null,
+      updated_at: new Date(),
+    })
+    .where(and(eq(b2c_orders.id, id), eq(b2c_orders.user_id, userId), eq(b2c_orders.order_status, 'draft'), isNull(b2c_orders.awb_number)))
+    .returning({ id: b2c_orders.id, order_number: b2c_orders.order_number, order_status: b2c_orders.order_status })
+
+  if (!updated) {
+    throw new HttpError(409, 'This draft is no longer editable. Refresh the order list and try again.')
+  }
+  return updated
 }
 
 export async function createB2COrder({
@@ -6906,6 +7026,8 @@ export async function createB2COrder({
           String(params.shipment_scope || '').toLowerCase() === 'international'
             ? {
                 businessType: params.international_business_type ?? null,
+                commercial: params.international_commercial === true || params.international_business_type === 'B2B',
+                originName: params.international_origin_name ?? params.pickup?.origin_name ?? params.pickup?.warehouse_code ?? null,
                 serviceType: params.international_service_type ?? null,
                 csbType: params.international_csb_type ?? null,
                 invoiceFormat: params.international_invoice_format ?? null,
@@ -6913,6 +7035,7 @@ export async function createB2COrder({
                 invoiceNumber: params.invoice_number ?? null,
                 invoiceDate: params.invoice_date ?? null,
                 exportReason: params.export_reason ?? null,
+            formDetails: params.international_form_details ?? {},
               }
             : null,
         order_amount: orderAmount,

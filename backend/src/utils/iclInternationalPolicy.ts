@@ -1,4 +1,4 @@
-export type IclBusinessType = 'B2C' | 'B2B'
+export type IclBusinessType = 'C2C' | 'B2C' | 'B2B'
 
 export type IclShipperDocumentType = 'GSTIN (Normal)' | 'IEC CERTIFICATE' | 'PAN Number'
 
@@ -63,6 +63,7 @@ export const ICL_DASHBOARD_KYC_UPLOAD_TYPES = [
 export const ICL_INTERNATIONAL_MAPPING_VERIFIED = false
 
 const BUSINESS_TYPE_ALIASES: Record<string, IclBusinessType> = {
+  C2C: 'C2C',
   B2C: 'B2C',
   B2B: 'B2B',
 }
@@ -85,14 +86,16 @@ export const normalizeIclBusinessType = (
   const mapped = BUSINESS_TYPE_ALIASES[normalized]
   const commercial = commercialFlag === true || String(commercialFlag).toLowerCase() === 'true'
 
-  if (mapped === 'B2C' && commercial) {
-    throw new Error('ICL business type B2C cannot be marked as Commercial.')
+  if ((mapped === 'B2C' || mapped === 'C2C') && commercial) {
+    throw new Error(`ICL business type ${mapped} cannot be marked as Commercial.`)
   }
   if (mapped) return mapped
   if (!normalized && commercial) {
     throw new Error('Select B2B explicitly; the legacy Commercial flag cannot change the shipment business type.')
   }
-  if (!normalized) return 'B2C'
+  if (!normalized) {
+    throw new Error('Select the international business type explicitly; B2C must not be assumed.')
+  }
   throw new Error(`Unsupported ICL business type: ${value}`)
 }
 

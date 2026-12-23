@@ -117,6 +117,8 @@ export interface B2COrder {
   totalAmount: string
   order_number: string
   order_date: string
+  shipment_scope?: 'domestic' | 'international' | string
+  international_details?: Record<string, unknown> | string | null
   order_amount: number
   order_id?: string | null
 

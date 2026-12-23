@@ -29,6 +29,7 @@ import { SelectCourierForm } from '../SelectCourierForm'
 import PackageDetailsForm from './PackageDetailsForm'
 import PackageDimensionsForm from './PackageDimensionsForm'
 import InternationalOrderLayout from './InternationalOrderLayout'
+import { buildB2CDraftFormValues } from '../orderCloneUtils'
 
 type ShipmentScope = 'domestic' | 'international'
 
@@ -52,6 +53,7 @@ export type Product = {
 }
 
 export type B2CFormData = {
+  shipmentScope?: ShipmentScope
   buyerName: string
   buyerPhone: string
   buyerEmail: string
@@ -202,7 +204,9 @@ export default function B2COrderFormSteps({
       // Preserve the actual international order category. The backend will
       // validate the selected category; it must not be silently converted to
       // commercial B2B/CSB-V just because FedEx is selected.
-      internationalBusinessType: shipmentScope === 'international' ? 'B2C' : undefined,
+      shipmentScope,
+      internationalBusinessType: undefined,
+      internationalOriginName: '',
       internationalCommercial: false,
       // ICL dashboard labels are not API enums until verified.  Do not hide a
       // provider mapping behind a CSB/PDF default.
@@ -237,8 +241,13 @@ export default function B2COrderFormSteps({
         cloneOrder?: Partial<B2CFormData>
         cloneMode?: 'clone' | 'reship'
         sourceOrderNumber?: string
+        editDraftOrderId?: string
+        editDraftOrder?: Record<string, any>
       }
     | null
+  const editDraftOrderId = cloneState?.editDraftOrderId
+  const editDraftOrder = cloneState?.editDraftOrder
+  const isEditingDraft = Boolean(editDraftOrderId && editDraftOrder)
 
   useEffect(() => {
     if (shipmentScope === 'domestic') {
@@ -252,6 +261,14 @@ export default function B2COrderFormSteps({
   }, [getValues, setValue, shipmentScope])
 
   useEffect(() => {
+    if (editDraftOrderId && editDraftOrder) {
+      reset({
+        ...getValues(),
+        ...buildB2CDraftFormValues(editDraftOrder),
+        shipmentScope,
+      })
+      return
+    }
     if (!cloneState?.cloneOrder) return
     reset({
       products: [{ productName: '', price: 0, quantity: 1, hsnCode: '' }],
@@ -274,6 +291,7 @@ export default function B2COrderFormSteps({
       pickupTime: defaultPickupSlot.pickupTime,
       selectedMaxSlabWeight: null,
       ...cloneState.cloneOrder,
+        shipmentScope,
       orderType:
         shipmentScope === 'international'
           ? 'prepaid'
@@ -283,7 +301,7 @@ export default function B2COrderFormSteps({
       orderId: `ORD-${Date.now()}`,
       orderDate: new Date().toISOString().slice(0, 10),
     })
-  }, [cloneState?.cloneOrder, defaultPickupSlot.pickupDate, defaultPickupSlot.pickupTime, reset, shipmentScope])
+  }, [cloneState?.cloneOrder, editDraftOrderId, editDraftOrder, defaultPickupSlot.pickupDate, defaultPickupSlot.pickupTime, getValues, reset, shipmentScope])
 
   // Ensure orderType is valid based on payment options
   useEffect(() => {
@@ -394,6 +412,11 @@ export default function B2COrderFormSteps({
     if (!(await trigger(draftFields))) return
 
     const data = getValues()
+    const currentScope = data.shipmentScope || shipmentScope
+    if (currentScope === 'international' && !['C2C', 'B2C', 'B2B'].includes(String(data.internationalBusinessType || '').trim().toUpperCase())) {
+      toast.open({ message: 'Select the international business type before saving the draft.', severity: 'error' })
+      return
+    }
     const normalizedOrderId = String(data.orderId || '').trim()
     if (!normalizedOrderId) {
       methods.setError('orderId', { type: 'manual', message: 'Order ID is required' })
@@ -402,7 +425,7 @@ export default function B2COrderFormSteps({
 
     const payload: CreateShipmentParams = {
       order_number: normalizedOrderId,
-      shipment_scope: shipmentScope,
+      shipment_scope: currentScope,
       payment_type: data.orderType,
       order_amount: productTotalWithTax,
       order_date: data.orderDate,
@@ -469,11 +492,12 @@ export default function B2COrderFormSteps({
       })),
       pickup_date: data.pickupDate,
       pickup_time: data.pickupTime,
-      international_business_type: data.internationalBusinessType as
+      international_business_type: currentScope === 'international' ? data.internationalBusinessType as
+        | 'C2C'
         | 'B2C'
-        | 'B2B'
-        | undefined,
-      international_commercial: data.internationalBusinessType === 'B2B',
+        | 'B2B' : undefined,
+      international_origin_name: data.internationalOriginName,
+      international_commercial: currentScope === 'international' ? data.internationalBusinessType === 'B2B' : undefined,
       international_service_type: data.internationalServiceType,
       international_csb_type: data.internationalCsbType,
       international_invoice_format: data.internationalInvoiceFormat,
@@ -481,9 +505,20 @@ export default function B2COrderFormSteps({
       invoice_number: data.invoiceNumber,
       invoice_date: data.invoiceDate,
       export_reason: data.exportReason,
+      international_form_details: {
+        selfInvoice: data.internationalSelfInvoice === true,
+        consigneeContactName: data.consigneeContactName || '',
+        consigneeTelephone: data.consigneeTelephone || '',
+        consigneeIecNumber: data.consigneeIecNumber || '',
+        consigneeDocumentType: data.consigneeDocumentType || '',
+        consigneeDocumentNumber: data.consigneeDocumentNumber || '',
+        shipmentReference: data.shipmentReference || '',
+        shipmentContent: data.shipmentContent || '',
+        shipmentInstruction: data.shipmentInstruction || '',
+      },
     }
 
-    saveDraftMutation.mutate(payload, {
+    saveDraftMutation.mutate({ data: payload, orderId: editDraftOrderId }, {
       onSuccess: () => {
         if (location.pathname === '/orders/create') {
           navigate('/orders/list?status=draft')
@@ -593,7 +628,7 @@ export default function B2COrderFormSteps({
 
       const payload: CreateShipmentParams = {
         order_number: normalizedOrderId,
-        shipment_scope: shipmentScope,
+        shipment_scope: data.shipmentScope || shipmentScope,
         payment_type: shipmentPaymentType,
         order_amount: productTotalWithTax,
         order_date: data?.orderDate,
@@ -663,11 +698,12 @@ export default function B2COrderFormSteps({
         courier_id: Number(data.courierPartnerId),
         courier_partner: data.courierPartner,
         courier_option_key: data.courierOptionKey,
-        international_business_type: data.internationalBusinessType as
+        international_business_type: (data.shipmentScope || shipmentScope) === 'international' ? data.internationalBusinessType as
+          | 'C2C'
           | 'B2C'
-          | 'B2B'
-          | undefined,
-        international_commercial: data.internationalBusinessType === 'B2B',
+          | 'B2B' : undefined,
+        international_origin_name: data.internationalOriginName,
+        international_commercial: (data.shipmentScope || shipmentScope) === 'international' ? data.internationalBusinessType === 'B2B' : undefined,
         international_service_type: data.internationalServiceType,
         international_csb_type: data.internationalCsbType,
         international_invoice_format: data.internationalInvoiceFormat,
@@ -675,6 +711,17 @@ export default function B2COrderFormSteps({
         invoice_number: data.invoiceNumber,
         invoice_date: data.invoiceDate,
         export_reason: data.exportReason,
+        international_form_details: {
+          selfInvoice: data.internationalSelfInvoice === true,
+          consigneeContactName: data.consigneeContactName || '',
+          consigneeTelephone: data.consigneeTelephone || '',
+          consigneeIecNumber: data.consigneeIecNumber || '',
+          consigneeDocumentType: data.consigneeDocumentType || '',
+          consigneeDocumentNumber: data.consigneeDocumentNumber || '',
+          shipmentReference: data.shipmentReference || '',
+          shipmentContent: data.shipmentContent || '',
+          shipmentInstruction: data.shipmentInstruction || '',
+        },
         amazon_request_token: amazonRequestToken,
         amazon_rate_id: amazonRateId,
         amazon_service_id: amazonServiceId,
@@ -737,6 +784,10 @@ export default function B2COrderFormSteps({
 
       const baseValid = await trigger(step1Fields)
       if (!baseValid) return false
+      if (shipmentScope === 'international' && !['C2C', 'B2C', 'B2B'].includes(String(watch('internationalBusinessType') || '').trim().toUpperCase())) {
+        toast.open({ message: 'Select C2C, B2C or B2B before continuing with this international shipment.', severity: 'error' })
+        return false
+      }
 
       const pincode = watch('pincode')
 
@@ -817,7 +868,11 @@ export default function B2COrderFormSteps({
           boxShadow: `0 12px 30px ${alpha(ACCENT, 0.08)}`,
         }}
       >
-        {cloneState?.cloneOrder && (
+        {isEditingDraft ? (
+          <Alert severity="info" sx={{ borderRadius: 2, py: 0.5 }}>
+            Editing draft {cloneState?.editDraftOrder?.order_number || ''}. Save changes to update this same order; confirmed or booked shipments cannot be edited here.
+          </Alert>
+        ) : cloneState?.cloneOrder ? (
           <Alert
             severity={cloneState.cloneMode === 'reship' ? 'warning' : 'info'}
             sx={{ borderRadius: 2, py: 0.5 }}
@@ -826,7 +881,7 @@ export default function B2COrderFormSteps({
               ? `Reshipping ${cloneState.sourceOrderNumber || 'the selected order'}. Select a courier and book a fresh shipment.`
               : `Cloning ${cloneState.sourceOrderNumber || 'the selected order'}. Review the copied details before booking.`}
           </Alert>
-        )}
+        ) : null}
         <Stack direction="row" sx={{ flex: 1, minHeight: 0, gap: 0 }}>
           {/* Main Form Content */}
           <Box
@@ -1494,7 +1549,7 @@ export default function B2COrderFormSteps({
                   <Button
                     type="button" // ✅ no accidental submit
                     variant="contained"
-                    onClick={nextStep}
+                    onClick={isEditingDraft ? saveDraft : nextStep}
                     disabled={saveDraftMutation.isPending || createShipmentMutation.isPending}
                     size="small"
                     sx={{
@@ -1503,14 +1558,14 @@ export default function B2COrderFormSteps({
                       background: ACCENT,
                     }}
                   >
-                    Next
+                    {isEditingDraft ? 'Save Changes' : 'Next'}
                   </Button>
                 ) : (
                   <Button
                     type="button" // ✅ prevent browser reload
                     variant="contained"
                     color="primary"
-                    onClick={handleSubmit(onSubmit)} // ✅ react-hook-form submit
+                    onClick={isEditingDraft ? saveDraft : handleSubmit(onSubmit)} // Draft edits must not create a second order.
                     loading={createShipmentMutation?.isPending}
                     disabled={saveDraftMutation.isPending}
                     size="small"
@@ -1520,7 +1575,7 @@ export default function B2COrderFormSteps({
                       background: ACCENT,
                     }}
                   >
-                    Create & Book Order
+                    {isEditingDraft ? 'Save Changes' : 'Create & Book Order'}
                   </Button>
                 )}
               </Stack>

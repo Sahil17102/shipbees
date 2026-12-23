@@ -28,9 +28,12 @@ const expectError = (fn: () => unknown, fragment: string) => {
 
 assert.equal(normalizeIclBusinessType('B2C', false), 'B2C')
 assert.equal(normalizeIclBusinessType('B2B', false), 'B2B')
+assert.equal(normalizeIclBusinessType('C2C', false), 'C2C')
 expectError(() => normalizeIclBusinessType('Commercial', true), 'Unsupported ICL business type')
 expectError(() => normalizeIclBusinessType('', true), 'Select B2B explicitly')
+expectError(() => normalizeIclBusinessType('', false), 'must not be assumed')
 expectError(() => normalizeIclBusinessType('B2C', true), 'cannot be marked as Commercial')
+expectError(() => normalizeIclBusinessType('C2C', true), 'C2C cannot be marked as Commercial')
 
 assert.deepEqual(ICL_DASHBOARD_CSB_TYPES, ['CSB4', 'CSB5', 'COMMERCIAL'])
 assert.deepEqual(ICL_DASHBOARD_GIFT_VALUES, ['SALE', 'Commercial', 'Samples not for sale'])

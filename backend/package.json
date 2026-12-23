@@ -20,6 +20,7 @@
     "check:shadowfax-marketplace-live": "node -r ts-node/register src/scripts/checkShadowfaxMarketplaceLive.ts",
     "check:indiapost-apis": "tsx src/scripts/checkIndiaPostApis.ts",
     "check:booking-wallet-gst": "tsx src/scripts/checkBookingWalletGstDebit.ts",
+    "check:international-draft-policy": "tsx src/scripts/checkInternationalDraftPolicy.ts",
     "check:cod-amount-guard": "tsx src/scripts/checkCodAmountGuard.ts",
     "check:cod-remittance-accounting": "tsx src/scripts/checkCodRemittanceAccounting.ts",
     "check:wallet-awb-link": "tsx src/scripts/checkWalletTransactionAwbLink.ts",
