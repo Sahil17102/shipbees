@@ -21,6 +21,7 @@
     "check:indiapost-apis": "tsx src/scripts/checkIndiaPostApis.ts",
     "check:booking-wallet-gst": "tsx src/scripts/checkBookingWalletGstDebit.ts",
     "check:manual-international-booking": "tsx src/scripts/checkManualInternationalBooking.ts",
+    "check:international-draft-policy": "tsx src/scripts/checkInternationalDraftPolicy.ts",
     "check:manual-international-database": "tsx src/scripts/checkManualInternationalBookingDatabase.ts",
     "check:cod-amount-guard": "tsx src/scripts/checkCodAmountGuard.ts",
     "check:cod-remittance-accounting": "tsx src/scripts/checkCodRemittanceAccounting.ts",

@@ -134,8 +134,8 @@ export const buildB2CCloneFormValues = (order: Record<string, any>): Partial<B2C
       Number(order?.gift_wrap ?? 0) -
       Number(order?.discount ?? 0) -
       prepaidAmount,
-    pickupDate: defaultPickupSlot.pickupDate,
-    pickupTime: defaultPickupSlot.pickupTime,
+    pickupDate: String(pickupDetails?.pickup_date || pickupDetails?.pickupDate || defaultPickupSlot.pickupDate),
+    pickupTime: String(pickupDetails?.pickup_time || pickupDetails?.pickupTime || defaultPickupSlot.pickupTime),
     pickupLocationId: String(order?.pickup_location_id || pickupDetails?.id || ''),
     pickupLocationName: pickupDetails?.warehouse_name || pickupDetails?.name || '',
     pickupAddress: pickupDetails?.address || '',
@@ -164,6 +164,49 @@ export const buildB2CCloneFormValues = (order: Record<string, any>): Partial<B2C
     chargeableWeight: null,
     volumetricWeight: null,
     slabs: null,
+  }
+}
+
+/** Restore a stored draft without changing its identity or international classification. */
+export const buildB2CDraftFormValues = (order: Record<string, any>): Partial<B2CFormData> => {
+  const clonedValues = buildB2CCloneFormValues(order)
+  const internationalDetails = normalizeObject(order?.international_details)
+  const internationalFormDetails = normalizeObject(internationalDetails.formDetails)
+  const pickupDetails = normalizeObject(order?.pickup_details)
+  const businessType = String(internationalDetails.businessType || '').trim().toUpperCase()
+
+  return {
+    ...clonedValues,
+    shipmentScope: String(order?.shipment_scope || '').toLowerCase() === 'international' ? 'international' : 'domestic',
+    orderId: String(order?.order_number || ''),
+    orderDate: String(order?.order_date || new Date().toISOString()).slice(0, 10),
+    orderType: String(order?.order_type || '').toLowerCase() === 'cod' ? 'cod' : 'prepaid',
+    prepaidAmount: Number(order?.prepaid_amount ?? 0),
+    internationalBusinessType: String(order?.shipment_scope || '').toLowerCase() === 'international'
+      ? (businessType || undefined)
+      : undefined,
+    internationalCommercial: businessType === 'B2B',
+    internationalSelfInvoice: internationalFormDetails.selfInvoice === true,
+    internationalOriginName: String(
+      internationalDetails.originName || pickupDetails.origin_name || pickupDetails.warehouse_code || '',
+    ),
+    internationalServiceType: String(internationalDetails.serviceType || ''),
+    internationalCsbType: String(internationalDetails.csbType || ''),
+    internationalInvoiceFormat: String(internationalDetails.invoiceFormat || ''),
+    invoiceTerms: String(internationalDetails.invoiceTerms || ''),
+    invoiceNumber: String(internationalDetails.invoiceNumber || order?.invoice_number || ''),
+    invoiceDate: String(internationalDetails.invoiceDate || order?.invoice_date || '').slice(0, 10),
+    exportReason: String(internationalDetails.exportReason || ''),
+    consigneeContactName: String(internationalFormDetails.consigneeContactName || ''),
+    consigneeTelephone: String(internationalFormDetails.consigneeTelephone || ''),
+    consigneeIecNumber: String(internationalFormDetails.consigneeIecNumber || ''),
+    consigneeDocumentType: String(internationalFormDetails.consigneeDocumentType || ''),
+    consigneeDocumentNumber: String(internationalFormDetails.consigneeDocumentNumber || ''),
+    shipmentReference: String(internationalFormDetails.shipmentReference || ''),
+    shipmentContent: String(internationalFormDetails.shipmentContent || ''),
+    shipmentInstruction: String(internationalFormDetails.shipmentInstruction || ''),
+    senderKycDocumentType: String(pickupDetails.kyc_document_type || ''),
+    senderKycDocumentNumber: String(pickupDetails.kyc_document_number || ''),
   }
 }
 

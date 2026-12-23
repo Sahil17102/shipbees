@@ -98,6 +98,7 @@ export interface CreateShipmentParams {
   invoice_number?: string
   invoice_date?: string
   export_reason?: string
+  international_form_details?: Record<string, unknown>
   /** International customs/business classification selected in the order form. */
   international_business_type?: 'B2C' | 'B2B' | 'C2C'
   international_commercial?: boolean
@@ -146,6 +147,18 @@ export const saveB2COrderDraft = async (
     console.error('Error saving B2C order draft:', error.response?.data || error.message)
     throw error
   }
+}
+
+export const updateB2COrderDraft = async (
+  orderId: string,
+  data: CreateShipmentParams,
+): Promise<CreateShipmentResponse> => {
+  const res = await axiosInstance.patch<CreateShipmentResponse>(
+    `/orders/b2c/${encodeURIComponent(orderId)}/draft`,
+    data,
+    { timeout: 60000 },
+  )
+  return res.data
 }
 
 export const bookExistingB2COrderCourier = async (

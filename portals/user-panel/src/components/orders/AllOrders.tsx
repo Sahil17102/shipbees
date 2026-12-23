@@ -33,6 +33,7 @@ import {
   MdCancel,
   MdContentCopy,
   MdDownload,
+  MdEdit,
   MdKeyboardReturn,
   MdLocalOffer,
   MdLocalShipping,
@@ -1092,6 +1093,7 @@ const AllOrders = () => {
     const hasAnyDocument =
       hasDocument(row, 'label') || hasDocument(row, 'invoice') || hasDocument(row, 'manifest')
     const showB2CActions = isB2COrder(row)
+    const canEditDraft = showB2CActions && getOrderStatusKey(row) === 'draft' && !String(row.awb_number || '').trim()
 
     const renderActionItem = ({
       key,
@@ -1186,6 +1188,15 @@ const AllOrders = () => {
             label: 'View Details',
             onClick: () => handleViewDetails(row),
           })}
+        {canEditDraft && renderActionItem({
+          key: 'edit-draft',
+          icon: <MdEdit />,
+          label: 'Edit Draft',
+          onClick: () => navigate(
+            `/orders/create?type=b2c&scope=${String(row.shipment_scope || 'domestic').toLowerCase() === 'international' ? 'international' : 'domestic'}`,
+            { state: { editDraftOrderId: String(row.id), editDraftOrder: row } },
+          ),
+        })}
           {showB2CActions &&
             renderActionItem({
               key: 'clone-order',

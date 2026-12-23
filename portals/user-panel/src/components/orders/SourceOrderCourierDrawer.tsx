@@ -163,11 +163,13 @@ const buildCourierReadyAddress = (order: Record<string, any> | null) => {
 
 const buildDefaultValues = (order: Record<string, any> | null): B2CFormData => {
   const internationalDetails = normalizeObject(order?.international_details)
+  const internationalFormDetails = normalizeObject(internationalDetails.formDetails)
   const savedExportReason = String(internationalDetails.exportReason || '').trim()
   const isInternational = String(order?.shipment_scope || '').trim().toLowerCase() === 'international'
-  // The configured ICL/FedEx account accepts commercial (CSB-V) mode only.
-  // Normalize older international drafts when the courier drawer is reopened.
-  const normalizedExportReason = isInternational ? 'SALE OF GOODS' : savedExportReason || 'FREE TRADE SAMPLE'
+  // Do not inject an export declaration into an existing draft. Missing values
+  // remain empty so validation can ask the seller/admin for the real selection.
+  const normalizedExportReason = savedExportReason
+  const savedBusinessType = String(internationalDetails.businessType || '').trim().toUpperCase()
   const products = normalizeProducts(order?.products)
   const productTotals = getProductTotals(products, order?.order_amount)
   const trustedOrderAmount = Math.max(0, Number(order?.order_amount ?? productTotals.totalWithTax ?? 0))
@@ -211,16 +213,25 @@ const buildDefaultValues = (order: Record<string, any> | null): B2CFormData => {
     // Preserve the source shipment category; never turn an international C2C
     // or B2C shipment into the dashboard's display-only "Commercial" label.
     internationalBusinessType: isInternational
-      ? (internationalDetails.businessType || 'B2C')
+      ? (savedBusinessType || undefined)
       : internationalDetails.businessType || undefined,
     internationalServiceType: internationalDetails.serviceType || undefined,
-    internationalCommercial: isInternational,
-    internationalCsbType: isInternational ? 'CSB5' : internationalDetails.csbType || 'CSB4',
-    internationalInvoiceFormat: internationalDetails.invoiceFormat || 'PDF',
-    invoiceTerms: internationalDetails.invoiceTerms || 'CFR',
+    internationalCommercial: savedBusinessType === 'B2B',
+    internationalCsbType: internationalDetails.csbType || '',
+    internationalInvoiceFormat: internationalDetails.invoiceFormat || '',
+    invoiceTerms: internationalDetails.invoiceTerms || '',
     invoiceNumber: internationalDetails.invoiceNumber || undefined,
     invoiceDate: internationalDetails.invoiceDate || undefined,
     exportReason: normalizedExportReason,
+    internationalSelfInvoice: internationalFormDetails.selfInvoice === true,
+    consigneeContactName: String(internationalFormDetails.consigneeContactName || ''),
+    consigneeTelephone: String(internationalFormDetails.consigneeTelephone || ''),
+    consigneeIecNumber: String(internationalFormDetails.consigneeIecNumber || ''),
+    consigneeDocumentType: String(internationalFormDetails.consigneeDocumentType || ''),
+    consigneeDocumentNumber: String(internationalFormDetails.consigneeDocumentNumber || ''),
+    shipmentReference: String(internationalFormDetails.shipmentReference || ''),
+    shipmentContent: String(internationalFormDetails.shipmentContent || ''),
+    shipmentInstruction: String(internationalFormDetails.shipmentInstruction || ''),
     products,
     weight: Number(order?.weight ?? 0),
     length: Number(order?.length ?? 10),

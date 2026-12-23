@@ -10,6 +10,7 @@ import {
   regenerateOrderDocumentsService,
   retryFailedManifestService,
   saveB2COrderDraft,
+  updateB2COrderDraft,
   type CreateB2BShipmentParams,
   type CreateShipmentParams,
   type GenerateManifestParams,
@@ -49,7 +50,8 @@ export const useCreateShipment = (onClose?: () => void) => {
 export const useSaveB2COrderDraft = (onClose?: () => void) => {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (data: CreateShipmentParams) => saveB2COrderDraft(data),
+    mutationFn: ({ data, orderId }: { data: CreateShipmentParams; orderId?: string }) =>
+      orderId ? updateB2COrderDraft(orderId, data) : saveB2COrderDraft(data),
     onError: (error: any) => {
       const message =
         error?.response?.data?.message || error?.message || 'Failed to save draft order.'
@@ -57,7 +59,7 @@ export const useSaveB2COrderDraft = (onClose?: () => void) => {
       console.error('Failed to save draft order:', error.response?.data || error.message)
     },
     onSuccess: () => {
-      toast.open({ message: 'Order saved as draft', severity: 'success' })
+      toast.open({ message: 'Draft saved successfully', severity: 'success' })
       queryClient.invalidateQueries({ queryKey: ['b2cOrdersByUser'] })
       queryClient.invalidateQueries({ queryKey: ['orders'] })
       if (onClose) onClose()
