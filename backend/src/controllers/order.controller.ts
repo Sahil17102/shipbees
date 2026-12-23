@@ -6,6 +6,7 @@ import {
   createB2BShipmentService,
   createB2CShipmentService,
   createB2COrderDraftService,
+  updateB2COrderDraftService,
   generateManifestService,
   getAllOrdersService,
   getB2BOrdersByUserService,
@@ -161,6 +162,18 @@ export const createB2COrderDraftController = async (req: any, res: Response) => 
       success: false,
       message: error?.message || 'Failed to save draft order.',
     })
+  }
+}
+
+export const updateB2COrderDraftController = async (req: any, res: Response) => {
+  try {
+    const userId = req.user?.sub
+    if (!userId) return res.status(401).json({ success: false, message: 'Unauthorized' })
+    const order = await updateB2COrderDraftService(String(req.params?.orderId || ''), req.body || {}, userId)
+    return res.status(200).json({ success: true, message: 'Draft order updated.', shipment: order })
+  } catch (error: any) {
+    const statusCode = typeof error?.statusCode === 'number' ? error.statusCode : 500
+    return res.status(statusCode).json({ success: false, message: error?.message || 'Failed to update draft order.' })
   }
 }
 

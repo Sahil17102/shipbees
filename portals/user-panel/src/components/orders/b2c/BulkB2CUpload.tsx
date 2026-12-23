@@ -393,6 +393,7 @@ const normalizeCsvRow = (
   normalized.products.forEach((product, productIndex) => {
     const label = `product ${productIndex + 1}`
     if (!product.name) errors.push(`${label} name is missing`)
+    if (!/^\d{4,8}$/.test(product.hsnCode)) errors.push(`${label} HSN code should be 4-8 digits`)
     if (product.price <= 0) errors.push(`${label} price should be greater than 0`)
     if (product.quantity <= 0) errors.push(`${label} quantity should be greater than 0`)
   })
@@ -661,6 +662,7 @@ const validateExistingRow = (
   row.products.forEach((product, productIndex) => {
     const label = `product ${productIndex + 1}`
     if (!product.name) errors.push(`${label} name is missing`)
+    if (!/^\d{4,8}$/.test(product.hsnCode)) errors.push(`${label} HSN code should be 4-8 digits`)
     if (product.price <= 0) errors.push(`${label} price should be greater than 0`)
     if (product.quantity <= 0) errors.push(`${label} quantity should be greater than 0`)
   })
@@ -2594,7 +2596,7 @@ export default function BulkB2CUpload({ onClose }: { onClose?: () => void }) {
                         />
                         <TextField
                           fullWidth
-                          label="HSN Code"
+                          label="HSN Code *"
                           value={product.hsnCode}
                           onChange={(event) =>
                             setEditDraft({

@@ -1,5 +1,5 @@
 import { Alert, Box, Button, Checkbox, Divider, FormControlLabel, Stack } from '@mui/material'
-import { FormProvider, useForm } from 'react-hook-form'
+import { FormProvider, useFieldArray, useForm } from 'react-hook-form'
 import { useEffect, useMemo, useState } from 'react'
 import { fetchAvailableCouriers } from '../../api/courier'
 import { useBookExistingB2COrderCourier } from '../../hooks/Orders/useOrders'
@@ -12,6 +12,7 @@ import PickupLocationForm from './PickupLocationForm'
 import { SelectCourierForm } from './SelectCourierForm'
 import type { B2CFormData, Product } from './b2c/B2COrderForm'
 import PackageDimensionsForm from './b2c/PackageDimensionsForm'
+import PackageDetailsForm from './b2c/PackageDetailsForm'
 
 type SourceOrderCourierDrawerProps = {
   open: boolean
@@ -162,11 +163,13 @@ const buildCourierReadyAddress = (order: Record<string, any> | null) => {
 
 const buildDefaultValues = (order: Record<string, any> | null): B2CFormData => {
   const internationalDetails = normalizeObject(order?.international_details)
+  const internationalFormDetails = normalizeObject(internationalDetails.formDetails)
   const savedExportReason = String(internationalDetails.exportReason || '').trim()
   const isInternational = String(order?.shipment_scope || '').trim().toLowerCase() === 'international'
-  // The configured ICL/FedEx account accepts commercial (CSB-V) mode only.
-  // Normalize older international drafts when the courier drawer is reopened.
-  const normalizedExportReason = isInternational ? 'SALE OF GOODS' : savedExportReason || 'FREE TRADE SAMPLE'
+  // Do not inject an export declaration into an existing draft. Missing values
+  // remain empty so validation can ask the seller/admin for the real selection.
+  const normalizedExportReason = savedExportReason
+  const savedBusinessType = String(internationalDetails.businessType || '').trim().toUpperCase()
   const products = normalizeProducts(order?.products)
   const productTotals = getProductTotals(products, order?.order_amount)
   const trustedOrderAmount = Math.max(0, Number(order?.order_amount ?? productTotals.totalWithTax ?? 0))
@@ -207,15 +210,28 @@ const buildDefaultValues = (order: Record<string, any> | null): B2CFormData => {
     city: order?.city || '',
     state: order?.state || '',
     country: order?.country || 'India',
-    internationalBusinessType: isInternational ? 'Commercial' : internationalDetails.businessType || undefined,
+    // Preserve the source shipment category; never turn an international C2C
+    // or B2C shipment into the dashboard's display-only "Commercial" label.
+    internationalBusinessType: isInternational
+      ? (savedBusinessType || undefined)
+      : internationalDetails.businessType || undefined,
     internationalServiceType: internationalDetails.serviceType || undefined,
-    internationalCommercial: isInternational,
-    internationalCsbType: isInternational ? 'CSB5' : internationalDetails.csbType || 'CSB4',
-    internationalInvoiceFormat: internationalDetails.invoiceFormat || 'PDF',
-    invoiceTerms: internationalDetails.invoiceTerms || 'CFR',
+    internationalCommercial: savedBusinessType === 'B2B',
+    internationalCsbType: internationalDetails.csbType || '',
+    internationalInvoiceFormat: internationalDetails.invoiceFormat || '',
+    invoiceTerms: internationalDetails.invoiceTerms || '',
     invoiceNumber: internationalDetails.invoiceNumber || undefined,
     invoiceDate: internationalDetails.invoiceDate || undefined,
     exportReason: normalizedExportReason,
+    internationalSelfInvoice: internationalFormDetails.selfInvoice === true,
+    consigneeContactName: String(internationalFormDetails.consigneeContactName || ''),
+    consigneeTelephone: String(internationalFormDetails.consigneeTelephone || ''),
+    consigneeIecNumber: String(internationalFormDetails.consigneeIecNumber || ''),
+    consigneeDocumentType: String(internationalFormDetails.consigneeDocumentType || ''),
+    consigneeDocumentNumber: String(internationalFormDetails.consigneeDocumentNumber || ''),
+    shipmentReference: String(internationalFormDetails.shipmentReference || ''),
+    shipmentContent: String(internationalFormDetails.shipmentContent || ''),
+    shipmentInstruction: String(internationalFormDetails.shipmentInstruction || ''),
     products,
     weight: Number(order?.weight ?? 0),
     length: Number(order?.length ?? 10),
@@ -256,7 +272,8 @@ export default function SourceOrderCourierDrawer({
   const methods = useForm<B2CFormData>({
     defaultValues: buildDefaultValues(order),
   })
-  const { handleSubmit, reset, setError, setValue } = methods
+  const { control, handleSubmit, reset, setError, setValue } = methods
+  const { fields, append, remove } = useFieldArray({ control, name: 'products' })
   const bookCourier = useBookExistingB2COrderCourier(onClose)
   const salesChannelPaymentMeta = useMemo(() => getSalesChannelPaymentMeta(order), [order])
   const requiresManualPaymentConfirmation =
@@ -443,8 +460,8 @@ export default function SourceOrderCourierDrawer({
         zone_id: data.zoneId,
         chargedWeight: data.chargeableWeight ?? undefined,
         volumetricWeight: data.volumetricWeight ?? undefined,
-        international_business_type: data.internationalBusinessType as any,
-        international_commercial: Boolean(data.internationalCommercial),
+        international_business_type: data.internationalBusinessType as 'C2C' | 'B2C' | 'B2B' | undefined,
+        international_commercial: data.internationalBusinessType === 'B2B',
         international_service_type: data.internationalServiceType,
         international_csb_type: data.internationalCsbType,
         international_invoice_format: data.internationalInvoiceFormat,
@@ -452,6 +469,15 @@ export default function SourceOrderCourierDrawer({
         invoice_number: data.invoiceNumber,
         invoice_date: data.invoiceDate,
         export_reason: data.exportReason,
+        order_items: data.products.map((product) => ({
+          name: product.productName,
+          sku: product.sku || 'NA',
+          qty: Number(product.quantity),
+          price: Number(product.price),
+          hsn: String(product.hsnCode || '').trim(),
+          discount: Number(product.discount || 0),
+          tax_rate: Number(product.taxRate || 0),
+        })),
       },
     })
   }
@@ -475,6 +501,8 @@ export default function SourceOrderCourierDrawer({
             <PickupLocationForm compact />
             <Divider />
             <PackageDimensionsForm />
+            <Divider />
+            <PackageDetailsForm control={control} fields={fields} append={append} remove={remove} />
             <Divider />
             {requiresManualPaymentConfirmation && (
               <>

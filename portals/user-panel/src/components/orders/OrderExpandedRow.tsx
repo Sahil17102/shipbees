@@ -28,6 +28,19 @@ export const OrderExpandedRow = ({ row, type = 'b2c' }: OrderExpandedRowProps) =
   const [downloadingKey, setDownloadingKey] = useState<string | null>(null)
   const ACCENT = '#6B50F6'
   const sortCodeValue = String(row?.sort_code || '').trim()
+  const internationalDetails = (() => {
+    const value = row?.international_details
+    if (value && typeof value === 'object' && !Array.isArray(value)) return value as Record<string, unknown>
+    if (typeof value === 'string') {
+      try {
+        const parsed = JSON.parse(value)
+        return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {}
+      } catch {
+        return {}
+      }
+    }
+    return {}
+  })()
   const { canExportOrders, canViewCustomerDetails } = useEmployeePermissions()
 
   const { mutateAsync, isPending } = usePresignedDownloadMutation()
@@ -227,6 +240,21 @@ export const OrderExpandedRow = ({ row, type = 'b2c' }: OrderExpandedRowProps) =
         Order Details
       </Typography>
       <Divider />
+
+      {String(row?.shipment_scope || '').toLowerCase() === 'international' && (
+        <Paper variant="outlined" sx={{ p: 1.25, borderColor: alpha(ACCENT, 0.25), bgcolor: alpha(ACCENT, 0.025) }}>
+          <Typography fontWeight={700} fontSize={13}>
+            International business type: {String(internationalDetails.businessType || 'Not selected')}
+          </Typography>
+          <Typography variant="caption" color="text.secondary">
+            {String(internationalDetails.businessType || '').toUpperCase() === 'C2C'
+              ? 'Personal shipment (C2C)'
+              : String(internationalDetails.businessType || '').toUpperCase() === 'B2B'
+                ? 'Business-to-business shipment (B2B)'
+                : 'Business-to-consumer shipment (B2C)'}
+          </Typography>
+        </Paper>
+      )}
 
       {/* Customer Info */}
       <Stack direction="row" spacing={1} alignItems="center">

@@ -4,8 +4,8 @@ import { ADMIN_ORDER_EXPORT_HEADERS, toAdminOrderExportRow } from '../utils/admi
 import { buildCsv } from '../utils/csv'
 
 const repoRoot = resolve(__dirname, '../../..')
-const clientCsvPath = join(repoRoot, 'courier-cart-client/src/utils/orderCsvExport.ts')
-const b2cListPath = join(repoRoot, 'courier-cart-client/src/components/orders/b2c/B2COrdersList.tsx')
+const clientCsvPath = join(repoRoot, 'portals/user-panel/src/utils/orderCsvExport.ts')
+const b2cListPath = join(repoRoot, 'portals/user-panel/src/components/orders/b2c/B2COrdersList.tsx')
 
 const clientCsvSource = readFileSync(clientCsvPath, 'utf8')
 const b2cListSource = readFileSync(b2cListPath, 'utf8')

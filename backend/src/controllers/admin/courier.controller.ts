@@ -731,6 +731,7 @@ export const getCourierCredentialsController = async (req: Request, res: Respons
           'expressfly',
           'dilliking',
           'icl',
+          'icl_uat',
         ]),
       )
 
@@ -827,6 +828,19 @@ export const getCourierCredentialsController = async (req: Request, res: Respons
         connected: false,
         connectionStatus: 'untested',
         connectionCheckedAt: '',
+      },
+      iclUat: {
+        provider: 'icl_uat',
+        environment: 'uat',
+        apiBase: 'https://uatcloud.iclinternational.in',
+        userId: '',
+        customerCode: '',
+        hasPassword: false,
+        configured: false,
+        connected: false,
+        connectionStatus: 'not_configured',
+        connectionCheckedAt: '',
+        connectionMessage: 'UAT credentials are not configured.',
       },
     }
 
@@ -983,6 +997,23 @@ export const getCourierCredentialsController = async (req: Request, res: Respons
           hasPassword: Boolean(String(row.password || '').trim()),
           configured: Boolean(userId && customerCode && String(row.password || '').trim()),
           ...readConnectionStatus(row.metadata),
+        }
+      } else if (provider === 'icl_uat') {
+        const userId = String(row.username || '').trim()
+        const customerCode = String(row.clientId || '').trim()
+        const metadata = row.metadata && typeof row.metadata === 'object' ? row.metadata : {}
+        acc.iclUat = {
+          provider: 'icl_uat',
+          environment: 'uat',
+          apiBase: 'https://uatcloud.iclinternational.in',
+          userId,
+          customerCode,
+          hasPassword: Boolean(String(row.password || '').trim()),
+          configured: Boolean(userId && customerCode && String(row.password || '').trim()),
+          connected: false,
+          connectionStatus: String(metadata.connectionStatus || 'configured_no_safe_test'),
+          connectionCheckedAt: '',
+          connectionMessage: String(metadata.connectionMessage || 'No documented non-booking ICL validation endpoint is available.'),
         }
       }
       return acc

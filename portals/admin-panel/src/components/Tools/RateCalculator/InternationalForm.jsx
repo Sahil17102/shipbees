@@ -53,6 +53,16 @@ export default function InternationalForm({ formData, onChange }) {
             {countries.map(([code, name]) => <option key={code} value={code}>{name} ({code})</option>)}
           </Select>
         </FormControl>
+        <FormControl>
+          <FormLabel>Destination postal / ZIP code</FormLabel>
+          <Input
+            maxLength={24}
+            value={formData.internationalPostalCode || ''}
+            onChange={(event) => onChange('internationalPostalCode', event.target.value.toUpperCase())}
+            placeholder="Required for Self / pincode-based services"
+          />
+          <FormHelperText>Optional for FedEx, DHL and other country-wide rates</FormHelperText>
+        </FormControl>
         <NumberField label="Actual weight (kg)" field="weight" value={formData.weight} onChange={onChange} />
         <FormControl isRequired>
           <FormLabel>Pieces</FormLabel>

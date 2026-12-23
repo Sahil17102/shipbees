@@ -49,6 +49,7 @@ import adminManualCourierRoutes from './routes/adminRoutes/manualCourier.routes'
 import adminIndiaPostRoutes from './routes/adminRoutes/indiaPost.routes'
 import adminCrmRoutes from './routes/adminRoutes/adminCrm.routes'
 import adminInternationalRatesRoutes from './routes/adminRoutes/internationalRates.routes'
+import adminManualInternationalBookingRoutes from './routes/adminRoutes/manualInternationalBooking.routes'
 import authRoutes from './routes/authRoutes'
 import bankAccountRoutes from './routes/bank.routes'
 import billingInvoiceRoutes from './routes/billingInvoice.routes'
@@ -63,6 +64,7 @@ import externalApiRoutes from './routes/externalApi.routes'
 import globalSearchRoutes from './routes/globalSearch.routes'
 import integrationRoutes from './routes/integrationRoutes'
 import internationalRoutes from './routes/international.routes'
+import manualInternationalBookingRoutes from './routes/manualInternationalBooking.routes'
 import invoicesRoutes from './routes/invoice.routes'
 import invoicePreferencesRoutes from './routes/invoicePreferences.routes'
 import labelRoutes from './routes/labelPreferences.routes'
@@ -250,6 +252,7 @@ app.use('/api/admin/couriers', adminCourierRoutes)
 app.use('/api/admin/zones', zoneRoutes)
 app.use('/api/admin/b2b', b2bAdminRoutes)
 app.use('/api/notifications', notificationRoutes)
+app.use('/api/orders/international/manual-bookings', manualInternationalBookingRoutes)
 app.use('/api/orders', orderRoutes)
 app.use('/api', invoicePreferencesRoutes)
 app.use('/api', invoicesRoutes)
@@ -276,6 +279,7 @@ app.use('/api/admin/manual-couriers', adminManualCourierRoutes)
 app.use('/api/admin/indiapost', adminIndiaPostRoutes)
 app.use('/api/admin/crm', adminCrmRoutes)
 app.use('/api/admin/international', adminInternationalRatesRoutes)
+app.use('/api/admin/manual-international-bookings', adminManualInternationalBookingRoutes)
 app.use('/api/international', internationalRoutes)
 app.use('/api/admin/billing-preferences', adminBillingPreferencesRoutes)
 app.use('/api/payment-options', paymentOptionsRoutes)

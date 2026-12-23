@@ -218,6 +218,7 @@ export function RateCalculator() {
       orderAmount: '', // ✅ added shipment value
       rovType: 'owner',
       deliveryCountry: '',
+      deliveryPostalCode: '',
     },
   })
 
@@ -257,6 +258,7 @@ export function RateCalculator() {
         setIsCalculatingInternational(true)
         const response = await quoteInternationalRates({
           countryCode: formData.deliveryCountry,
+          destinationPostalCode: String(formData.deliveryPostalCode || '').trim(),
           actualWeightKg: Number(formData.weight),
           lengthCm: Number(formData.length),
           widthCm: Number(formData.breadth),

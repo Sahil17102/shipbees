@@ -63,6 +63,7 @@ const presignCacheKey = (
     downloadName?: string
     disposition?: 'inline' | 'attachment'
     contentType?: string
+    expiresInSeconds?: number
   },
 ) =>
   JSON.stringify({
@@ -71,6 +72,7 @@ const presignCacheKey = (
     disposition: options?.disposition || null,
     downloadName: options?.downloadName || null,
     contentType: options?.contentType || null,
+    expiresInSeconds: options?.expiresInSeconds || PRESIGN_DOWNLOAD_EXPIRES_IN_SECONDS,
   })
 
 const buildStorageKey = (folderKey: string, userId: string, filename: string) =>
@@ -157,6 +159,11 @@ export const uploadBufferToR2 = async ({
   }
 
   throw lastError || new Error('R2 upload failed')
+}
+
+export const deleteR2Object = async (key: string) => {
+  if (!isR2ObjectKeyOwnedByProject(key)) throw new Error('R2 object key is outside the configured project prefix')
+  await r2.send(new DeleteObjectCommand({ Bucket: getBucketName(), Key: key }))
 }
 
 /**
@@ -387,6 +394,7 @@ const buildPresignedDownloadUrl = async (
     disposition?: 'inline' | 'attachment'
     contentType?: string
     checkExists?: boolean
+    expiresInSeconds?: number
   },
 ) => {
   const value = rawValue.trim()
@@ -440,13 +448,12 @@ const buildPresignedDownloadUrl = async (
     ResponseContentDisposition: responseContentDisposition,
     ResponseContentType: responseContentType,
   })
-  const signedUrl = await getSignedUrl(r2, command, {
-    expiresIn: PRESIGN_DOWNLOAD_EXPIRES_IN_SECONDS,
-  })
+  const expiresInSeconds = Math.max(60, Math.min(PRESIGN_DOWNLOAD_EXPIRES_IN_SECONDS, Math.floor(Number(options?.expiresInSeconds || PRESIGN_DOWNLOAD_EXPIRES_IN_SECONDS))))
+  const signedUrl = await getSignedUrl(r2, command, { expiresIn: expiresInSeconds })
   console.log(`✅ Presigned URL generated successfully for key: ${storageKey}`)
   presignDownloadCache.set(cacheKey, {
     url: signedUrl,
-    expiresAt: now + PRESIGN_DOWNLOAD_EXPIRES_IN_SECONDS * 1000,
+    expiresAt: now + expiresInSeconds * 1000,
   })
   return signedUrl
 }
@@ -458,6 +465,7 @@ export const presignDownload = async (
     disposition?: 'inline' | 'attachment'
     contentType?: string
     checkExists?: boolean
+    expiresInSeconds?: number
   },
 ): Promise<string | Array<string | null> | null> => {
   try {

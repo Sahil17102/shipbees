@@ -370,6 +370,7 @@ export default function RateCalculatorPage() {
     orderId: '',
     awbNumber: '',
     countryCode: '',
+    internationalPostalCode: '',
   })
 
   const handleChange = (field, value) => {
@@ -536,6 +537,7 @@ export default function RateCalculatorPage() {
         setIsCalculatingInternational(true)
         const result = await internationalRatesService.quote({
           countryCode: formData.countryCode,
+          destinationPostalCode: String(formData.internationalPostalCode || '').trim(),
           actualWeightKg: Number(formData.weight),
           lengthCm: Number(formData.length),
           widthCm: Number(formData.width),
@@ -652,6 +654,9 @@ export default function RateCalculatorPage() {
             sno: idx + 1,
             name: quote.courierName,
             service: quote.serviceType,
+            rateScope: quote.rateScope === 'postal-code'
+              ? `Pincode ${quote.destinationPostalCode}`
+              : 'Country-wide',
             zone: quote.zoneCode || '—',
             actualWeight: quote.actualWeightKg,
             volumetricWeight: quote.volumetricWeightKg,
@@ -665,10 +670,11 @@ export default function RateCalculatorPage() {
             edd: quote.estimatedDelivery,
             total: quote.total,
           })),
-          captions: ['#', 'Courier', 'Service', 'Zone', 'Actual kg', 'Volumetric kg', 'Chargeable kg', 'Freight', 'Fuel', 'Customs / Handling', 'Insurance', 'GST', 'Duties', 'EDD', 'Total'],
-          columnKeys: ['sno', 'name', 'service', 'zone', 'actualWeight', 'volumetricWeight', 'chargeableWeight', 'freight', 'fuel', 'customs', 'insurance', 'tax', 'duties', 'edd', 'total'],
+          captions: ['#', 'Courier', 'Service', 'Zone', 'Rate scope', 'Actual kg', 'Volumetric kg', 'Chargeable kg', 'Freight', 'Fuel', 'Customs / Handling', 'Insurance', 'GST', 'Duties', 'EDD', 'Total'],
+          columnKeys: ['sno', 'name', 'service', 'zone', 'rateScope', 'actualWeight', 'volumetricWeight', 'chargeableWeight', 'freight', 'fuel', 'customs', 'insurance', 'tax', 'duties', 'edd', 'total'],
           renderers: {
             zone: (val) => <Badge colorScheme="purple">{val}</Badge>,
+            rateScope: (val) => <Badge colorScheme={String(val).startsWith('Pincode') ? 'blue' : 'gray'}>{val}</Badge>,
             freight: (val) => formatCurrency(val), fuel: (val) => formatCurrency(val),
             customs: (val) => formatCurrency(val), insurance: (val) => formatCurrency(val),
             tax: (val) => formatCurrency(val),

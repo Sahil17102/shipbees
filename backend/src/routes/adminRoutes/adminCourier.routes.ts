@@ -54,6 +54,7 @@ import {
   createIclAwbController,
   testIclCredentialsController,
   updateIclCredentialsController,
+  updateIclUatCredentialsController,
 } from '../../controllers/admin/iclInternational.controller'
 import { isAdminMiddleware } from '../../middlewares/isAdmin'
 import { requireAuth } from '../../middlewares/requireAuth'
@@ -84,6 +85,7 @@ router.post('/credentials/dilliking/test', requireAuth, isAdminMiddleware, testD
 router.post('/credentials/dilliking/awb', requireAuth, isAdminMiddleware, createDilliKingAwbController)
 router.get('/credentials/dilliking/tracking', requireAuth, isAdminMiddleware, trackDilliKingShipmentController)
 router.put('/credentials/icl', requireAuth, isAdminMiddleware, updateIclCredentialsController)
+router.put('/credentials/icl/uat', requireAuth, isAdminMiddleware, updateIclUatCredentialsController)
 router.post('/credentials/icl/test', requireAuth, isAdminMiddleware, testIclCredentialsController)
 router.post('/credentials/icl/awb', requireAuth, isAdminMiddleware, createIclAwbController)
 router.put(

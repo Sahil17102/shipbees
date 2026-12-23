@@ -1,10 +1,9 @@
 import {
+  Alert,
   Accordion,
   AccordionDetails,
   AccordionSummary,
-  Checkbox,
   Chip,
-  FormControlLabel,
   Grid,
   MenuItem,
   Paper,
@@ -36,6 +35,18 @@ import type { B2CFormData } from './B2COrderForm'
 const NAVY = '#1d3154'
 const ACCENT = '#6B50F6'
 const BORDER = '#d9deea'
+
+// Authenticated ICL dashboard values. These are display/form values only; the
+// backend deliberately blocks AWB submission until their API mapping is proven.
+const ICL_CSB_TYPES = ['CSB4', 'CSB5', 'COMMERCIAL'] as const
+const ICL_GIFT_VALUES = ['SALE', 'Commercial', 'Samples not for sale'] as const
+const ICL_REPORT_TEMPLATES = ['B2B.rpt', 'B2C.rpt', 'C2C.rpt', 'COM.rpt', 'COMMERCIAL.rpt', 'csb5.rpt', 'PERSONAL.rpt'] as const
+const ICL_SHIPPER_DOCUMENTS = ['GSTIN (Normal)', 'IEC CERTIFICATE', 'PAN Number'] as const
+const ICL_CONSIGNEE_DOCUMENTS = [
+  'Aadhaar Number', 'Agreement Copy', 'BILL OF ENTRY', 'CSBV (CUSTOMS BONDED WAREHOUSE)',
+  'Driving License', 'GSTIN (Normal)', 'IEC CERTIFICATE', 'Others', 'PAN Number',
+  'Passport Number', 'Performa Invoice', 'SHIPPING BILL', 'TAN Number', 'VAT', 'Voter Id',
+] as const
 
 type Props = {
   control: Control<B2CFormData>
@@ -156,9 +167,8 @@ const ConsigneeFields = ({ control }: { control: Control<B2CFormData> }) => {
           control={control}
           render={({ field }) => (
             <TextField {...field} select fullWidth size="small" label="Doc Type" value={field.value || ''} sx={compactFieldSx}>
-              <MenuItem value="Passport">Passport</MenuItem>
-              <MenuItem value="Tax ID">Tax ID</MenuItem>
-              <MenuItem value="Other">Other</MenuItem>
+              <MenuItem value="">Select</MenuItem>
+              {ICL_CONSIGNEE_DOCUMENTS.map((value) => <MenuItem key={value} value={value}>{value}</MenuItem>)}
             </TextField>
           )}
         />
@@ -267,6 +277,9 @@ export default function InternationalOrderLayout({
       </Stack>
 
       <Section title="Account Details">
+        <Alert severity="warning" sx={{ mb: 1 }}>
+          ICL dashboard values are shown below for review. GiftNew → ExportReason, Format → InvoiceFormat and account API permission are not verified, so ICL AWB submission remains blocked.
+        </Alert>
         <Grid container spacing={0.8} alignItems="flex-start">
           <Grid size={{ xs: 12, lg: 9 }}><OrderDetailsForm prepaidOnly /></Grid>
           <Grid size={{ xs: 12, sm: 6, lg: 3 }}>
@@ -275,11 +288,9 @@ export default function InternationalOrderLayout({
               control={control}
               render={({ field }) => (
                 <TextField {...field} select fullWidth size="small" label="Business Type" value={field.value || ''} sx={compactFieldSx}>
+                  <MenuItem value="C2C">C2C (personal shipment)</MenuItem>
                   <MenuItem value="B2C">B2C</MenuItem>
-                  <MenuItem value="C2C">C2C</MenuItem>
-                  <MenuItem value="Sample">Sample</MenuItem>
-                  <MenuItem value="Commercial">Commercial</MenuItem>
-                  <MenuItem value="Gift">Gift</MenuItem>
+                  <MenuItem value="B2B">B2B</MenuItem>
                 </TextField>
               )}
             />
@@ -298,25 +309,23 @@ export default function InternationalOrderLayout({
               <PickupLocationForm compact manual />
               <Paper variant="outlined" sx={{ p: 0.85, mt: 0.35, borderColor: alpha(ACCENT, 0.25), bgcolor: alpha(ACCENT, 0.025) }}>
                 <Typography variant="caption" fontWeight={800} color={NAVY}>
-                  Sender KYC (required for international booking)
+                  Shipper identity document
                 </Typography>
                 <Typography variant="caption" display="block" color="text.secondary" sx={{ mb: 0.6 }}>
-                  Enter the document used for the verified sender account. Upload/verify it first in Profile → KYC.
+                  This identifies the shipper. It is separate from KYC uploads and invoice documents.
                 </Typography>
                 <Grid container spacing={0.65}>
                   <Grid size={{ xs: 12, sm: 5 }}>
                     <Controller name="senderKycDocumentType" control={control} render={({ field }) => (
-                      <TextField {...field} select fullWidth size="small" label="KYC document" value={field.value || ''} sx={compactFieldSx}>
-                        <MenuItem value="PAN">PAN</MenuItem>
-                        <MenuItem value="Aadhaar">Aadhaar</MenuItem>
-                        <MenuItem value="Driving Licence">Driving Licence</MenuItem>
-                        <MenuItem value="GSTIN">GSTIN</MenuItem>
+                      <TextField {...field} select fullWidth size="small" label="Shipper document type" value={field.value || ''} sx={compactFieldSx}>
+                        <MenuItem value="">Select</MenuItem>
+                        {ICL_SHIPPER_DOCUMENTS.map((value) => <MenuItem key={value} value={value}>{value}</MenuItem>)}
                       </TextField>
                     )} />
                   </Grid>
                   <Grid size={{ xs: 12, sm: 7 }}>
                     <Controller name="senderKycDocumentNumber" control={control} render={({ field }) => (
-                      <TextField {...field} fullWidth size="small" label="KYC document number" value={field.value || ''} sx={compactFieldSx} />
+                      <TextField {...field} fullWidth size="small" label="Shipper document number" value={field.value || ''} sx={compactFieldSx} />
                     )} />
                   </Grid>
                 </Grid>
@@ -406,6 +415,25 @@ export default function InternationalOrderLayout({
                 )}
               />
               <TextField fullWidth disabled size="small" label="Product" value="DOX / NON-DOX" sx={compactFieldSx} />
+              <Controller
+                name="internationalOriginName"
+                control={control}
+                rules={{ required: 'Enter the verified ICL origin code' }}
+                render={({ field, fieldState }) => (
+                  <TextField
+                    {...field}
+                    fullWidth
+                    required
+                    size="small"
+                    label="ICL origin code"
+                    placeholder="e.g. JAI"
+                    value={field.value || ''}
+                    error={!!fieldState.error}
+                    helperText={fieldState.error?.message || 'Use the origin code assigned by ICL for this pickup.'}
+                    sx={compactFieldSx}
+                  />
+                )}
+              />
               <Grid container spacing={0.65}>
                 <Grid size={8}>
                   <TextField fullWidth disabled size="small" label="Shipment Value" value={totalOrderValue.toFixed(2)} sx={compactFieldSx} />
@@ -414,14 +442,9 @@ export default function InternationalOrderLayout({
                   <TextField fullWidth disabled size="small" label="Currency" value="INR" sx={compactFieldSx} />
                 </Grid>
               </Grid>
-              <Stack direction="row" flexWrap="wrap" gap={0.2}>
-                <Controller name="internationalCommercial" control={control} render={({ field }) => (
-                  <FormControlLabel control={<Checkbox size="small" checked={Boolean(field.value)} onChange={(_, value) => field.onChange(value)} />} label="Commercial" sx={{ '& .MuiTypography-root': { fontSize: '0.74rem' } }} />
-                )} />
-                <Controller name="internationalSelfInvoice" control={control} render={({ field }) => (
-                  <FormControlLabel control={<Checkbox size="small" checked={Boolean(field.value)} onChange={(_, value) => field.onChange(value)} />} label="Self invoice" sx={{ '& .MuiTypography-root': { fontSize: '0.74rem' } }} />
-                )} />
-              </Stack>
+              <Typography variant="caption" color="text.secondary">
+                Commercial classification comes from Business Type; self-invoice/KYC upload mapping is not enabled.
+              </Typography>
             </Stack>
           </Section>
         </Grid>
@@ -440,37 +463,33 @@ export default function InternationalOrderLayout({
           <Section title="Manifest GST Detail">
             <Grid container spacing={0.7} sx={{ mb: 1 }}>
               <Grid size={{ xs: 12, sm: 6, lg: 3 }}>
-                <Controller name="internationalCsbType" control={control} render={({ field }) => (
-                  <TextField {...field} select fullWidth size="small" label="CSB Type" sx={compactFieldSx}>
-                    <MenuItem value="CSB4">CSB-IV (E-commerce)</MenuItem>
-                    <MenuItem value="CSB5">CSB-V (Commercial)</MenuItem>
+                  <Controller name="internationalCsbType" control={control} render={({ field }) => (
+                  <TextField {...field} select fullWidth size="small" label="CSB Type (dashboard value)" value={field.value || ''} sx={compactFieldSx}>
+                    <MenuItem value="">Select</MenuItem>
+                    {ICL_CSB_TYPES.map((value) => <MenuItem key={value} value={value}>{value}</MenuItem>)}
                   </TextField>
                 )} />
               </Grid>
               <Grid size={{ xs: 12, sm: 6, lg: 3 }}>
-                <Controller name="internationalInvoiceFormat" control={control} render={({ field }) => (
-                  <TextField {...field} select fullWidth size="small" label="Document Format" sx={compactFieldSx}>
-                    <MenuItem value="PDF">PDF</MenuItem>
-                    <MenuItem value="PDF_WITH_HSN">PDF with HSN/SAC</MenuItem>
+                  <Controller name="internationalInvoiceFormat" control={control} render={({ field }) => (
+                  <TextField {...field} select fullWidth size="small" label="Format report template" value={field.value || ''} sx={compactFieldSx}>
+                    <MenuItem value="">Select</MenuItem>
+                    {ICL_REPORT_TEMPLATES.map((value) => <MenuItem key={value} value={value}>{value}</MenuItem>)}
                   </TextField>
                 )} />
               </Grid>
               {[
                 ['invoiceNumber', 'Invoice No.'],
                 ['invoiceDate', 'Invoice Date'],
-                ['exportReason', 'Export Reason'],
+                ['exportReason', 'GiftNew (dashboard value)'],
               ].map(([name, label]) => (
                 <Grid key={name} size={{ xs: 12, sm: 6, lg: 3 }}>
                   <Controller name={name as keyof B2CFormData} control={control} render={({ field }) => (
                     <TextField {...field} value={field.value ?? ''} fullWidth size="small" type={name === 'invoiceDate' ? 'date' : 'text'} label={label} InputLabelProps={name === 'invoiceDate' ? { shrink: true } : undefined} sx={compactFieldSx} select={name === 'exportReason'}>
                       {name === 'exportReason' && [
-                        ['SALE OF GOODS', 'Sale of Goods'],
-                        ['E-COMMERCE GOODS', 'E-commerce Goods'],
-                        ['GIFT', 'Gift'],
-                        ['SAMPLE', 'Sample'],
-                        ['RETURN', 'Return'],
-                        ['REPAIR', 'Repair'],
-                      ].map(([value, text]) => <MenuItem key={value} value={value}>{text}</MenuItem>)}
+                        <MenuItem key="empty" value="">Select</MenuItem>,
+                        ...ICL_GIFT_VALUES.map((value) => <MenuItem key={value} value={value}>{value}</MenuItem>),
+                      ]}
                     </TextField>
                   )} />
                 </Grid>
@@ -529,7 +548,7 @@ export default function InternationalOrderLayout({
 
       <Paper variant="outlined" sx={{ p: 1, borderStyle: 'dashed', borderColor: alpha(ACCENT, 0.35), bgcolor: alpha(ACCENT, 0.025) }}>
         <Typography variant="caption" fontWeight={700} color="text.secondary">
-          KYC documents from your verified ShipBees account are attached automatically to the international booking.
+          Shipper identity, consignee identity, KYC uploads and invoice documents are kept separate. No KYC file or invoice is auto-attached while the API mapping is unverified.
         </Typography>
       </Paper>
     </Stack>

@@ -9,6 +9,7 @@ export const hasAdminAccess = (session, module, required = 'view') => {
 const inferRouteModule = (route) => {
   if (route.permission) return route.permission
   const path = String(route.path || '').toLowerCase()
+  if (path.includes('manual-international')) return 'internationalManualBookings'
   if (path.includes('manual-courier')) return 'manualCouriers'
   if (path.includes('ndr')) return 'ndr'
   if (path.includes('rto')) return 'rto'
@@ -37,6 +38,9 @@ export const filterAdminRoutes = (routes, session) => {
       if (!module) return null
       if (!route.permission && session.scopeType !== 'all') return null
       if (route.fullScopeOnly && session.scopeType !== 'all') return null
+      if (route.permissionAny) {
+        return route.permissionAny.some((candidate) => hasAdminAccess(session, candidate, route.permissionLevel || 'view')) ? route : null
+      }
       return hasAdminAccess(session, module, route.permissionLevel || 'view') ? route : null
     })
     .filter(Boolean)

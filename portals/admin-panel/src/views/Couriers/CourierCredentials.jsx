@@ -1322,7 +1322,7 @@ const CourierCredentials = () => {
       </Text>
 
       <DilliKingCredentialsPanel credentials={data?.dilliking} />
-      <IclCredentialsPanel credentials={data?.icl} />
+      <IclCredentialsPanel credentials={data?.icl} uatCredentials={data?.iclUat} />
 
       <Flex gap={4} flexWrap="wrap">
         <Box

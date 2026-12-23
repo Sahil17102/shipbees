@@ -45,12 +45,20 @@ import {
   resolveDelhiveryShippingMode,
 } from '../../utils/delhiveryCourier'
 import { getAmazonOrderLabelReference } from '../../utils/orderLabels'
+import { assertOrderItemsHaveValidHsn } from '../../utils/orderItemHsn'
+import { assertEditableInternationalDraft, resolveInternationalDraftClassification } from '../../utils/internationalDraftPolicy'
 import { buildDelhiveryLtlShipmentDetailsPayload } from '../../utils/delhiveryLtlPayload'
 import { parseDelhiveryTrackingTimestamp } from '../../utils/delhiveryTrackingTime'
 import { getBucketName } from '../../utils/functions'
 import { normalizeShipmentDateInput, parseShipmentDate } from '../../utils/shipmentDate'
 import { splitIclAddress } from '../../utils/iclPayload'
 import { getIclVendorCodeForCourier, getIclVendorDisplayName } from '../../utils/iclVendor'
+import {
+  type IclBusinessType,
+  normalizeIclBusinessType,
+  normalizeIclShipperDocumentType,
+  validateIclBusinessFields,
+} from '../../utils/iclInternationalPolicy'
 import { db } from '../client'
 import { b2b_orders } from '../schema/b2bOrders'
 import { b2c_orders } from '../schema/b2cOrders'
@@ -6527,7 +6535,8 @@ export interface ShipmentParams {
   selected_rate_card_id?: string
   selected_max_slab_weight?: number
   courier_option_key?: string
-  international_business_type?: 'B2C' | 'C2C' | 'Sample' | 'Commercial' | 'Gift' | string
+  international_business_type?: 'C2C' | 'B2C' | 'B2B' | string
+  international_origin_name?: string
   international_commercial?: boolean
   international_service_type?: string
   international_csb_type?: string
@@ -6536,6 +6545,7 @@ export interface ShipmentParams {
   invoice_number?: string
   invoice_date?: string
   export_reason?: string
+  international_form_details?: Record<string, unknown>
   amazon_request_token?: string
   amazon_rate_id?: string
   amazon_service_id?: string
@@ -6606,6 +6616,10 @@ export interface ShipmentParams {
     email?: string
     gst_number?: string
     pan_number?: string
+    // Optional ICL-origin metadata supplied by international booking flows.
+    // These fields are read only when present and do not alter domestic payloads.
+    origin_name?: string
+    warehouse_code?: string
     kyc_document_type?: string
     kyc_document_number?: string
     pickup_date?: string
@@ -6707,9 +6721,22 @@ type ExistingB2COrderBookingOptions = {
 // Booking is deliberately a separate action.
 export const createB2COrderDraftService = async (params: ShipmentParams, userId: string) => {
   await requireMerchantOrderReadiness(userId, { requireMinimumWalletBalance: false })
+  assertOrderItemsHaveValidHsn(params.order_items)
+  let classification: ReturnType<typeof resolveInternationalDraftClassification>
+  try {
+    classification = resolveInternationalDraftClassification(
+      params.shipment_scope,
+      params.international_business_type,
+      params.international_commercial,
+    )
+  } catch (error: any) {
+    throw new HttpError(400, String(error?.message || 'Invalid international shipment classification.'))
+  }
 
   const draftParams = {
     ...params,
+    international_business_type: classification.businessType ?? undefined,
+    international_commercial: classification.commercial,
     order_date: parseShipmentDate(params.order_date),
     invoice_date: params.invoice_date
       ? normalizeShipmentDateInput(params.invoice_date)
@@ -6745,6 +6772,112 @@ export const createB2COrderDraftService = async (params: ShipmentParams, userId:
       selectedMaxSlabWeight: params.selected_max_slab_weight ?? undefined,
     }),
   )
+}
+
+// Update only an unbooked draft owned by the authenticated seller. This is
+// intentionally separate from booking/update paths so a draft edit can never
+// mutate a confirmed shipment or touch a wallet/provider.
+export const updateB2COrderDraftService = async (
+  orderId: string,
+  params: ShipmentParams,
+  userId: string,
+) => {
+  await requireMerchantOrderReadiness(userId, { requireMinimumWalletBalance: false })
+  assertOrderItemsHaveValidHsn(params.order_items)
+
+  const id = String(orderId || '').trim()
+  if (!id) throw new HttpError(400, 'Draft order ID is required.')
+
+  let classification: ReturnType<typeof resolveInternationalDraftClassification>
+  try {
+    classification = resolveInternationalDraftClassification(
+      params.shipment_scope,
+      params.international_business_type,
+      params.international_commercial,
+    )
+  } catch (error: any) {
+    throw new HttpError(400, String(error?.message || 'Invalid international shipment classification.'))
+  }
+  const businessType = classification.businessType
+
+  const [existing] = await db
+    .select({ id: b2c_orders.id, orderNumber: b2c_orders.order_number, status: b2c_orders.order_status, awbNumber: b2c_orders.awb_number })
+    .from(b2c_orders)
+    .where(and(eq(b2c_orders.id, id), eq(b2c_orders.user_id, userId)))
+    .limit(1)
+  if (!existing) throw new HttpError(404, 'Draft order not found.')
+  try {
+    assertEditableInternationalDraft(existing.status, existing.awbNumber)
+  } catch (error: any) {
+    throw new HttpError(409, String(error?.message || 'This draft is no longer editable.'))
+  }
+
+  const scope = String(params.shipment_scope || 'domestic').toLowerCase() === 'international'
+    ? 'international'
+    : 'domestic'
+  const pickupDetails: Record<string, any> = params.pickup && typeof params.pickup === 'object'
+    ? params.pickup as Record<string, any>
+    : {}
+  const rtoDetails = params.rto && typeof params.rto === 'object' ? params.rto : null
+  const [updated] = await db
+    .update(b2c_orders)
+    .set({
+      order_date: normalizeShipmentDateInput(params.order_date),
+      shipment_scope: scope,
+      international_details: scope === 'international'
+        ? {
+            businessType,
+            commercial: classification.commercial,
+            originName: params.international_origin_name ?? pickupDetails.origin_name ?? pickupDetails.warehouse_code ?? null,
+            serviceType: params.international_service_type ?? null,
+            csbType: params.international_csb_type ?? null,
+            invoiceFormat: params.international_invoice_format ?? null,
+            invoiceTerms: params.invoice_terms ?? null,
+            invoiceNumber: params.invoice_number ?? null,
+            invoiceDate: params.invoice_date ?? null,
+            exportReason: params.export_reason ?? null,
+            formDetails: params.international_form_details ?? {},
+          }
+        : null,
+      order_amount: Number(params.order_amount ?? 0),
+      buyer_name: params.consignee?.name ?? '',
+      buyer_phone: params.consignee?.phone ?? '',
+      buyer_email: params.consignee?.email || null,
+      address: params.consignee?.address ?? '',
+      address_line_1: params.consignee?.address_line_1 ?? params.consignee?.address ?? null,
+      address_line_2: params.consignee?.address_line_2 ?? params.consignee?.address_2 ?? null,
+      address_landmark: params.consignee?.landmark ?? null,
+      address_locality: params.consignee?.locality ?? null,
+      city: params.consignee?.city ?? '',
+      state: params.consignee?.state ?? '',
+      country: params.consignee?.country || 'India',
+      pincode: params.consignee?.pincode ?? '',
+      products: Array.isArray(params.order_items) ? params.order_items : [],
+      weight: Number(params.package_weight ?? 0),
+      length: Number(params.package_length ?? 0),
+      breadth: Number(params.package_breadth ?? 0),
+      height: Number(params.package_height ?? 0),
+      order_type: params.payment_type || 'prepaid',
+      prepaid_amount: Number(params.prepaid_amount ?? 0),
+      shipping_charges: Number(params.shipping_charges ?? 0),
+      transaction_fee: Number(params.transaction_fee ?? 0),
+      gift_wrap: Number(params.gift_wrap ?? 0),
+      discount: Number(params.discount ?? 0),
+      pickup_location_id: params.pickup_location_id ?? pickupDetails.warehouse_name ?? null,
+      pickup_details: pickupDetails as any,
+      rto_details: rtoDetails,
+      is_rto_different: params.is_rto_different === 'yes',
+      invoice_number: params.invoice_number ?? null,
+      invoice_date: params.invoice_date ?? null,
+      updated_at: new Date(),
+    })
+    .where(and(eq(b2c_orders.id, id), eq(b2c_orders.user_id, userId), eq(b2c_orders.order_status, 'draft'), isNull(b2c_orders.awb_number)))
+    .returning({ id: b2c_orders.id, order_number: b2c_orders.order_number, order_status: b2c_orders.order_status })
+
+  if (!updated) {
+    throw new HttpError(409, 'This draft is no longer editable. Refresh the order list and try again.')
+  }
+  return updated
 }
 
 export async function createB2COrder({
@@ -6898,6 +7031,8 @@ export async function createB2COrder({
           String(params.shipment_scope || '').toLowerCase() === 'international'
             ? {
                 businessType: params.international_business_type ?? null,
+                commercial: params.international_commercial === true || params.international_business_type === 'B2B',
+                originName: params.international_origin_name ?? params.pickup?.origin_name ?? params.pickup?.warehouse_code ?? null,
                 serviceType: params.international_service_type ?? null,
                 csbType: params.international_csb_type ?? null,
                 invoiceFormat: params.international_invoice_format ?? null,
@@ -6905,6 +7040,7 @@ export async function createB2COrder({
                 invoiceNumber: params.invoice_number ?? null,
                 invoiceDate: params.invoice_date ?? null,
                 exportReason: params.export_reason ?? null,
+            formDetails: params.international_form_details ?? {},
               }
             : null,
         order_amount: orderAmount,
@@ -7217,6 +7353,7 @@ export const createB2CShipmentService = async (
   options: ExistingB2COrderBookingOptions = {},
 ) => {
   await requireMerchantOrderReadiness(userId, { requireMinimumWalletBalance: false })
+  assertOrderItemsHaveValidHsn(params.order_items)
 
   // 🔹 Handle provider_code: Convert provider_code to integration_type if provided
   // Users can send either integration_type (direct) or provider_code (opaque code from serviceability API)
@@ -9579,39 +9716,22 @@ export const createB2CShipmentService = async (
       const invoiceNumber = String(params.invoice_number || params.order_number).trim()
       const invoiceDate = dayjs(params.invoice_date || params.order_date || new Date()).format('DD/MM/YYYY')
       const selectedInternationalCourier = String(params.courier_partner || 'FedEx').trim()
-      // The order form exposes several seller-facing labels, while ICL accepts
-      // only its B2B/B2C business classifications. C2C, Sample and Gift are
-      // consumer shipments and must not be sent as the old hard-coded B2B type.
-      const requestedInternationalBusinessType = String(
-        params.international_business_type || 'B2C',
-      ).trim().toUpperCase()
-      const providerRequiresCommercial = ['fedex', 'icl'].some((name) => selectedInternationalCourier.toLowerCase().includes(name))
-      const commercialSelected = providerRequiresCommercial || Boolean(params.international_commercial) || ['B2B', 'COMMERCIAL'].includes(requestedInternationalBusinessType)
-      const iclBusinessType = commercialSelected
-        ? 'B2B'
-        : 'B2C'
-      // ICL currently rejects every export-reason value for courier-mode
-      // BusinessType=B2C (including E-COMMERCE GOODS, GIFT and SAMPLE). Do
-      // not keep retrying the provider or silently reclassify the shipment;
-      // that can create a misdeclared international booking. The account must
-      // use ICL's commercial/freight mode (CSB-V) for this shipment, or the
-      // seller must select another international courier.
-      if (iclBusinessType === 'B2C') {
-        throw new HttpError(
-          400,
-          'ICL/FedEx account does not support B2C courier-mode bookings. Use ICL commercial/freight mode (CSB-V) or select another international courier.',
+      // Preserve the seller's selected business type. FedEx/ICL must not turn
+      // a B2C order into B2B implicitly; the provider receives only the type
+      // explicitly selected by the seller (or the B2C form default).
+      let iclBusinessType: IclBusinessType
+      try {
+        iclBusinessType = normalizeIclBusinessType(
+          params.international_business_type,
+          params.international_commercial,
         )
+      } catch (error: any) {
+        throw new HttpError(400, String(error?.message || 'Select a supported ICL business type.'))
       }
-      const requestedExportReason = String(params.export_reason || '').trim()
-      // ICL's configured B2B account accepts E-COMMERCE GOODS, while its
-      // courier-mode B2C path rejects all export reasons. Keep the provider
-      // business type and export reason aligned instead of replaying stale
-      // draft values (for example SALE OF GOODS on a B2B account).
-      const exportReason = commercialSelected
-        ? (iclBusinessType === 'B2B' ? 'E-COMMERCE GOODS' : 'SALE OF GOODS')
-        : requestedExportReason || 'E-COMMERCE GOODS'
-      const csbType = String(params.international_csb_type || (commercialSelected ? 'CSB5' : 'CSB4')).trim().toUpperCase()
-      const invoiceFormat = String(params.international_invoice_format || 'PDF').trim().toUpperCase()
+      const requestedGiftValue = String(params.export_reason || '').trim()
+      const requestedCsbType = String(params.international_csb_type || '').trim()
+      // Dashboard Format is a report template, not a verified API enum.
+      const requestedReportTemplate = String(params.international_invoice_format || '').trim()
       const serviceName = String(
         params.international_service_type || process.env.ICL_SERVICE_NAME || 'INTERNATIONAL PRIORITY',
       ).trim()
@@ -9626,11 +9746,14 @@ export const createB2CShipmentService = async (
       const manualDocumentType = String(
         params.pickup?.kyc_document_type || params.company?.kyc_document_type || '',
       ).trim()
-      const normalizedManualDocumentType = manualDocumentType.toLowerCase().includes('pan')
-        ? 'Pan Number'
-        : manualDocumentType.toLowerCase().includes('gst')
-          ? 'GSTIN (Normal)'
-          : manualDocumentType
+      let normalizedManualDocumentType = ''
+      if (manualDocumentType) {
+        try {
+          normalizedManualDocumentType = normalizeIclShipperDocumentType(manualDocumentType)
+        } catch (error: any) {
+          throw new HttpError(400, String(error?.message || 'Select a verified ICL shipper identity document type.'))
+        }
+      }
       const manualDocumentNumber = String(
         params.pickup?.kyc_document_number || params.company?.kyc_document_number || '',
       ).trim().toUpperCase()
@@ -9648,73 +9771,28 @@ export const createB2CShipmentService = async (
           shipperKyc?.panNumber ||
           '',
       ).trim().toUpperCase()
-      const shipperDocumentType = normalizedManualDocumentType || (shipperGstin ? 'GSTIN (Normal)' : shipperPan ? 'Pan Number' : '')
+      const shipperDocumentType = normalizedManualDocumentType || (shipperGstin ? 'GSTIN (Normal)' : shipperPan ? 'PAN Number' : '')
       const shipperDocumentNumber = manualDocumentNumber || shipperGstin || shipperPan
       if (!shipperDocumentType || !shipperDocumentNumber) {
         throw new HttpError(
           400,
-          'FedEx international booking requires a verified shipper GSTIN or PAN in KYC.',
+          'International booking requires a shipper identity document type and document number.',
         )
       }
-      const invoiceProducts: Product[] = items.map((item) => ({
-        name: String(item.name || 'Product').trim() || 'Product',
-        sku: String(item.sku || '').trim(),
-        qty: Math.max(1, Number(item.qty ?? item.quantity ?? 1) || 1),
-        price: Math.max(0, Number(item.price || 0) || 0),
-        hsn: String(item.hsn || item.hsnCode || '').trim(),
-        discount: Math.max(0, Number(item.discount || 0) || 0),
-        tax_rate: Math.max(0, Number(item.tax_rate ?? 0) || 0),
-      }))
-      if (invoiceProducts.length === 0) {
-        invoiceProducts.push({
-          name: content,
-          sku: '',
-          qty: pieces,
-          price: shipmentValue / pieces,
-          hsn: '',
-          discount: 0,
-          tax_rate: 0,
+      try {
+        validateIclBusinessFields({
+          businessType: iclBusinessType,
+          csbType: requestedCsbType,
+          giftValue: requestedGiftValue,
+          reportTemplate: requestedReportTemplate,
+          shipperDocumentType,
         })
+      } catch (error: any) {
+        throw new HttpError(400, String(error?.message || 'Invalid ICL international booking fields.'))
       }
-
-      // ICL treats Selfinvoice=1 as a request to attach the shipment's performa invoice.
-      // Their production API rejects the booking unless both the exact document type and
-      // a base64-encoded PDF are supplied as KYCDocumentType/KYCImage.
-      const performaInvoice = await generateInvoicePDF({
-        invoiceNumber,
-        invoiceDate,
-        invoiceAmount: shipmentValue,
-        buyerName: String(params.consignee?.name || ''),
-        buyerPhone: String(params.consignee?.phone || ''),
-        buyerEmail: String(params.consignee?.email || ''),
-        buyerAddress: String(params.consignee?.address || ''),
-        buyerCity: String(params.consignee?.city || ''),
-        buyerState: String(params.consignee?.state || ''),
-        buyerPincode: String(params.consignee?.pincode || ''),
-        products: invoiceProducts,
-        shippingCharges: 0,
-        transactionFee: 0,
-        discount: 0,
-        prepaidAmount: 0,
-        orderType: 'prepaid',
-        courierName: selectedInternationalCourier,
-        courierId: String(params.courier_id || 9102),
-        companyName: String(params.company?.name || params.pickup?.warehouse_name || 'Shipper'),
-        companyGST: String(params.company?.gst || ''),
-        sellerName: String(params.company?.name || params.pickup?.warehouse_name || 'Shipper'),
-        sellerAddress: [params.pickup?.address, params.pickup?.address_2, params.pickup?.city, params.pickup?.state, params.pickup?.pincode]
-          .map((value) => String(value || '').trim())
-          .filter(Boolean)
-          .join(', '),
-        orderId: String(params.order_number || ''),
-        serviceType: serviceName,
-        pickupPincode: String(params.pickup?.pincode || ''),
-        deliveryPincode: String(params.consignee?.pincode || ''),
-        orderDate: String(params.order_date || ''),
-      })
-      if (!performaInvoice.length) {
-        throw new HttpError(500, 'Unable to generate the performa invoice required for FedEx.')
-      }
+      // Shipper/consignee identity, KYC uploads and invoice documents are
+      // distinct dashboard models. Do not manufacture a KYC upload from the
+      // generated invoice or send it through KYCDocumentType/KYCImage.
       const shipperAddress = splitIclAddress(
         params.pickup?.address,
         params.pickup?.address_2,
@@ -9725,9 +9803,15 @@ export const createB2CShipmentService = async (
       )
       const iclVendorCode = getIclVendorCodeForCourier(selectedInternationalCourier)
       const iclVendorName = getIclVendorDisplayName(iclVendorCode)
+      const originName = String(
+        params.international_origin_name || params.pickup?.origin_name || params.pickup?.warehouse_code || '',
+      ).trim().toUpperCase()
+      if (!originName) {
+        throw new HttpError(400, 'International booking requires the verified ICL origin code (for example JAI).')
+      }
       const iclPayload = {
         CustomerRefNo: params.order_number,
-        OriginName: 'IN',
+        OriginName: originName,
         DestinationName: destinationCode,
         ShipperName: params.company?.name || params.pickup?.warehouse_name || params.pickup?.name,
         ShipperContact: params.pickup?.name || params.company?.name || 'Shipper',
@@ -9764,21 +9848,12 @@ export const createB2CShipmentService = async (
         Currency: 'INR',
         ShipmentValue: String(shipmentValue),
         CODAmount: '',
-        CSBType: ['CSB3', 'CSB4', 'CSB5'].includes(csbType) ? csbType : 'CSB4',
         TermofInvoice: String(params.invoice_terms || 'CFR').trim().toUpperCase(),
-        // Keep export reason paired with the selected ICL business type.
-        ExportReason: exportReason,
         InvoiceNo: invoiceNumber,
         InvoiceDate: invoiceDate,
-        InvoiceFormat: invoiceFormat === 'PDF_WITH_HSN' ? 'PDF' : invoiceFormat,
         CompanyCode: '',
-        IsCommercial: commercialSelected ? 1 : 0,
-        RequiredPerforma: 'Y',
         RequiredLable: 'Y',
         Buisness_Type: iclBusinessType,
-        Selfinvoice: 1,
-        KYCDocumentType: 'PERFORMA Invoice',
-        KYCImage: performaInvoice.toString('base64'),
         Dimensions: [{
           ActualWeight: String(weightKg),
           Vol_WeightL: String(Number(params.package_length ?? params.length ?? 1) || 1),
@@ -9787,70 +9862,10 @@ export const createB2CShipmentService = async (
         }],
       }
       const iclService = new IclInternationalService()
-      try {
-        shipmentData = await iclService.createAwb(iclPayload)
-      } catch (error: any) {
-        const providerError = String(error?.message || '')
-        const exportReasonRejected = /export\s*reason.*not allowed/i.test(providerError)
-        if (!exportReasonRejected || iclBusinessType !== 'B2B') throw error
-
-        // ICL accounts can have a provider-side allow-list that differs from
-        // the UI labels. Retry only explicit validation failures (no AWB is
-        // created in that case) and stop at the first accepted reason.
-        const fallbackReasons = [
-          'SALE OF GOODS',
-          'SALE_OF_GOODS',
-          'E-COMMERCE GOODS',
-          'E_COMMERCE_GOODS',
-          'COMMERCIAL GOODS',
-          'COMMERCIAL_GOODS',
-          'COMMERCIAL SHIPMENT',
-          'COMMERCIAL_SHIPMENT',
-          'COMMERCIAL SAMPLE',
-          'COMMERCIAL_SAMPLE',
-          'SAMPLE',
-          'GIFT',
-          'RETURN',
-          'RETURN OF GOODS',
-          'RETURN_OF_GOODS',
-          'REPAIR',
-          'REPAIR AND RETURN',
-          'REPAIR_AND_RETURN',
-          'PERSONAL EFFECTS',
-          'PERSONAL_EFFECTS',
-          'DOCUMENTS',
-          'FREE TRADE SAMPLE',
-          'FREE_TRADE_SAMPLE',
-          'OTHERS',
-          'OTHER',
-        ].filter((reason) => reason !== iclPayload.ExportReason)
-        let lastError: any = error
-        for (const fallbackReason of fallbackReasons) {
-          try {
-            shipmentData = await iclService.createAwb({
-              ...iclPayload,
-              ExportReason: fallbackReason,
-            })
-            lastError = null
-            break
-          } catch (fallbackError: any) {
-            lastError = fallbackError
-            if (!/export\s*reason.*not allowed/i.test(String(fallbackError?.message || ''))) {
-              throw fallbackError
-            }
-          }
-        }
-        if (lastError) {
-          const finalProviderError = String(lastError?.message || '')
-          if (/export\s*reason.*not allowed/i.test(finalProviderError)) {
-            throw new HttpError(
-              502,
-              'FedEx/ICL rejected every configured export reason for this B2B account. Ask ICL to enable an export reason for the account (BusinessType=B2B/CSB-V), then retry the shipment.',
-            )
-          }
-          throw lastError
-        }
-      }
+      // Make exactly one provider request with the seller-selected category.
+      // Never retry with a different export reason: that can misdeclare the
+      // shipment and can create a second AWB after a provider-side retry.
+      shipmentData = await iclService.createAwb(iclPayload)
       const iclResponse = shipmentData?.Response || {}
       const iclAwb = String(iclResponse?.AWBNo || '').trim()
       if (!iclAwb) throw new HttpError(502, 'FedEx shipment creation failed: AWB was not returned')
@@ -11150,6 +11165,9 @@ export const bookExistingB2COrderWithCourierService = async (
     throw new HttpError(400, 'This order already has an AWB')
   }
 
+  const orderItems = normalizeB2COrderItemsForBooking(payload.order_items ?? existingOrder.products)
+  assertOrderItemsHaveValidHsn(orderItems)
+
   if (String(existingOrder.order_id || '').startsWith('shopify_')) {
     const { isShopifyDevelopmentSandboxOrder, syncShopifyStatusForLocalOrder } = await import(
       './shopify.service'
@@ -11210,7 +11228,6 @@ export const bookExistingB2COrderWithCourierService = async (
     }
   }
 
-  const orderItems = normalizeB2COrderItemsForBooking(existingOrder.products)
   const trustedSourceOrderAmount = isSalesChannelOrder(existingOrder)
   let paymentType = String(existingOrder.order_type || 'prepaid').toLowerCase() === 'cod' ? 'cod' : 'prepaid'
   if (String(existingOrder.order_id || '').startsWith('woo_')) {

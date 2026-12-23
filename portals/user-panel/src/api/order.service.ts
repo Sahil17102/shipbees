@@ -90,6 +90,7 @@ export interface CreateShipmentParams {
   chargedWeight?: number | null
   volumetricWeight?: number | null
   courier_option_key?: string
+  international_origin_name?: string
   international_service_type?: string
   international_csb_type?: string
   international_invoice_format?: string
@@ -97,8 +98,9 @@ export interface CreateShipmentParams {
   invoice_number?: string
   invoice_date?: string
   export_reason?: string
+  international_form_details?: Record<string, unknown>
   /** International customs/business classification selected in the order form. */
-  international_business_type?: 'B2C' | 'C2C' | 'Sample' | 'Commercial' | 'Gift'
+  international_business_type?: 'B2C' | 'B2B' | 'C2C'
   international_commercial?: boolean
   amazon_request_token?: string
   amazon_rate_id?: string
@@ -147,9 +149,23 @@ export const saveB2COrderDraft = async (
   }
 }
 
+export const updateB2COrderDraft = async (
+  orderId: string,
+  data: CreateShipmentParams,
+): Promise<CreateShipmentResponse> => {
+  const res = await axiosInstance.patch<CreateShipmentResponse>(
+    `/orders/b2c/${encodeURIComponent(orderId)}/draft`,
+    data,
+    { timeout: 60000 },
+  )
+  return res.data
+}
+
 export const bookExistingB2COrderCourier = async (
   orderId: string,
-  data: Omit<CreateShipmentParams, 'order_number' | 'order_date' | 'order_amount' | 'order_items'>,
+  data: Omit<CreateShipmentParams, 'order_number' | 'order_date' | 'order_amount' | 'order_items'> & {
+    order_items?: CreateShipmentParams['order_items']
+  },
 ): Promise<CreateShipmentResponse> => {
   try {
     const res = await axiosInstance.post<CreateShipmentResponse>(

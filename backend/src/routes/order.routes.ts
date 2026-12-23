@@ -4,6 +4,7 @@ import {
   bookExistingB2COrderController,
   createB2CBulkShipmentController,
   createB2COrderDraftController,
+  updateB2COrderDraftController,
   checkOrderNumberAvailabilityController,
   createB2BShipmentController,
   createB2CShipmentController,
@@ -22,6 +23,7 @@ const router = Router()
 // POST /b2c/shipment
 router.post('/b2c/create', requireAuth, createB2CShipmentController)
 router.post('/b2c/draft', requireAuth, createB2COrderDraftController)
+router.patch('/b2c/:orderId/draft', requireAuth, updateB2COrderDraftController)
 router.post('/b2c/bulk-create', requireAuth, createB2CBulkShipmentController)
 router.post('/b2c/:orderId/book-courier', requireAuth, bookExistingB2COrderController)
 router.post('/b2b/create', requireAuth, createB2BShipmentController)
