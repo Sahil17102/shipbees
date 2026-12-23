@@ -6535,7 +6535,8 @@ export interface ShipmentParams {
   selected_rate_card_id?: string
   selected_max_slab_weight?: number
   courier_option_key?: string
-  international_business_type?: 'B2C' | 'B2B' | string
+  international_business_type?: 'C2C' | 'B2C' | 'B2B' | string
+  international_origin_name?: string
   international_commercial?: boolean
   international_service_type?: string
   international_csb_type?: string

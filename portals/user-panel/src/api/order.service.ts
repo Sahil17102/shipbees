@@ -99,7 +99,8 @@ export interface CreateShipmentParams {
   export_reason?: string
   international_form_details?: Record<string, unknown>
   /** International customs/business classification selected in the order form. */
-  international_business_type?: 'B2C' | 'B2B'
+  international_business_type?: 'C2C' | 'B2C' | 'B2B'
+  international_origin_name?: string
   international_commercial?: boolean
   amazon_request_token?: string
   amazon_rate_id?: string

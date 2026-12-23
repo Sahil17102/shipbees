@@ -131,6 +131,7 @@ export type B2CFormData = {
   zone?: string
   zoneId?: string
   internationalBusinessType?: string
+  internationalOriginName?: string
   internationalCourierName?: string
   internationalServiceType?: string
   internationalCsbType?: string
