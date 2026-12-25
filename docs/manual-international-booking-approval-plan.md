@@ -35,6 +35,11 @@ The supplied path report still requires a final read-only check of filesystem
 symlink targets, actual PM2 `cwd`/script/port, and free disk space. A key-only
 SSH attempt from this workstation failed with `Permission denied
 (publickey,password)`; no remote command ran and no password was used.
+One focused read-only preflight for the still-missing active symlink/PM2/disk
+and production base-schema evidence is staged at
+`.tmp/manual-international-release-candidate/vps-readonly-preflight.js` and
+passed local Node syntax validation. It does not repeat the AWB duplicate or
+R2 connectivity checks.
 
 ## Existing evidence to reuse
 
