@@ -277,8 +277,8 @@ export default function InternationalOrderLayout({
       </Stack>
 
       <Section title="Account Details">
-        <Alert severity="warning" sx={{ mb: 1 }}>
-          ICL dashboard values are shown below for review. GiftNew → ExportReason, Format → InvoiceFormat and account API permission are not verified, so ICL AWB submission remains blocked.
+        <Alert severity="info" sx={{ mb: 1 }}>
+          Choose the shipment's actual business type and ICL details below. ShipBees submits the saved selection to ICL; any provider rejection is shown with its returned reason.
         </Alert>
         <Grid container spacing={0.8} alignItems="flex-start">
           <Grid size={{ xs: 12, lg: 9 }}><OrderDetailsForm prepaidOnly /></Grid>
@@ -288,6 +288,7 @@ export default function InternationalOrderLayout({
               control={control}
               render={({ field }) => (
                 <TextField {...field} select fullWidth size="small" label="Business Type" value={field.value || ''} sx={compactFieldSx}>
+                  <MenuItem value="C2C">C2C (personal shipment)</MenuItem>
                   <MenuItem value="B2C">B2C</MenuItem>
                   <MenuItem value="B2B">B2B</MenuItem>
                 </TextField>
@@ -423,7 +424,7 @@ export default function InternationalOrderLayout({
                 </Grid>
               </Grid>
               <Typography variant="caption" color="text.secondary">
-                Commercial classification comes from Business Type; self-invoice/KYC upload mapping is not enabled.
+                Select the shipment's genuine business type. C2C, B2C, and B2B remain distinct through booking.
               </Typography>
             </Stack>
           </Section>
