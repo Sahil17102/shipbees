@@ -4,7 +4,7 @@
 manual international workflow. Automatic ICL booking stays disabled until its
 API mapping is independently verified.
 
-**Reviewed source:** `95c5efc3a9ad52a1a31e3881448a92c2f6808001`\
+**Implementation release commit:** `cb009fbaf386142ffb161269f215ba8e2115ce6b`\
 **Current feature migration SHA-256:**
 `3de87b1dc8adc5c0ed45c9598bf7afaad3b211423228f8a9732368ec1a7103ea`
 
@@ -28,7 +28,8 @@ The supplied authenticated diagnostic is reused as the current baseline:
   `shipbees`, public-domain settings are unverified;
 - seller and admin manual booking API route roots both return 404;
 - reported active paths are `/opt/apps/shipbees/current/{backend,seller,admin,landing}`
-  and API upstream is `127.0.0.1:4280`.
+  and API upstream is `127.0.0.1:4280`; the reported active release is
+  `20261223-592bef7-r2`.
 
 The supplied path report still requires a final read-only check of filesystem
 symlink targets, actual PM2 `cwd`/script/port, and free disk space. A key-only
@@ -64,13 +65,26 @@ SSH attempt from this workstation failed with `Permission denied
 ## Local validation on the release candidate
 
 The release candidate is based on branch `fix/international-drafts-c2c-validation`
-at `95c5efc` plus the two fail-closed UI changes in this plan. Using existing
+at `cb009fb` and includes the two fail-closed UI changes in this plan. Using existing
 installed dependencies only, the backend TypeScript build, manual-booking
 invariant check, international draft policy check, mock-only ICL mapping check,
 seller production build, and admin production build passed. The seller build
 reported its existing large-chunk warning. The database suite was not repeated:
 its synthetic restore and non-destructive rollback evidence above remains
 applicable, and no isolated test database is currently available.
+
+Validated release artifacts are staged under
+`.tmp/manual-international-release-candidate/release-artifacts/`:
+
+| Artifact | SHA-256 |
+| --- | --- |
+| `shipbees-manual-international-backend-cb009fb.tar.gz` | `241b6a470368afebdb4812434ec900c642ce2cf5b732177a5deb6f32f91ee5b1` |
+| `shipbees-manual-international-admin-cb009fb.tar.gz` | `ff17aa73a94cf4b34d4e353794572037bc7cdf57276dd24d7cbb7ca06d94e73a` |
+| `shipbees-manual-international-seller-cb009fb.tar.gz` | `2a079902802e2c23127a5d248492f68fc9702a4286cd8b43ef6c671bb0a70b7d` |
+
+The archives were listed and checked for dependency trees and `.env` files;
+none were present. The packaged migration hash matches the current source hash
+shown at the top of this plan.
 
 ## Remaining mandatory gates
 
@@ -81,6 +95,13 @@ bucket, change bucket policy, or print credentials. First capture the existing
 bucket's public-access settings (`r2.dev` and any custom domain) from the
 provider control plane. An authenticated `HeadBucket` result proves API
 connectivity only; it does not prove privacy.
+
+The precise missing read capability is Cloudflare's account-level `Workers R2
+Storage Read` permission for the existing account and bucket configuration. A
+scoped R2 S3 Object Read/Write key can access objects but cannot read the
+account-level public-domain settings. The bucket owner can either provide that
+read-only result (managed `r2.dev` enabled flag and custom domains' enabled
+flags) or run the read-only check themselves; no write permission is required.
 
 In an isolated test database, make one synthetic booking and use a unique
 object key under the existing ShipBees project prefix, for example
@@ -105,8 +126,9 @@ permissions to make this test pass.
 
 ### 2. Finance roles and two-admin approval
 
-Review the live diagnostic's read-only admin-role output against named,
-authorized business owners before any role change:
+The diagnostic found no finance-role permission rows and only one super-admin
+identity. Review any role changes with named, authorized business owners before
+changing production configuration:
 
 - booking operators: `internationalManualBookings` at operate level;
 - finance approvers: `internationalManualFinance` at approve level;
@@ -205,9 +227,13 @@ evidence bundle for approval. No production change happens before approval.
 | Active deployment paths | Verified by the supplied live diagnostic |
 | R2 privacy and isolated upload/signed-download/anonymous-denial/cleanup | Pending evidence |
 | Seller-specific label access, including cross-seller denial | Pending isolated workflow evidence |
-| Finance-role review and distinct-admin approval workflow | Pending evidence and authorized role-owner review |
+| Finance-role review and distinct-admin approval workflow | No finance role rows; one super-admin identity. Requires a second authorized admin identity and role-owner approval |
 | Current production manual migration ledger/file | Verified absent by the supplied diagnostic; current source checksum is recorded above |
-| Migration/rollback code behavior | Prior isolated checks passed; production rollback target still must match diagnosed active release |
-| Same-commit backend/admin/seller immutable release hashes | Pending release build |
+| Current production base-schema dependencies | Pending read-only check for `users.id`, `b2c_orders(id, awb_number)`, `b2b_orders(id, awb_number)`, `wallet_transactions.id`, and `gen_random_uuid()` |
+| Backup recovery point | 2026-12-23 backup matches `shipbees_ulal` and restore evidence passed; take a fresh encrypted backup immediately before any approved migration |
+| Migration/rollback code behavior | Prior isolated checks passed; application rollback target is reported release `20261223-592bef7-r2`, pending final symlink verification |
+| Same-commit backend/admin/seller immutable release hashes | Built and checksummed from implementation commit `cb009fb` |
+| Actual filesystem symlink targets, PM2 script/cwd and disk capacity | Pending final read-only check on the authenticated VPS terminal |
+| Final decision | **NO-GO** until the R2 privacy/isolation, second-admin, current-schema, and live-path gates pass |
 | Automatic ICL booking | Blocked |
 | Deployment / production migration / permission changes | Not performed; awaiting all gates and explicit approval |
