@@ -46,6 +46,7 @@ export default function ManualInternationalBookings() {
   const [orderId, setOrderId] = useState("");
   const [note, setNote] = useState("");
   const [loading, setLoading] = useState(true);
+  const [backendAvailable, setBackendAvailable] = useState<boolean | null>(null);
   const [message, setMessage] = useState<{
     type: "success" | "error";
     text: string;
@@ -53,10 +54,18 @@ export default function ManualInternationalBookings() {
   const load = async () => {
     try {
       setItems(await listManualInternationalBookings());
+      setBackendAvailable(true);
     } catch (e: any) {
+      if (e.response?.status === 404) {
+        setBackendAvailable(false);
+        setItems([]);
+      }
       setMessage({
         type: "error",
-        text: e.response?.data?.message || "Unable to load requests",
+        text:
+          e.response?.status === 404
+            ? "Manual booking is temporarily unavailable because this API release does not support it yet. Your order and wallet have not been changed."
+            : e.response?.data?.message || "Unable to load requests",
       });
     } finally {
       setLoading(false);
@@ -66,6 +75,7 @@ export default function ManualInternationalBookings() {
     void load();
   }, []);
   const submit = async () => {
+    if (backendAvailable !== true) return;
     setMessage(null);
     try {
       await submitManualInternationalBooking(orderId.trim(), note);
@@ -84,6 +94,7 @@ export default function ManualInternationalBookings() {
     }
   };
   const download = async (id: string) => {
+    if (backendAvailable !== true) return;
     try {
       const result = await getManualInternationalLabel(id);
       window.open(result.url, "_blank", "noopener,noreferrer");
@@ -95,6 +106,7 @@ export default function ManualInternationalBookings() {
     }
   };
   const cancel = async (id: string) => {
+    if (backendAvailable !== true) return;
     const reason = window.prompt("Reason for canceling this request?")?.trim();
     if (!reason || reason.length < 5) return;
     try {
@@ -126,6 +138,12 @@ export default function ManualInternationalBookings() {
           {message.text}
         </Alert>
       )}
+      {backendAvailable === false && (
+        <Alert severity="warning" sx={{ mb: 2 }}>
+          Manual booking actions are disabled until the matching backend release
+          is available.
+        </Alert>
+      )}
       <Card variant="outlined" sx={{ mb: 3, borderRadius: 3 }}>
         <CardContent>
           <Typography variant="h6" fontWeight={700} mb={2}>
@@ -153,7 +171,7 @@ export default function ManualInternationalBookings() {
                 fullWidth
                 variant="contained"
                 sx={{ height: 56 }}
-                disabled={!orderId.trim()}
+                disabled={backendAvailable !== true || !orderId.trim()}
                 onClick={submit}
               >
                 Submit

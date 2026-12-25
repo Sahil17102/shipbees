@@ -150,6 +150,7 @@ export default function ManualInternationalBookings() {
   );
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [backendAvailable, setBackendAvailable] = useState(null);
   const [status, setStatus] = useState("");
   const [search, setSearch] = useState("");
   const [detail, setDetail] = useState(null);
@@ -177,10 +178,18 @@ export default function ManualInternationalBookings() {
           search: search || undefined,
         })
       );
+      setBackendAvailable(true);
     } catch (e) {
+      if (e.response?.status === 404) {
+        setBackendAvailable(false);
+        setItems([]);
+      }
       toast({
         status: "error",
-        title: e.response?.data?.message || "Queue could not be loaded",
+        title:
+          e.response?.status === 404
+            ? "Manual booking is unavailable: this backend release does not support the feature yet."
+            : e.response?.data?.message || "Queue could not be loaded",
       });
     } finally {
       setLoading(false);
@@ -190,6 +199,7 @@ export default function ManualInternationalBookings() {
     void load();
   }, [load]);
   const open = async (id, copyAfterLoad = false) => {
+    if (backendAvailable !== true) return;
     setBusy(true);
     try {
       const nextDetail = await getManualInternationalBooking(id);
@@ -224,6 +234,7 @@ export default function ManualInternationalBookings() {
     }
   };
   const act = async (fn, success) => {
+    if (backendAvailable !== true) return;
     setBusy(true);
     try {
       await fn();
@@ -275,30 +286,40 @@ export default function ManualInternationalBookings() {
             confirmation.
           </Text>
         </Box>
-        <HStack>
-          <Input
-            placeholder="Order / seller / AWB"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            maxW="240px"
-          />
-          <Select
-            value={status}
-            onChange={(e) => setStatus(e.target.value)}
-            maxW="220px"
-          >
-            <option value="">All statuses</option>
-            <option value="pending_admin_review">Pending review</option>
-            <option value="needs_correction">Needs correction</option>
-            <option value="rejected">Rejected</option>
-            <option value="cancelled">Cancelled</option>
-            <option value="awb_attached">AWB attached</option>
-            <option value="financial_approved">Financial approved</option>
-            <option value="confirmed">Confirmed</option>
-          </Select>
-        </HStack>
+        {backendAvailable === true && (
+          <HStack>
+            <Input
+              placeholder="Order / seller / AWB"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              maxW="240px"
+            />
+            <Select
+              value={status}
+              onChange={(e) => setStatus(e.target.value)}
+              maxW="220px"
+            >
+              <option value="">All statuses</option>
+              <option value="pending_admin_review">Pending review</option>
+              <option value="needs_correction">Needs correction</option>
+              <option value="rejected">Rejected</option>
+              <option value="cancelled">Cancelled</option>
+              <option value="awb_attached">AWB attached</option>
+              <option value="financial_approved">Financial approved</option>
+              <option value="confirmed">Confirmed</option>
+            </Select>
+          </HStack>
+        )}
       </Flex>
-      {loading ? (
+      {backendAvailable === false ? (
+        <Box borderWidth="1px" borderColor="orange.200" bg="orange.50" borderRadius="lg" p={5}>
+          <Text fontWeight="700">Manual booking actions are disabled</Text>
+          <Text color="gray.600" mt={1}>
+            The active API release does not expose the manual booking routes.
+            No request, AWB attachment or wallet action can be performed here.
+          </Text>
+        </Box>
+      ) : loading ? (
         <Spinner />
       ) : (
         <SimpleGrid columns={{ base: 1, md: 2, xl: 3 }} spacing={4}>

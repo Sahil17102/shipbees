@@ -1,0 +1,213 @@
+# ShipBees manual international booking: approval plan
+
+**Scope:** ShipBees only. This plan stages the seller-requested, admin-reviewed
+manual international workflow. Automatic ICL booking stays disabled until its
+API mapping is independently verified.
+
+**Reviewed source:** `95c5efc3a9ad52a1a31e3881448a92c2f6808001`\
+**Current feature migration SHA-256:**
+`3de87b1dc8adc5c0ed45c9598bf7afaad3b211423228f8a9732368ec1a7103ea`
+
+**Current decision:** Do not deploy yet. The successful live diagnostic is the
+source of truth for production DB connectivity, duplicate-AWB preflight,
+authenticated R2 connectivity, PM2 process and active deployment paths. It did
+not by itself establish bucket privacy, successful isolated label lifecycle,
+production finance-role suitability, two-admin workflow evidence, or
+current-schema migration compatibility.
+
+## Live VPS diagnostic (2026-12-25)
+
+The supplied authenticated diagnostic is reused as the current baseline:
+
+- PM2 `shipbees-api` online; database `shipbees_ulal`, PostgreSQL 18.7;
+- migration ledger exists, but the manual booking row and migration file are
+  both absent in the active backend;
+- normalized AWB duplicate groups and affected rows are both zero;
+- finance-role permission result is empty and there is one super-admin account;
+- existing R2 configuration and authenticated `HeadBucket` pass, prefix is
+  `shipbees`, public-domain settings are unverified;
+- seller and admin manual booking API route roots both return 404;
+- reported active paths are `/opt/apps/shipbees/current/{backend,seller,admin,landing}`
+  and API upstream is `127.0.0.1:4280`.
+
+The supplied path report still requires a final read-only check of filesystem
+symlink targets, actual PM2 `cwd`/script/port, and free disk space. A key-only
+SSH attempt from this workstation failed with `Permission denied
+(publickey,password)`; no remote command ran and no password was used.
+
+## Existing evidence to reuse
+
+- The encrypted PostgreSQL 18.7 production backup from 2026-12-23 was restored
+  successfully: 104 tables, 6 sequences, zero invalid indexes and zero
+  unvalidated constraints. Reuse its artifact and restore evidence; do not
+  repeat the backup/restore unless it is no longer the approved pre-release
+  backup.
+- The manual-booking database suite previously passed on a disposable synthetic
+  restore, covering cross-table AWB races, wallet row locking and balance floor,
+  reconciliation idempotency, four-eyes approval, append-only audit, refusal to
+  roll back populated feature data, and successful rollback of empty feature
+  tables. This is code/rollback evidence, not proof of current production
+  ledger state.
+- The current live diagnostic reports the production database reachable, zero
+  duplicate normalized AWBs, authenticated R2 bucket access, and active
+  deployment paths. Keep those results attached to the release record.
+- Existing seller and admin feature code requires booking ownership for seller
+  label retrieval, grants separate `internationalManualBookings` and
+  `internationalManualFinance` capabilities, requires a label before approval,
+  checks a second admin for financial approval, invalidates approval after
+  shipment changes, and debits the wallet only on final confirmation.
+- Seller and admin pages now fail closed after the feature-list endpoint returns
+  404: seller submission is disabled and the admin queue/actions are replaced
+  with an explicit backend-unavailable state. Their normal behavior is unchanged
+  when the API responds successfully.
+
+## Local validation on the release candidate
+
+The release candidate is based on branch `fix/international-drafts-c2c-validation`
+at `95c5efc` plus the two fail-closed UI changes in this plan. Using existing
+installed dependencies only, the backend TypeScript build, manual-booking
+invariant check, international draft policy check, mock-only ICL mapping check,
+seller production build, and admin production build passed. The seller build
+reported its existing large-chunk warning. The database suite was not repeated:
+its synthetic restore and non-destructive rollback evidence above remains
+applicable, and no isolated test database is currently available.
+
+## Remaining mandatory gates
+
+### 1. R2 privacy and label lifecycle
+
+Use the existing ShipBees R2 endpoint, bucket, and credentials. Do not create a
+bucket, change bucket policy, or print credentials. First capture the existing
+bucket's public-access settings (`r2.dev` and any custom domain) from the
+provider control plane. An authenticated `HeadBucket` result proves API
+connectivity only; it does not prove privacy.
+
+In an isolated test database, make one synthetic booking and use a unique
+object key under the existing ShipBees project prefix, for example
+`<configured-prefix>/manual-international-test/<random-id>/label.pdf`:
+
+1. Upload a synthetic PDF using the same backend R2 code path used by the
+   manual label attachment flow.
+2. Confirm an authenticated signed download returns the exact PDF and an
+   expiry of no more than five minutes.
+3. Request the object's public URL without credentials. It must be denied;
+   also confirm the bucket has no public `r2.dev` or custom-domain exposure.
+4. Test the seller label endpoint with the owning synthetic seller (success
+   after confirmation) and a different seller (404/denied). Before confirmation
+   it must be denied. Do not create or confirm a production booking.
+5. Delete the test object through the existing backend R2 client and verify
+   `HeadObject` reports it absent. Record only status, key prefix, checksums,
+   HTTP outcomes and cleanup result, never signed URLs or credentials.
+
+If a safe isolated prefix cannot be proven to be non-production data, stop and
+use an isolated test bucket that already exists. Do not alter shared bucket
+permissions to make this test pass.
+
+### 2. Finance roles and two-admin approval
+
+Review the live diagnostic's read-only admin-role output against named,
+authorized business owners before any role change:
+
+- booking operators: `internationalManualBookings` at operate level;
+- finance approvers: `internationalManualFinance` at approve level;
+- finance approvers must not share the AWB attachment operator's admin
+  identity.
+
+Do not modify production permissions during this review. In the isolated test
+database and test accounts, run the complete flow with two distinct admin
+identities: operator attaches the synthetic AWB/PDF; finance admin approves
+charges; operator cannot approve their own attachment; a third confirmation
+actor (or distinct authorized finance actor where the route permits) confirms
+with an idempotency key. Check that the seller wallet is debited once, never
+below zero, and a repeated confirmation does not debit again. Capture role
+names/IDs in the restricted release record; redact them from shared logs.
+
+Production permission changes, if needed, are a separate approval action and
+must occur only after the final rollout approval.
+
+### 3. Migration readiness and rollback
+
+Use the production ledger state from the successful live diagnostic. From the
+approved immutable backend artifact, verify the migration file hash and compare
+it with `shipray_schema_migrations` for
+`20261222_001_manual_international_booking.sql`:
+
+- absent row: migration is pending and may be applied only after approval;
+- matching checksum: migration is already applied; do not rerun it;
+- different checksum: stop and prepare a new forward migration; never edit an
+  applied migration.
+
+The current source migration SHA-256 is recorded at release-build time and
+must match the approved artifact. The migration runner uses an advisory lock,
+transaction, and checksum ledger. After approval, run only:
+
+```bash
+NODE_ENV=production npm run migrate:features -- \
+  --only=20261222_001_manual_international_booking.sql
+```
+
+The read-only AWB preflight in the successful diagnostic already passed. Keep
+that evidence; do not repeat it unless data has changed between diagnostic and
+deployment. The encrypted production backup/restore evidence is reusable, but
+take a fresh encrypted backup immediately before the approved schema change
+under the established backup procedure.
+
+Rollback is verified at the SQL behavior level by the prior isolated suite.
+Normal recovery is an application rollback to the release ID confirmed by the
+live PM2 diagnostics, retaining feature tables/data. The SQL rollback may be
+used only with an independently verified backup and a read-only check proving
+all five manual feature tables have zero rows. It deliberately preserves the
+global AWB registry and B2C/B2B reservation triggers. If any feature records
+exist, retain schema/data and roll back application code or ship a forward fix.
+
+### 4. Coordinated immutable release
+
+Build backend, admin, and seller artifacts from one approved commit and record
+their SHA-256 checksums. The 592bef7 hotfix archives are not the manual booking
+release and must not be reused as release artifacts. Verify that the release
+contains the manual migration, backend routes, admin queue/finance screens,
+and seller status/label screens. Verify that the ICL automatic-booking guard
+remains false.
+
+Use only the PM2 name, active release root, process working directory, script,
+and UI deployment roots captured by the successful live diagnostic. The older
+`shipray` and `/opt/apps/shipbees` path assumptions in repository notes are not
+deployment authority. Prepare the backend/admin/seller release as a single
+coordinated ShipBees release with the prior backend/UI assets retained for
+rollback. Do not alter other PM2 applications, sites, or project paths.
+
+## Approval and execution order
+
+After the four remaining gates above are recorded as passing, present this
+evidence bundle for approval. No production change happens before approval.
+
+1. Confirm the approved commit, artifact hashes, and live PM2/UI target paths.
+2. Confirm encrypted backup availability and recovery access; take the
+   pre-migration backup using the existing verified process.
+3. If the migration ledger says absent, apply only the named feature migration;
+   otherwise verify matching checksum and skip it.
+4. Activate backend, admin, and seller assets together using the diagnosed
+   ShipBees deployment mechanism; keep ICL automatic booking blocked.
+5. Verify health, authenticated seller request, admin queue permissions, label
+   attachment, independent finance approval, seller-owned label access,
+   domestic booking/wallet smoke behavior, and no ICL/provider request from the
+   manual workflow.
+6. If a critical check fails, switch back to the captured prior application
+   release and retain all feature schema/data. Do not run SQL rollback when
+   feature records exist.
+
+## Approval state
+
+| Gate | State |
+| --- | --- |
+| Production DB connectivity and live AWB duplicate preflight | Verified by the supplied live diagnostic |
+| Existing R2 authenticated connectivity | Verified by the supplied live diagnostic |
+| Active deployment paths | Verified by the supplied live diagnostic |
+| R2 privacy and isolated upload/signed-download/anonymous-denial/cleanup | Pending evidence |
+| Seller-specific label access, including cross-seller denial | Pending isolated workflow evidence |
+| Finance-role review and distinct-admin approval workflow | Pending evidence and authorized role-owner review |
+| Current production manual migration ledger/file | Verified absent by the supplied diagnostic; current source checksum is recorded above |
+| Migration/rollback code behavior | Prior isolated checks passed; production rollback target still must match diagnosed active release |
+| Same-commit backend/admin/seller immutable release hashes | Pending release build |
+| Automatic ICL booking | Blocked |
+| Deployment / production migration / permission changes | Not performed; awaiting all gates and explicit approval |
