@@ -77,14 +77,14 @@ expectError(() => validateIclDashboardSelection({
 }), 'CSB type')
 
 assert.equal(ICL_INTERNATIONAL_MAPPING_VERIFIED, false)
-for (const businessType of ['B2C', 'B2B'] as const) {
-  expectError(() => validateIclBusinessFields({
+for (const businessType of ['C2C', 'B2C', 'B2B'] as const) {
+  assert.equal(validateIclBusinessFields({
     businessType,
     csbType: businessType === 'B2C' ? 'CSB4' : 'CSB5',
     giftValue: 'SALE',
     reportTemplate: businessType === 'B2C' ? 'B2C.rpt' : 'B2B.rpt',
     shipperDocumentType: businessType === 'B2C' ? 'PAN Number' : 'GSTIN (Normal)',
-  }), 'No provider request was made')
+  }), undefined)
 }
 
 assert.equal(validateIclDocumentedMockFixture(iclDocumentedB2bCsb4Mock), undefined)
