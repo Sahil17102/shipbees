@@ -30,6 +30,7 @@ import PackageDetailsForm from './PackageDetailsForm'
 import PackageDimensionsForm from './PackageDimensionsForm'
 import InternationalOrderLayout from './InternationalOrderLayout'
 import { buildB2CDraftFormValues } from '../orderCloneUtils'
+import { serializeInternationalFormDetails, validateInternationalBookingForm } from '../../../utils/internationalBookingForm'
 
 type ShipmentScope = 'domestic' | 'international'
 
@@ -136,8 +137,12 @@ export type B2CFormData = {
   internationalServiceType?: string
   internationalCsbType?: string
   internationalInvoiceFormat?: string
+  internationalProductCode?: string
   internationalCommercial?: boolean
   internationalSelfInvoice?: boolean
+  internationalRequiredPerforma?: boolean
+  internationalRequiredLabel?: boolean
+  iclIsCommercial?: string
   invoiceTerms?: string
   invoiceNumber?: string
   invoiceDate?: string
@@ -152,6 +157,30 @@ export type B2CFormData = {
   consigneeDocumentNumber?: string
   senderKycDocumentType?: string
   senderKycDocumentNumber?: string
+  internationalKycDocumentType?: string
+  internationalKycObjectKey?: string
+  internationalKycFileName?: string
+  internationalKycContentType?: string
+  internationalKycSize?: number
+  iclDiscount?: string
+  iclFreightCharges?: string
+  iclInsurance?: string
+  iclOtherCharges?: string
+  iclSpecifyCharges?: string
+  iclGstInvoice?: string
+  iclLutIgst?: string
+  iclTotalIgst?: string
+  iclBankAdCode?: string
+  iclBankAccount?: string
+  iclBankIfsc?: string
+  iclLutNumber?: string
+  iclExchangeRate?: string
+  iclFirm?: string
+  iclNfei?: string
+  iclPayOfIgst?: string
+  iclECommerce?: string
+  iclMeisScheme?: string
+  iclManifestIecNumber?: string
 }
 
 export default function B2COrderFormSteps({
@@ -213,7 +242,11 @@ export default function B2COrderFormSteps({
       // provider mapping behind a CSB/PDF default.
       internationalCsbType: '',
       internationalInvoiceFormat: '',
-      invoiceTerms: 'CFR',
+      internationalProductCode: '',
+      internationalRequiredPerforma: undefined,
+      internationalRequiredLabel: true,
+      iclIsCommercial: '',
+      invoiceTerms: '',
       exportReason: '',
     },
   })
@@ -498,25 +531,17 @@ export default function B2COrderFormSteps({
         | 'B2C'
         | 'B2B' : undefined,
       international_origin_name: data.internationalOriginName,
+      international_courier_name: data.internationalCourierName,
       international_commercial: currentScope === 'international' ? data.internationalBusinessType === 'B2B' : undefined,
       international_service_type: data.internationalServiceType,
       international_csb_type: data.internationalCsbType,
       international_invoice_format: data.internationalInvoiceFormat,
+      international_product_code: data.internationalProductCode,
       invoice_terms: data.invoiceTerms,
       invoice_number: data.invoiceNumber,
       invoice_date: data.invoiceDate,
       export_reason: data.exportReason,
-      international_form_details: {
-        selfInvoice: data.internationalSelfInvoice === true,
-        consigneeContactName: data.consigneeContactName || '',
-        consigneeTelephone: data.consigneeTelephone || '',
-        consigneeIecNumber: data.consigneeIecNumber || '',
-        consigneeDocumentType: data.consigneeDocumentType || '',
-        consigneeDocumentNumber: data.consigneeDocumentNumber || '',
-        shipmentReference: data.shipmentReference || '',
-        shipmentContent: data.shipmentContent || '',
-        shipmentInstruction: data.shipmentInstruction || '',
-      },
+      international_form_details: serializeInternationalFormDetails(data),
     }
 
     saveDraftMutation.mutate({ data: payload, orderId: editDraftOrderId }, {
@@ -530,6 +555,25 @@ export default function B2COrderFormSteps({
 
   const onSubmit = async (data: B2CFormData) => {
     try {
+      if ((data.shipmentScope || shipmentScope) === 'international') {
+        const internationalErrors = validateInternationalBookingForm(data as unknown as Record<string, unknown>)
+        if (internationalErrors.length) {
+          internationalErrors.forEach(({ field, message }) => {
+            methods.setError(field as keyof B2CFormData, { type: 'manual', message })
+          })
+          // Booking errors refer to controls on the first step. Return there
+          // so the seller can correct the actual field instead of being left
+          // on the courier step with only a toast.
+          setCurrentStep(0)
+          window.setTimeout(() => {
+            const field = document.getElementsByName(internationalErrors[0].field)[0] as HTMLElement | undefined
+            field?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+            field?.focus({ preventScroll: true })
+          }, 0)
+          toast.open({ message: internationalErrors[0].message, severity: 'error' })
+          return
+        }
+      }
       const normalizedOrderId = data.orderId.trim()
 
       if (!normalizedOrderId) {
@@ -697,32 +741,26 @@ export default function B2COrderFormSteps({
           tax_rate: p.taxRate ?? 0,
         })),
         courier_id: Number(data.courierPartnerId),
-        courier_partner: data.courierPartner,
+        courier_partner: (data.shipmentScope || shipmentScope) === 'international'
+          ? (data.internationalCourierName || data.courierPartner)
+          : data.courierPartner,
         courier_option_key: data.courierOptionKey,
         international_business_type: (data.shipmentScope || shipmentScope) === 'international' ? data.internationalBusinessType as
           | 'C2C'
           | 'B2C'
           | 'B2B' : undefined,
         international_origin_name: data.internationalOriginName,
+        international_courier_name: data.internationalCourierName,
         international_commercial: (data.shipmentScope || shipmentScope) === 'international' ? data.internationalBusinessType === 'B2B' : undefined,
         international_service_type: data.internationalServiceType,
         international_csb_type: data.internationalCsbType,
         international_invoice_format: data.internationalInvoiceFormat,
+        international_product_code: data.internationalProductCode,
         invoice_terms: data.invoiceTerms,
         invoice_number: data.invoiceNumber,
         invoice_date: data.invoiceDate,
         export_reason: data.exportReason,
-        international_form_details: {
-          selfInvoice: data.internationalSelfInvoice === true,
-          consigneeContactName: data.consigneeContactName || '',
-          consigneeTelephone: data.consigneeTelephone || '',
-          consigneeIecNumber: data.consigneeIecNumber || '',
-          consigneeDocumentType: data.consigneeDocumentType || '',
-          consigneeDocumentNumber: data.consigneeDocumentNumber || '',
-          shipmentReference: data.shipmentReference || '',
-          shipmentContent: data.shipmentContent || '',
-          shipmentInstruction: data.shipmentInstruction || '',
-        },
+        international_form_details: serializeInternationalFormDetails(data),
         amazon_request_token: amazonRequestToken,
         amazon_rate_id: amazonRateId,
         amazon_service_id: amazonServiceId,

@@ -6,6 +6,13 @@ export interface UploadedObject {
   bucket: string;
 }
 
+export interface UploadedInternationalKycDocument {
+  key: string
+  contentType: 'application/pdf' | 'image/jpeg' | 'image/png'
+  size: number
+  originalName: string
+}
+
 const transientUploadStatus = new Set([408, 425, 429, 500, 502, 503, 504]);
 
 const isTransientUploadError = (error: unknown) => {
@@ -86,10 +93,40 @@ export const uploadAuthenticatedFile = async (
       onProgress(0);
       await new Promise((resolve) => window.setTimeout(resolve, 750));
     }
+
   }
 
   throw new Error("Upload failed");
 };
+
+export const uploadInternationalKycDocument = async (
+  file: File,
+  onProgress: (percent: number) => void,
+): Promise<UploadedInternationalKycDocument> => {
+  const uploadId = createUploadId()
+  for (let attempt = 1; attempt <= 2; attempt += 1) {
+    const body = new FormData()
+    body.append('file', file, file.name)
+    body.append('uploadId', uploadId)
+    try {
+      const response = await axiosInstance.post<UploadedInternationalKycDocument>(
+        '/uploads/international-kyc', body, {
+          timeout: 90000,
+          headers: { 'Content-Type': 'multipart/form-data' },
+          onUploadProgress: (event) => {
+            if (event.total) onProgress(Math.round((event.loaded * 100) / event.total))
+          },
+        },
+      )
+      return response.data
+    } catch (error) {
+      if (attempt === 2 || !isTransientUploadError(error)) throw error
+      onProgress(0)
+      await new Promise((resolve) => window.setTimeout(resolve, 750))
+    }
+  }
+  throw new Error('KYC upload failed')
+}
 
 export const getPresignedDownloadUrls = async (
   keys: string | string[]

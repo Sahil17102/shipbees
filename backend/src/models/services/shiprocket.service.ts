@@ -50,10 +50,12 @@ import { assertEditableInternationalDraft, resolveInternationalDraftClassificati
 import { buildDelhiveryLtlShipmentDetailsPayload } from '../../utils/delhiveryLtlPayload'
 import { parseDelhiveryTrackingTimestamp } from '../../utils/delhiveryTrackingTime'
 import { getBucketName } from '../../utils/functions'
+import { getR2ObjectPrefix } from '../../config/r2Storage'
 import { normalizeShipmentDateInput, parseShipmentDate } from '../../utils/shipmentDate'
-import { splitIclAddress } from '../../utils/iclPayload'
+import { buildIclKnownPayloadFields, splitIclAddress } from '../../utils/iclPayload'
 import { getIclVendorCodeForCourier, getIclVendorDisplayName } from '../../utils/iclVendor'
 import {
+  ICL_DASHBOARD_CONSIGNEE_DOCUMENTS,
   type IclBusinessType,
   normalizeIclBusinessType,
   normalizeIclShipperDocumentType,
@@ -6537,8 +6539,10 @@ export interface ShipmentParams {
   courier_option_key?: string
   international_business_type?: 'C2C' | 'B2C' | 'B2B' | string
   international_origin_name?: string
+  international_courier_name?: string
   international_commercial?: boolean
   international_service_type?: string
+  international_product_code?: string
   international_csb_type?: string
   international_invoice_format?: string
   invoice_terms?: string
@@ -6683,6 +6687,35 @@ export interface ShipmentParams {
   order_id?: string
 }
 
+const validateInternationalDraftKycReference = (params: ShipmentParams, userId: string) => {
+  const details = params.international_form_details
+  if (!details || typeof details !== 'object') return
+  const key = String(details.kycObjectKey || '').trim()
+  if (!key) return
+  if (process.env.R2_BUCKET_PRIVATE_VERIFIED !== 'true') {
+    throw new HttpError(503, 'International KYC references are disabled until the bucket owner verifies the existing R2 bucket is private.')
+  }
+  const projectPrefix = getR2ObjectPrefix()
+  const prefix = `${projectPrefix ? `${projectPrefix}/` : ''}kyc/${String(userId).trim()}/`
+  const segments = key.replace(/\\/g, '/').split('/')
+  if (!key.startsWith(prefix) || segments.some((segment) => segment === '.' || segment === '..')) {
+    throw new HttpError(400, 'The KYC document must be stored under the authenticated seller’s private KYC prefix.')
+  }
+  const documentType = String(details.kycDocumentType || '').trim()
+  const allowedDocumentTypes = new Set(['A', 'E', 'Y', 'W', 'DL', 'G', 'I', 'O', 'N', 'P', 'K', 'B', 'T', 'VA', 'V', 'D'])
+  if (!allowedDocumentTypes.has(documentType)) {
+    throw new HttpError(400, 'Select a documented ICL dashboard KYC upload type for this file.')
+  }
+  const contentType = String(details.kycContentType || '').trim().toLowerCase()
+  if (!['application/pdf', 'image/jpeg', 'image/png'].includes(contentType)) {
+    throw new HttpError(400, 'The KYC document must be a verified PDF, JPEG, or PNG file.')
+  }
+  const size = Number(details.kycSize || 0)
+  if (!Number.isFinite(size) || size <= 0 || size > 10 * 1024 * 1024) {
+    throw new HttpError(400, 'The KYC document must be non-empty and no larger than 10 MB.')
+  }
+}
+
 export interface InsertB2COrderParams {
   tx: PgTransaction<any, any, any>
   params: any
@@ -6722,6 +6755,7 @@ type ExistingB2COrderBookingOptions = {
 export const createB2COrderDraftService = async (params: ShipmentParams, userId: string) => {
   await requireMerchantOrderReadiness(userId, { requireMinimumWalletBalance: false })
   assertOrderItemsHaveValidHsn(params.order_items)
+  validateInternationalDraftKycReference(params, userId)
   let classification: ReturnType<typeof resolveInternationalDraftClassification>
   try {
     classification = resolveInternationalDraftClassification(
@@ -6784,6 +6818,7 @@ export const updateB2COrderDraftService = async (
 ) => {
   await requireMerchantOrderReadiness(userId, { requireMinimumWalletBalance: false })
   assertOrderItemsHaveValidHsn(params.order_items)
+  validateInternationalDraftKycReference(params, userId)
 
   const id = String(orderId || '').trim()
   if (!id) throw new HttpError(400, 'Draft order ID is required.')
@@ -6829,7 +6864,9 @@ export const updateB2COrderDraftService = async (
             businessType,
             commercial: classification.commercial,
             originName: params.international_origin_name ?? pickupDetails.origin_name ?? pickupDetails.warehouse_code ?? null,
+            courierName: params.international_courier_name ?? null,
             serviceType: params.international_service_type ?? null,
+            productCode: params.international_product_code ?? null,
             csbType: params.international_csb_type ?? null,
             invoiceFormat: params.international_invoice_format ?? null,
             invoiceTerms: params.invoice_terms ?? null,
@@ -7033,7 +7070,9 @@ export async function createB2COrder({
                 businessType: params.international_business_type ?? null,
                 commercial: params.international_commercial === true || params.international_business_type === 'B2B',
                 originName: params.international_origin_name ?? params.pickup?.origin_name ?? params.pickup?.warehouse_code ?? null,
+                courierName: params.international_courier_name ?? null,
                 serviceType: params.international_service_type ?? null,
+                productCode: params.international_product_code ?? null,
                 csbType: params.international_csb_type ?? null,
                 invoiceFormat: params.international_invoice_format ?? null,
                 invoiceTerms: params.invoice_terms ?? null,
@@ -9706,16 +9745,39 @@ export const createB2CShipmentService = async (
       }
 
       const items = Array.isArray(params.order_items) ? params.order_items : []
-      const pieces = Math.max(1, items.reduce((sum, item) => sum + Number(item.qty ?? item.quantity ?? 1), 0))
-      const shipmentValue = Math.max(1, Number(params.order_amount || items.reduce(
+      const pieces = items.reduce((sum, item) => sum + Number(item.qty ?? item.quantity ?? 1), 0)
+      const shipmentValue = Number(params.order_amount || items.reduce(
         (sum, item) => sum + Number(item.price || 0) * Number(item.qty ?? item.quantity ?? 1),
         0,
-      )))
-      const weightKg = Math.max(0.001, normalizeServiceabilityWeightToGrams(params.package_weight ?? params.weight ?? 0) / 1000)
-      const content = items.map((item) => String(item.name || '').trim()).filter(Boolean).join(', ').slice(0, 200) || 'General merchandise'
-      const invoiceNumber = String(params.invoice_number || params.order_number).trim()
-      const invoiceDate = dayjs(params.invoice_date || params.order_date || new Date()).format('DD/MM/YYYY')
-      const selectedInternationalCourier = String(params.courier_partner || 'FedEx').trim()
+      ))
+      const weightKg = normalizeServiceabilityWeightToGrams(params.package_weight ?? params.weight ?? 0) / 1000
+      const dimensions = [params.package_length ?? params.length, params.package_breadth ?? params.breadth, params.package_height ?? params.height]
+        .map(Number)
+      const formDetails = params.international_form_details || {}
+      const content = String(formDetails.shipmentContent || items.map((item) => String(item.name || '').trim()).filter(Boolean).join(', ')).trim().slice(0, 200)
+      const invoiceNumber = String(params.invoice_number || '').trim()
+      const invoiceDateInput = String(params.invoice_date || '').trim()
+      const invoiceDate = invoiceDateInput ? dayjs(invoiceDateInput).format('DD/MM/YYYY') : ''
+      const selectedInternationalCourier = String(params.international_courier_name || params.courier_partner || '').trim()
+      const selectedProductCode = String(params.international_product_code || '').trim()
+      if (!items.length || pieces < 1 || !content) {
+        throw new HttpError(400, 'Add actual shipment items and content before ICL booking.')
+      }
+      if (!Number.isFinite(shipmentValue) || shipmentValue <= 0) {
+        throw new HttpError(400, 'Enter the accurate invoice shipment value before ICL booking.')
+      }
+      if (!Number.isFinite(weightKg) || weightKg <= 0 || dimensions.some((value) => !Number.isFinite(value) || value <= 0)) {
+        throw new HttpError(400, 'Enter actual package weight and all three dimensions before ICL booking.')
+      }
+      if (!invoiceNumber || !invoiceDateInput || !dayjs(invoiceDateInput).isValid()) {
+        throw new HttpError(400, 'Enter the actual invoice number and a valid invoice date before ICL booking.')
+      }
+      if (!selectedInternationalCourier || !String(params.international_service_type || '').trim() || !selectedProductCode) {
+        throw new HttpError(400, 'Select an international courier, service, and product before ICL booking.')
+      }
+      if (selectedProductCode !== 'SPX') {
+        throw new HttpError(400, 'Only the documented ICL sample product code SPX is currently available.')
+      }
       // Preserve the seller's selected business type. FedEx/ICL must not turn
       // a B2C order into B2B implicitly; the provider receives only the type
       // explicitly selected by the seller (or the B2C form default).
@@ -9732,9 +9794,7 @@ export const createB2CShipmentService = async (
       const requestedCsbType = String(params.international_csb_type || '').trim()
       // Dashboard Format is a report template, not a verified API enum.
       const requestedReportTemplate = String(params.international_invoice_format || '').trim()
-      const serviceName = String(
-        params.international_service_type || process.env.ICL_SERVICE_NAME || 'INTERNATIONAL PRIORITY',
-      ).trim()
+      const serviceName = String(params.international_service_type || '').trim()
       const [shipperKyc] = await db
         .select({
           gstin: kyc.gstin,
@@ -9778,6 +9838,35 @@ export const createB2CShipmentService = async (
           400,
           'International booking requires a shipper identity document type and document number.',
         )
+      }
+      validateInternationalDraftKycReference(params, userId)
+      const consigneeDocumentType = String(params.international_form_details?.consigneeDocumentType || '').trim()
+      const consigneeDocumentNumber = String(params.international_form_details?.consigneeDocumentNumber || '').trim()
+      if (consigneeDocumentType && !ICL_DASHBOARD_CONSIGNEE_DOCUMENTS.includes(consigneeDocumentType as (typeof ICL_DASHBOARD_CONSIGNEE_DOCUMENTS)[number])) {
+        throw new HttpError(400, 'Select a listed ICL consignee document type.')
+      }
+      if (consigneeDocumentType && !consigneeDocumentNumber) {
+        throw new HttpError(400, 'Enter the consignee document number for the selected document type.')
+      }
+      const iclCommercialFlag = String(params.international_form_details?.isCommercial ?? '').trim()
+      if (!['0', '1'].includes(iclCommercialFlag)) {
+        throw new HttpError(400, 'Select the shipment-specific ICL IsCommercial value (0 or 1).')
+      }
+      if (typeof params.international_form_details?.selfInvoice !== 'boolean') {
+        throw new HttpError(400, 'Select whether this shipment uses self-invoice.')
+      }
+      if (typeof params.international_form_details?.requiredPerforma !== 'boolean') {
+        throw new HttpError(400, 'Select whether this shipment requires a performa.')
+      }
+      if (params.international_form_details?.kycObjectKey && !params.international_form_details?.kycDocumentType) {
+        throw new HttpError(400, 'Select a KYC document type for the uploaded file.')
+      }
+      if (params.international_form_details?.kycDocumentType && !params.international_form_details?.kycObjectKey) {
+        throw new HttpError(400, 'Upload the selected KYC document before booking.')
+      }
+      const invoiceTerms = String(params.invoice_terms || '').trim().toUpperCase()
+      if (!['CFR', 'CIF', 'DDU', 'DDP'].includes(invoiceTerms)) {
+        throw new HttpError(400, 'Select one of the listed ICL invoice terms before booking.')
       }
       try {
         validateIclBusinessFields({
@@ -9835,30 +9924,46 @@ export const createB2CShipmentService = async (
         ConsigneeTelno: params.consignee?.phone,
         ConsigneeMobile: params.consignee?.phone,
         ConsigneeEmail: params.consignee?.email || '',
-        ConsigneeDocumentType: '',
-        ConsigneeDocumentNumber: '',
-        Instruction: 'International shipment booked through ShipBees',
+        ConsigneeDocumentType: String(params.international_form_details?.consigneeDocumentType || '').trim(),
+        ConsigneeDocumentNumber: String(params.international_form_details?.consigneeDocumentNumber || '').trim(),
+        Instruction: String(params.international_form_details?.shipmentInstruction || '').trim(),
         VendorName: iclVendorCode,
         ServiceName: serviceName,
-        ProductCode: 'SPX',
-        Dox_Spx: 'SPX',
+        ProductCode: selectedProductCode,
+        Dox_Spx: selectedProductCode,
         Pieces: String(pieces),
         Weight: String(weightKg),
         Content: content,
         Currency: 'INR',
         ShipmentValue: String(shipmentValue),
-        CODAmount: '',
-        TermofInvoice: String(params.invoice_terms || 'CFR').trim().toUpperCase(),
+        CODAmount: '0',
+        TermofInvoice: invoiceTerms,
         InvoiceNo: invoiceNumber,
         InvoiceDate: invoiceDate,
-        CompanyCode: '',
-        RequiredLable: 'Y',
         Buisness_Type: iclBusinessType,
+        ...buildIclKnownPayloadFields({
+          csbType: requestedCsbType,
+          destinationCode,
+          formDetails: { ...params.international_form_details, exportReason: requestedGiftValue },
+          consignee: {
+            name: params.consignee?.name,
+            contact: params.international_form_details?.consigneeContactName || params.consignee?.name,
+            address1: consigneeAddress.line1,
+            address2: consigneeAddress.line2,
+            postalCode: params.consignee?.pincode,
+            city: params.consignee?.city,
+            state: params.consignee?.state,
+            telephone: params.international_form_details?.consigneeTelephone || params.consignee?.phone,
+            mobile: params.consignee?.phone,
+            email: params.consignee?.email,
+            iecNumber: params.international_form_details?.consigneeIecNumber,
+          },
+        }),
         Dimensions: [{
           ActualWeight: String(weightKg),
-          Vol_WeightL: String(Number(params.package_length ?? params.length ?? 1) || 1),
-          Vol_WeightW: String(Number(params.package_breadth ?? params.breadth ?? 1) || 1),
-          Vol_WeightH: String(Number(params.package_height ?? params.height ?? 1) || 1),
+          Vol_WeightL: String(dimensions[0]),
+          Vol_WeightW: String(dimensions[1]),
+          Vol_WeightH: String(dimensions[2]),
         }],
       }
       const iclService = new IclInternationalService()

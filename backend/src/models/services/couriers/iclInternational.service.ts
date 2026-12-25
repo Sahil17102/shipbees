@@ -10,6 +10,7 @@ import {
   ICL_AWB_PATH,
   type IclDocumentedResponseBody,
   type IclEnvironment,
+  parseIclBookingResponse,
 } from '../../../utils/iclContract'
 
 type IclCredentials = { apiBase: string; userId: string; password: string; customerCode: string }
@@ -84,7 +85,11 @@ export class IclInternationalService {
     validateIclAwbPayload(payload)
     const { UserId: _userId, Password: _password, CustomerCode: _customerCode, ...booking } = payload
     const data = await this.postAwb(booking)
-    if (data?.Response?.Status?.toLowerCase() !== 'success' || !String(data?.Response?.AWBNo || '').trim()) {
+    const parsed = parseIclBookingResponse(data)
+    if (parsed.duplicateReference) {
+      throw new Error(`ICL reports that customer reference ${parsed.customerReference || String(payload.CustomerRefNo || '').trim()} already exists; no new AWB was accepted.`)
+    }
+    if (!parsed.ok) {
       throw new Error(providerMessage(data, 'ICL AWB creation failed'))
     }
     return data

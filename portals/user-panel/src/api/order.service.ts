@@ -91,7 +91,9 @@ export interface CreateShipmentParams {
   volumetricWeight?: number | null
   courier_option_key?: string
   international_origin_name?: string
+  international_courier_name?: string
   international_service_type?: string
+  international_product_code?: string
   international_csb_type?: string
   international_invoice_format?: string
   invoice_terms?: string

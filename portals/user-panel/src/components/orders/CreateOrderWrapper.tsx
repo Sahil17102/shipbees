@@ -132,7 +132,7 @@ const CreateOrderWrapper = () => {
               )}
               {shipmentScope === 'international' && (
                 <Typography variant="caption" fontWeight={700} color="text.secondary">
-                  B2C Order
+                  International Order
                 </Typography>
               )}
             </Stack>

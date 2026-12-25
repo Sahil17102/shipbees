@@ -50,7 +50,7 @@ export type IclDocumentedResponseBody = {
   Response?: {
     ResponseCode?: string
     Status?: string
-    ErrorCode?: string
+    ErrorCode?: string | number
     APIStatus?: string
     APIError?: string
     AWBNo?: string
@@ -65,13 +65,62 @@ export type IclDocumentedResponseBody = {
     LabelFileType?: string
     boxlbl?: boolean
     isoda?: boolean
-    RefNoExists?: boolean
+    RefNoExists?: boolean | string | number
     PdfLabel?: string
     BSShipping_LSPType?: string
     BSShipping_APIName?: string
     Error?: Array<{ Description?: string }>
   }
 }
+
+export type IclBookingResponseSummary = {
+  ok: boolean
+  duplicateReference: boolean
+  awbNumber: string
+  customerReference: string
+  responseCode: string
+  status: string
+  errorCode: string
+  pdfDownload: string
+  pdfLabel: string
+  label: string
+}
+
+const isTruthyProviderFlag = (value: unknown) =>
+  value === true || ['1', 'true', 'y', 'yes'].includes(String(value ?? '').trim().toLowerCase())
+
+/**
+ * Interpret only the documented ICL response envelope. RT01 + Success + 0
+ * matches the supplied successful contract sample; unknown response codes
+ * stay failures until ICL documents additional success codes.
+ */
+export const parseIclBookingResponse = (body: IclDocumentedResponseBody): IclBookingResponseSummary => {
+  const response = body?.Response || {}
+  const responseCode = String(response.ResponseCode ?? '').trim().toUpperCase()
+  const status = String(response.Status ?? '').trim()
+  const errorCode = String(response.ErrorCode ?? '').trim()
+  const duplicateReference = isTruthyProviderFlag(response.RefNoExists)
+  const awbNumber = String(response.AWBNo ?? '').trim()
+  const ok = responseCode === 'RT01'
+    && status.toLowerCase() === 'success'
+    && errorCode === '0'
+    && Boolean(awbNumber)
+    && !duplicateReference
+
+  return {
+    ok,
+    duplicateReference,
+    awbNumber,
+    customerReference: String(response.RefNo ?? '').trim(),
+    responseCode,
+    status,
+    errorCode,
+    pdfDownload: String(response.Pdfdownload ?? '').trim(),
+    pdfLabel: String(response.PdfLabel ?? '').trim(),
+    label: String(response.Label ?? '').trim(),
+  }
+}
+
 export const getIclEnvironmentConfig = (environment: IclEnvironment) => ICL_ENVIRONMENTS[environment]
 
 export const assertApprovedIclApiBase = (environment: IclEnvironment, value: unknown) => {

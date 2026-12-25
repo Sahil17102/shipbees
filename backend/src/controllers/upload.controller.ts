@@ -273,6 +273,65 @@ export const createAuthenticatedUpload = async (
   }
 };
 
+/**
+ * International ICL KYC uploads stay seller-scoped and key-only. Uploads are
+ * refused until the bucket owner has verified that the existing R2 bucket is
+ * private; the app does not change bucket policy or return a public URL.
+ */
+export const createAuthenticatedInternationalKycUpload = async (
+  req: any,
+  res: Response
+): Promise<any> => {
+  const file = req.file as Express.Multer.File | undefined;
+  const uploadId = String(req.body?.uploadId || "").trim();
+  const userId = String(req.user?.sub || "").trim();
+
+  if (process.env.R2_BUCKET_PRIVATE_VERIFIED !== "true") {
+    return res.status(503).set("Cache-Control", "no-store").json({
+      message: "International KYC upload is paused until the bucket owner verifies that the existing R2 bucket is private.",
+      retryable: false,
+    });
+  }
+  if (!file || !userId) {
+    return res.status(400).json({ message: "A KYC document is required." });
+  }
+  if (!file.buffer?.length || file.size > 10 * 1024 * 1024) {
+    return res.status(413).json({ message: "KYC documents must be non-empty and no larger than 10 MB." });
+  }
+  if (!IDEMPOTENCY_KEY_PATTERN.test(uploadId)) {
+    return res.status(400).json({ message: "A valid upload id is required." });
+  }
+
+  try {
+    const detected = await fileType.fromBuffer(file.buffer);
+    const contentType = String(detected?.mime || "").toLowerCase();
+    if (!["application/pdf", "image/jpeg", "image/png"].includes(contentType)) {
+      return res.status(415).json({ message: "Upload a valid PDF, JPEG, or PNG document." });
+    }
+    const data = await uploadBufferToR2({
+      buffer: file.buffer,
+      filename: file.originalname,
+      contentType,
+      userId,
+      uploadId,
+      folderKey: "kyc",
+      cacheControl: "private, no-store",
+    });
+    return res.status(200).set("Cache-Control", "no-store").json({
+      key: data.key,
+      contentType,
+      size: file.size,
+      originalName: path.basename(String(file.originalname || "document")),
+    });
+  } catch (error: any) {
+    return res.status(503).set("Cache-Control", "no-store").json({
+      message: "The KYC document could not be stored securely.",
+      retryable: error?.name === "AbortError" || Number(error?.statusCode || 0) >= 500,
+      requestId: req.requestId || null,
+    });
+  }
+};
+
 export const getPresignedDownloadUrl = async (
   req: Request,
   res: Response

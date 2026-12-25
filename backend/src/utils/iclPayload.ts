@@ -4,6 +4,113 @@ export const ICL_ADDRESS_LINE_LIMIT = 35
 
 const documentedObjectFields = ['additionalInfo', 'Buyerdetails', 'ManifestGstDetails', 'fedexSpecial', 'upsSpecial']
 
+type IclKnownPayloadFieldsInput = {
+  csbType: string
+  destinationCode: string
+  formDetails?: Record<string, unknown>
+  consignee: {
+    name?: unknown
+    contact?: unknown
+    address1?: unknown
+    address2?: unknown
+    postalCode?: unknown
+    city?: unknown
+    state?: unknown
+    telephone?: unknown
+    mobile?: unknown
+    email?: unknown
+    iecNumber?: unknown
+  }
+}
+
+const asText = (value: unknown) => String(value ?? '').trim()
+const readDocumentedValue = (
+  details: Record<string, unknown> | undefined,
+  field: string,
+  section?: string,
+) => {
+  const nested = section && details?.[section] && typeof details[section] === 'object'
+    ? details[section] as Record<string, unknown>
+    : undefined
+  return asText(nested?.[field] ?? details?.[field])
+}
+const readNumericFlag = (details: Record<string, unknown> | undefined, field: string) => {
+  const value = asText(details?.[field])
+  return value === '0' || value === '1' ? Number(value) : undefined
+}
+
+/**
+ * Build only the ICL fields whose source is explicit in the existing seller
+ * form or whose disabled-feature defaults are present in the sanitized
+ * contract fixture. Customs and invoice mappings stay out of this helper.
+ */
+export const buildIclKnownPayloadFields = ({ csbType, destinationCode, consignee, formDetails }: IclKnownPayloadFieldsInput) => ({
+  CSBType: asText(csbType),
+  CompanyCode: '',
+  ExportReason: readDocumentedValue(formDetails, 'exportReason'),
+  IsCommercial: readNumericFlag(formDetails, 'isCommercial'),
+  Selfinvoice: formDetails?.selfInvoice === true ? 1 : formDetails?.selfInvoice === false ? 0 : undefined,
+  RequiredPerforma: formDetails?.requiredPerforma === true ? 'Y' : '',
+  RequiredLable: formDetails?.requiredLabel === false ? '' : 'Y',
+  Buyerdetails: {
+    DestinationCode: asText(destinationCode),
+    Name: asText(consignee.name),
+    Person: asText(consignee.contact || consignee.name),
+    Address1: asText(consignee.address1),
+    Address2: asText(consignee.address2),
+    PinCode: asText(consignee.postalCode),
+    City: asText(consignee.city),
+    State: asText(consignee.state),
+    Telephone: asText(consignee.telephone),
+    Mobile: asText(consignee.mobile),
+    Email: asText(consignee.email),
+    countryCode: asText(destinationCode),
+    IECNo: asText(consignee.iecNumber),
+  },
+  // Keep documented financial/customs fields structurally present while
+  // sourcing values only from this shipment's explicit form data. Blank
+  // values remain subject to the existing booking guard and are never
+  // substituted with sample customs values.
+  additionalInfo: {
+    discount: readDocumentedValue(formDetails, 'discount', 'additionalInfo'),
+    Freight_Charges: readDocumentedValue(formDetails, 'Freight_Charges', 'additionalInfo'),
+    Insurance: readDocumentedValue(formDetails, 'Insurance', 'additionalInfo'),
+    Other_charges: readDocumentedValue(formDetails, 'Other_charges', 'additionalInfo'),
+    SpecifyCharges: readDocumentedValue(formDetails, 'SpecifyCharges', 'additionalInfo'),
+  },
+  ManifestGstDetails: {
+    GST_Invoice: readDocumentedValue(formDetails, 'GST_Invoice', 'manifestGstDetails'),
+    LUTIGST: readDocumentedValue(formDetails, 'LUTIGST', 'manifestGstDetails'),
+    TotalIGST: readDocumentedValue(formDetails, 'TotalIGST', 'manifestGstDetails'),
+    BankADCode: readDocumentedValue(formDetails, 'BankADCode', 'manifestGstDetails'),
+    BankAccount: readDocumentedValue(formDetails, 'BankAccount', 'manifestGstDetails'),
+    BankIFSC: readDocumentedValue(formDetails, 'BankIFSC', 'manifestGstDetails'),
+    LUTNumber: readDocumentedValue(formDetails, 'LUTNumber', 'manifestGstDetails'),
+    ExchangeRate: readDocumentedValue(formDetails, 'ExchangeRate', 'manifestGstDetails'),
+    Firm: readDocumentedValue(formDetails, 'Firm', 'manifestGstDetails'),
+    NFEI: readDocumentedValue(formDetails, 'NFEI', 'manifestGstDetails'),
+    PayofIGST: readDocumentedValue(formDetails, 'PayofIGST', 'manifestGstDetails'),
+    ECommerce: readDocumentedValue(formDetails, 'ECommerce', 'manifestGstDetails'),
+    MEISScheme: readDocumentedValue(formDetails, 'MEISScheme', 'manifestGstDetails'),
+    Format: asText(csbType),
+    IECNo: readDocumentedValue(formDetails, 'IECNo', 'manifestGstDetails'),
+  },
+  fedexSpecial: {
+    chkDangerousgd: '0', Dangergd: '', chkDryIce: '0', Totalwt: '0',
+    chkSatdelv: '0', satddil: '', chkAlcohol: '0', AlcoholPck: '', AlcoholCnt: '',
+    FdxBillShipmentTo: '', ShipmentChargesAccountNo: '', fdxPaidBy: '',
+    DutiesPaymentAccountNo: '',
+    bsobroker: {
+      chkBSOBroker: '0', bsobrokername: '', bsocontactname: '', country_code: '',
+      bso_address1: '', bso_statecode: '', bso_city: '', bso_postalcode: '', bso_phoneno: '',
+    },
+  },
+  upsSpecial: {
+    chkInsuCvrg: '0', Insurance_value: '0', UPSBillShipmentTo: '',
+    UPSShipmentChargesAccountNo: '', UPSPostalCode: '', UPSCountryCode: '',
+  },
+})
+
 export const validateIclDocumentedMockFixture = (payload: Record<string, any>) => {
   const missing = ICL_DOCUMENTED_REQUEST_FIELDS.filter((field) => !(field in payload))
   if (missing.length) throw new Error(`Documented ICL fixture is missing fields: ${missing.join(', ')}`)

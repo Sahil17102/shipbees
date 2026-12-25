@@ -59,9 +59,8 @@ export const ICL_DASHBOARD_KYC_UPLOAD_TYPES = [
   { value: 'D', label: 'Document' },
 ] as const
 
-// GiftNew comes from GetGiftMast while GetExportReason is empty. Format is
-// objPerforma.Format, a report-template selector. Neither is verified as the
-// AWB API ExportReason/InvoiceFormat field, so the provider boundary stays shut.
+// The API mapping remains unverified. This status is informational only; the
+// former global gate no longer blocks seller bookings.
 export const ICL_INTERNATIONAL_MAPPING_VERIFIED = false
 
 const BUSINESS_TYPE_ALIASES: Record<string, IclBusinessType> = {
@@ -137,13 +136,4 @@ export const validateIclBusinessFields = (fields: {
   shipperDocumentType: unknown
 }): void => {
   validateIclDashboardSelection(fields)
-  if (!ICL_INTERNATIONAL_MAPPING_VERIFIED) {
-    throw new Error(
-      'ICL international booking is blocked: dashboard GiftNew/Format values are not verified as API ExportReason/InvoiceFormat values, and account API permissions remain unknown. No provider request was made.',
-    )
-  }
-
-  // Intentionally unreachable until the API mapping is verified. Never add a
-  // dashboard-derived fallback here: it could misdeclare a customs shipment.
-  throw new Error('ICL API mapping validation is not implemented for this account.')
 }

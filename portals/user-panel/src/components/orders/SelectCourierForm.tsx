@@ -88,6 +88,13 @@ export const SelectCourierForm = ({ shipment_type }: { shipment_type: 'b2b' | 'b
   const destinationAddressLine = deliveryAddressLine
   const destinationCity = deliveryCity
   const destinationState = deliveryState
+  const shipmentScope = String(watchFormValue('shipmentScope') || '').toLowerCase()
+  const internationalBusinessType = String(watchFormValue('internationalBusinessType') || '').trim().toUpperCase()
+  const summaryShipmentType = shipment_type === 'b2c' && shipmentScope === 'international'
+    ? ['C2C', 'B2C', 'B2B'].includes(internationalBusinessType)
+      ? internationalBusinessType
+      : 'INTERNATIONAL'
+    : shipment_type.toUpperCase()
 
   // COMPUTE TOTAL WEIGHT AND PRICE
   let totalWeight = 0
@@ -555,7 +562,7 @@ export const SelectCourierForm = ({ shipment_type }: { shipment_type: 'b2b' | 'b
                 {watch('orderId') || 'Pending Order ID'}
               </Typography>
               <Typography sx={{ mt: 0.35, opacity: 0.9, color: '#fff', fontSize: 12 }}>
-                {shipment_type.toUpperCase()} • {effectivePaymentType.toUpperCase()} •{' '}
+                {summaryShipmentType} • {effectivePaymentType.toUpperCase()} •{' '}
                 {(Number(totalWeight) / 1000).toFixed(2)} kg
               </Typography>
             </Box>

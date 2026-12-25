@@ -3,8 +3,10 @@ import {
   Accordion,
   AccordionDetails,
   AccordionSummary,
+  Button,
   Chip,
   Grid,
+  LinearProgress,
   MenuItem,
   Paper,
   Stack,
@@ -19,13 +21,23 @@ import type {
   UseFieldArrayRemove,
 } from 'react-hook-form'
 import { Controller, useFormContext } from 'react-hook-form'
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ChangeEvent } from 'react'
 import { FaChevronDown, FaFileInvoice, FaGlobeAsia, FaMapMarkerAlt } from 'react-icons/fa'
 import {
   getInternationalCourierCatalog,
   type InternationalCourierCatalogItem,
 } from '../../../api/internationalRates'
 import { SHIPPING_COUNTRIES } from '../../../constants/internationalCountries'
+import { uploadInternationalKycDocument } from '../../../api/upload.api'
+import {
+  ICL_BUSINESS_TYPES,
+  ICL_CONSIGNEE_DOCUMENTS,
+  ICL_CSB_TYPES,
+  ICL_GIFT_VALUES,
+  ICL_KYC_DOCUMENT_TYPES,
+  ICL_REPORT_TEMPLATES,
+  ICL_SHIPPER_DOCUMENTS,
+} from '../../../utils/internationalBookingForm'
 import OrderDetailsForm from '../OrderDetailsForm'
 import PickupLocationForm from '../PickupLocationForm'
 import PackageDetailsForm from './PackageDetailsForm'
@@ -36,17 +48,8 @@ const NAVY = '#1d3154'
 const ACCENT = '#6B50F6'
 const BORDER = '#d9deea'
 
-// Authenticated ICL dashboard values. These are display/form values only; the
-// backend deliberately blocks AWB submission until their API mapping is proven.
-const ICL_CSB_TYPES = ['CSB4', 'CSB5', 'COMMERCIAL'] as const
-const ICL_GIFT_VALUES = ['SALE', 'Commercial', 'Samples not for sale'] as const
-const ICL_REPORT_TEMPLATES = ['B2B.rpt', 'B2C.rpt', 'C2C.rpt', 'COM.rpt', 'COMMERCIAL.rpt', 'csb5.rpt', 'PERSONAL.rpt'] as const
-const ICL_SHIPPER_DOCUMENTS = ['GSTIN (Normal)', 'IEC CERTIFICATE', 'PAN Number'] as const
-const ICL_CONSIGNEE_DOCUMENTS = [
-  'Aadhaar Number', 'Agreement Copy', 'BILL OF ENTRY', 'CSBV (CUSTOMS BONDED WAREHOUSE)',
-  'Driving License', 'GSTIN (Normal)', 'IEC CERTIFICATE', 'Others', 'PAN Number',
-  'Passport Number', 'Performa Invoice', 'SHIPPING BILL', 'TAN Number', 'VAT', 'Voter Id',
-] as const
+// Dashboard choices are captured separately from API values. The global
+// backend guard remains closed until ICL confirms the field mappings.
 
 type Props = {
   control: Control<B2CFormData>
@@ -113,6 +116,7 @@ const getSelfNetworkServices = (country: string) => {
 }
 
 const ConsigneeFields = ({ control }: { control: Control<B2CFormData> }) => {
+  const { getValues } = useFormContext<B2CFormData>()
   const fields: Array<{
     name: keyof B2CFormData
     label: string
@@ -165,8 +169,8 @@ const ConsigneeFields = ({ control }: { control: Control<B2CFormData> }) => {
         <Controller
           name="consigneeDocumentType"
           control={control}
-          render={({ field }) => (
-            <TextField {...field} select fullWidth size="small" label="Doc Type" value={field.value || ''} sx={compactFieldSx}>
+          render={({ field, fieldState }) => (
+            <TextField {...field} select fullWidth size="small" label="Doc Type" value={field.value || ''} error={!!fieldState.error} helperText={fieldState.error?.message} sx={compactFieldSx}>
               <MenuItem value="">Select</MenuItem>
               {ICL_CONSIGNEE_DOCUMENTS.map((value) => <MenuItem key={value} value={value}>{value}</MenuItem>)}
             </TextField>
@@ -185,6 +189,9 @@ const ConsigneeFields = ({ control }: { control: Control<B2CFormData> }) => {
                 : {}),
               ...(item.name === 'pincode'
                 ? { pattern: { value: /^[A-Z0-9][A-Z0-9 -]{1,11}$/i, message: 'Enter a valid postal code' } }
+                : {}),
+              ...(item.name === 'consigneeDocumentNumber'
+                ? { validate: (value: unknown) => !getValues('consigneeDocumentType') || Boolean(String(value ?? '').trim()) || 'Document number is required when a document type is selected' }
                 : {}),
             }}
             render={({ field, fieldState }) => (
@@ -205,6 +212,57 @@ const ConsigneeFields = ({ control }: { control: Control<B2CFormData> }) => {
         </Grid>
       ))}
     </Grid>
+  )
+}
+
+const InternationalKycUpload = () => {
+  const { watch, setValue } = useFormContext<B2CFormData>()
+  const [uploading, setUploading] = useState(false)
+  const [progress, setProgress] = useState(0)
+  const [error, setError] = useState('')
+  const fileName = watch('internationalKycFileName') || ''
+
+  const handleFile = async (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0]
+    event.target.value = ''
+    if (!file) return
+    if (file.size <= 0 || file.size > 10 * 1024 * 1024) {
+      setError('Choose a non-empty PDF, JPEG, or PNG no larger than 10 MB.')
+      return
+    }
+    if (!['application/pdf', 'image/jpeg', 'image/png'].includes(file.type)) {
+      setError('Choose a PDF, JPEG, or PNG KYC document.')
+      return
+    }
+    setError('')
+    setProgress(0)
+    setUploading(true)
+    try {
+      const uploaded = await uploadInternationalKycDocument(file, setProgress)
+      setValue('internationalKycObjectKey', uploaded.key, { shouldDirty: true, shouldValidate: true })
+      setValue('internationalKycFileName', uploaded.originalName, { shouldDirty: true })
+      setValue('internationalKycContentType', uploaded.contentType, { shouldDirty: true })
+      setValue('internationalKycSize', uploaded.size, { shouldDirty: true })
+    } catch (uploadError: any) {
+      setError(uploadError?.response?.data?.message || 'KYC upload failed. No document URL was saved.')
+    } finally {
+      setUploading(false)
+    }
+  }
+
+  return (
+    <Stack gap={0.6}>
+      <Button component="label" variant="outlined" size="small" disabled={uploading}>
+        {fileName ? 'Replace KYC document' : 'Upload KYC document'}
+        <input hidden type="file" accept="application/pdf,image/jpeg,image/png,.pdf,.jpg,.jpeg,.png" onChange={handleFile} />
+      </Button>
+      {fileName && <Typography variant="caption">Selected document: {fileName}</Typography>}
+      {uploading && <LinearProgress variant="determinate" value={progress} />}
+      <Typography variant="caption" color="text.secondary">
+        Seller-scoped private R2 upload, PDF/JPEG/PNG, maximum 10 MB. The backend rejects uploads until the bucket owner confirms R2 privacy.
+      </Typography>
+      {error && <Alert severity="error">{error}</Alert>}
+    </Stack>
   )
 }
 
@@ -286,11 +344,13 @@ export default function InternationalOrderLayout({
             <Controller
               name="internationalBusinessType"
               control={control}
-              render={({ field }) => (
-                <TextField {...field} select fullWidth size="small" label="Business Type" value={field.value || ''} sx={compactFieldSx}>
-                  <MenuItem value="C2C">C2C (personal shipment)</MenuItem>
-                  <MenuItem value="B2C">B2C</MenuItem>
-                  <MenuItem value="B2B">B2B</MenuItem>
+              rules={{ required: 'Select Business Type' }}
+              render={({ field, fieldState }) => (
+                <TextField {...field} select required fullWidth size="small" label="Business Type" value={field.value || ''} error={!!fieldState.error} helperText={fieldState.error?.message} sx={compactFieldSx}>
+                  <MenuItem value="">Select</MenuItem>
+                  {ICL_BUSINESS_TYPES.map((value) => (
+                    <MenuItem key={value} value={value}>{value === 'C2C' ? 'C2C (personal shipment)' : value}</MenuItem>
+                  ))}
                 </TextField>
               )}
             />
@@ -316,18 +376,29 @@ export default function InternationalOrderLayout({
                 </Typography>
                 <Grid container spacing={0.65}>
                   <Grid size={{ xs: 12, sm: 5 }}>
-                    <Controller name="senderKycDocumentType" control={control} render={({ field }) => (
-                      <TextField {...field} select fullWidth size="small" label="Shipper document type" value={field.value || ''} sx={compactFieldSx}>
+                    <Controller name="senderKycDocumentType" control={control} rules={{ required: 'Select a shipper document type' }} render={({ field, fieldState }) => (
+                      <TextField {...field} select required fullWidth size="small" label="Shipper document type" value={field.value || ''} error={!!fieldState.error} helperText={fieldState.error?.message} sx={compactFieldSx}>
                         <MenuItem value="">Select</MenuItem>
                         {ICL_SHIPPER_DOCUMENTS.map((value) => <MenuItem key={value} value={value}>{value}</MenuItem>)}
                       </TextField>
                     )} />
                   </Grid>
                   <Grid size={{ xs: 12, sm: 7 }}>
-                    <Controller name="senderKycDocumentNumber" control={control} render={({ field }) => (
-                      <TextField {...field} fullWidth size="small" label="Shipper document number" value={field.value || ''} sx={compactFieldSx} />
+                    <Controller name="senderKycDocumentNumber" control={control} rules={{ required: 'Enter a shipper document number' }} render={({ field, fieldState }) => (
+                      <TextField {...field} required fullWidth size="small" label="Shipper document number" value={field.value || ''} error={!!fieldState.error} helperText={fieldState.error?.message} sx={compactFieldSx} />
                     )} />
                   </Grid>
+                </Grid>
+                <Grid container spacing={0.65} sx={{ mt: 0.15 }}>
+                  <Grid size={{ xs: 12, sm: 5 }}>
+                    <Controller name="internationalKycDocumentType" control={control} render={({ field, fieldState }) => (
+                      <TextField {...field} select fullWidth size="small" label="KYC upload type" value={field.value || ''} error={!!fieldState.error} helperText={fieldState.error?.message} sx={compactFieldSx}>
+                        <MenuItem value="">Select</MenuItem>
+                        {ICL_KYC_DOCUMENT_TYPES.map((item) => <MenuItem key={item.value} value={item.value}>{item.label}</MenuItem>)}
+                      </TextField>
+                    )} />
+                  </Grid>
+                  <Grid size={{ xs: 12, sm: 7 }}><InternationalKycUpload /></Grid>
                 </Grid>
               </Paper>
             </Stack>
@@ -414,7 +485,12 @@ export default function InternationalOrderLayout({
                   </TextField>
                 )}
               />
-              <TextField fullWidth disabled size="small" label="Product" value="DOX / NON-DOX" sx={compactFieldSx} />
+              <Controller name="internationalProductCode" control={control} rules={{ required: 'Select an ICL product code' }} render={({ field, fieldState }) => (
+                <TextField {...field} select required fullWidth size="small" label="ICL product code" value={field.value || ''} error={!!fieldState.error} helperText={fieldState.error?.message || 'SPX is the only product code shown in the supplied request sample.'} sx={compactFieldSx}>
+                  <MenuItem value="">Select</MenuItem>
+                  <MenuItem value="SPX">SPX</MenuItem>
+                </TextField>
+              )} />
               <Controller
                 name="internationalOriginName"
                 control={control}
@@ -443,8 +519,11 @@ export default function InternationalOrderLayout({
                 </Grid>
               </Grid>
               <Typography variant="caption" color="text.secondary">
-                Commercial classification comes from Business Type; self-invoice/KYC upload mapping is not enabled.
+                The selected business category is preserved. Commercial API and KYC upload mappings remain guarded until ICL confirms them.
               </Typography>
+              <Alert severity="info" sx={{ py: 0 }}>
+                The ICL booking contract documents no rate-quote API. ShipBees rate-card estimates are not represented as an ICL quote.
+              </Alert>
             </Stack>
           </Section>
         </Grid>
@@ -460,19 +539,19 @@ export default function InternationalOrderLayout({
           <Stack direction="row" gap={0.7} alignItems="center"><FaFileInvoice color={NAVY} /><Typography fontWeight={800} fontSize="0.82rem">Click here to enter performa details</Typography></Stack>
         </AccordionSummary>
         <AccordionDetails>
-          <Section title="Manifest GST Detail">
+          <Section title="Invoice, commercial & performa details">
             <Grid container spacing={0.7} sx={{ mb: 1 }}>
               <Grid size={{ xs: 12, sm: 6, lg: 3 }}>
-                  <Controller name="internationalCsbType" control={control} render={({ field }) => (
-                  <TextField {...field} select fullWidth size="small" label="CSB Type (dashboard value)" value={field.value || ''} sx={compactFieldSx}>
+                  <Controller name="internationalCsbType" control={control} rules={{ required: 'Select CSB type' }} render={({ field, fieldState }) => (
+                  <TextField {...field} select required fullWidth size="small" label="CSB Type (dashboard value)" value={field.value || ''} error={!!fieldState.error} helperText={fieldState.error?.message} sx={compactFieldSx}>
                     <MenuItem value="">Select</MenuItem>
                     {ICL_CSB_TYPES.map((value) => <MenuItem key={value} value={value}>{value}</MenuItem>)}
                   </TextField>
                 )} />
               </Grid>
               <Grid size={{ xs: 12, sm: 6, lg: 3 }}>
-                  <Controller name="internationalInvoiceFormat" control={control} render={({ field }) => (
-                  <TextField {...field} select fullWidth size="small" label="Format report template" value={field.value || ''} sx={compactFieldSx}>
+                  <Controller name="internationalInvoiceFormat" control={control} rules={{ required: 'Select the dashboard report template' }} render={({ field, fieldState }) => (
+                  <TextField {...field} select required fullWidth size="small" label="Format report template" value={field.value || ''} error={!!fieldState.error} helperText={fieldState.error?.message} sx={compactFieldSx}>
                     <MenuItem value="">Select</MenuItem>
                     {ICL_REPORT_TEMPLATES.map((value) => <MenuItem key={value} value={value}>{value}</MenuItem>)}
                   </TextField>
@@ -484,8 +563,8 @@ export default function InternationalOrderLayout({
                 ['exportReason', 'GiftNew (dashboard value)'],
               ].map(([name, label]) => (
                 <Grid key={name} size={{ xs: 12, sm: 6, lg: 3 }}>
-                  <Controller name={name as keyof B2CFormData} control={control} render={({ field }) => (
-                    <TextField {...field} value={field.value ?? ''} fullWidth size="small" type={name === 'invoiceDate' ? 'date' : 'text'} label={label} InputLabelProps={name === 'invoiceDate' ? { shrink: true } : undefined} sx={compactFieldSx} select={name === 'exportReason'}>
+                  <Controller name={name as keyof B2CFormData} control={control} rules={{ required: `${label} is required` }} render={({ field, fieldState }) => (
+                    <TextField {...field} value={field.value ?? ''} required fullWidth size="small" type={name === 'invoiceDate' ? 'date' : 'text'} label={label} error={!!fieldState.error} helperText={fieldState.error?.message} InputLabelProps={name === 'invoiceDate' ? { shrink: true } : undefined} sx={compactFieldSx} select={name === 'exportReason'}>
                       {name === 'exportReason' && [
                         <MenuItem key="empty" value="">Select</MenuItem>,
                         ...ICL_GIFT_VALUES.map((value) => <MenuItem key={value} value={value}>{value}</MenuItem>),
@@ -495,8 +574,9 @@ export default function InternationalOrderLayout({
                 </Grid>
               ))}
               <Grid size={{ xs: 12, sm: 6, lg: 3 }}>
-                <Controller name="invoiceTerms" control={control} render={({ field }) => (
-                  <TextField {...field} select fullWidth size="small" label="Term of Invoice" sx={compactFieldSx}>
+                <Controller name="invoiceTerms" control={control} rules={{ required: 'Select invoice terms' }} render={({ field, fieldState }) => (
+                  <TextField {...field} select required fullWidth size="small" label="Term of Invoice" value={field.value || ''} error={!!fieldState.error} helperText={fieldState.error?.message} sx={compactFieldSx}>
+                    <MenuItem value="">Select</MenuItem>
                     <MenuItem value="CFR">CFR</MenuItem>
                     <MenuItem value="CIF">CIF</MenuItem>
                     <MenuItem value="DDU">DDU</MenuItem>
@@ -504,8 +584,63 @@ export default function InternationalOrderLayout({
                   </TextField>
                 )} />
               </Grid>
+              <Grid size={{ xs: 12, sm: 6, lg: 3 }}>
+                <Controller name="iclIsCommercial" control={control} rules={{ required: 'Select the shipment-specific ICL commercial flag' }} render={({ field, fieldState }) => (
+                  <TextField {...field} select required fullWidth size="small" label="ICL IsCommercial flag" value={field.value || ''} error={!!fieldState.error} helperText={fieldState.error?.message || 'Numeric API flag; not the B2B/B2C/C2C category.'} sx={compactFieldSx}>
+                    <MenuItem value="">Select</MenuItem>
+                    <MenuItem value="0">0</MenuItem>
+                    <MenuItem value="1">1</MenuItem>
+                  </TextField>
+                )} />
+              </Grid>
+              <Grid size={{ xs: 12, sm: 6, lg: 3 }}>
+                <Controller name="internationalSelfInvoice" control={control} rules={{ validate: (value) => typeof value === 'boolean' || 'Select yes or no' }} render={({ field, fieldState }) => (
+                  <TextField select required fullWidth size="small" label="Self invoice" value={typeof field.value === 'boolean' ? String(field.value) : ''} error={!!fieldState.error} helperText={fieldState.error?.message || 'Kept separate from KYC upload.'} onChange={(event) => field.onChange(event.target.value === 'true')} sx={compactFieldSx}>
+                    <MenuItem value="">Select</MenuItem><MenuItem value="true">Yes</MenuItem><MenuItem value="false">No</MenuItem>
+                  </TextField>
+                )} />
+              </Grid>
+              <Grid size={{ xs: 12, sm: 6, lg: 3 }}>
+                <Controller name="internationalRequiredPerforma" control={control} rules={{ validate: (value) => typeof value === 'boolean' || 'Select yes or no' }} render={({ field, fieldState }) => (
+                  <TextField select required fullWidth size="small" label="Performa required" value={typeof field.value === 'boolean' ? String(field.value) : ''} error={!!fieldState.error} helperText={fieldState.error?.message} onChange={(event) => field.onChange(event.target.value === 'true')} sx={compactFieldSx}>
+                    <MenuItem value="">Select</MenuItem><MenuItem value="true">Yes</MenuItem><MenuItem value="false">No</MenuItem>
+                  </TextField>
+                )} />
+              </Grid>
             </Grid>
+            <Typography variant="caption" display="block" color="text.secondary" sx={{ mb: 0.8 }}>
+              ICL dashboard GiftNew and report-template choices are stored as selected. Their mapping to API ExportReason and invoice Format is unverified, so booking remains blocked.
+            </Typography>
             <PackageDetailsForm control={control} fields={fields} append={append} remove={remove} />
+            <Typography variant="subtitle2" fontWeight={800} sx={{ mt: 1.2, mb: 0.7 }}>Documented additionalInfo fields</Typography>
+            <Grid container spacing={0.7}>
+              {[
+                ['iclDiscount', 'Discount'], ['iclFreightCharges', 'Freight charges'], ['iclInsurance', 'Insurance'],
+                ['iclOtherCharges', 'Other charges'], ['iclSpecifyCharges', 'Specify charges'],
+              ].map(([name, label]) => (
+                <Grid key={name} size={{ xs: 12, sm: 6, lg: 3 }}>
+                  <Controller name={name as keyof B2CFormData} control={control} render={({ field }) => (
+                    <TextField {...field} value={field.value ?? ''} fullWidth size="small" label={label} sx={compactFieldSx} />
+                  )} />
+                </Grid>
+              ))}
+            </Grid>
+            <Typography variant="subtitle2" fontWeight={800} sx={{ mt: 1.2, mb: 0.7 }}>Documented ManifestGstDetails fields</Typography>
+            <Grid container spacing={0.7}>
+              {[
+                ['iclGstInvoice', 'GST invoice'], ['iclLutIgst', 'LUT IGST'], ['iclTotalIgst', 'Total IGST'],
+                ['iclBankAdCode', 'Bank AD code'], ['iclBankAccount', 'Bank account'], ['iclBankIfsc', 'Bank IFSC'],
+                ['iclLutNumber', 'LUT number'], ['iclExchangeRate', 'Exchange rate'], ['iclFirm', 'Firm'],
+                ['iclNfei', 'NFEI'], ['iclPayOfIgst', 'Pay of IGST'], ['iclECommerce', 'E-Commerce'],
+                ['iclMeisScheme', 'MEIS scheme'], ['iclManifestIecNumber', 'Manifest IEC number'],
+              ].map(([name, label]) => (
+                <Grid key={name} size={{ xs: 12, sm: 6, lg: 3 }}>
+                  <Controller name={name as keyof B2CFormData} control={control} render={({ field }) => (
+                    <TextField {...field} value={field.value ?? ''} fullWidth size="small" label={label} sx={compactFieldSx} />
+                  )} />
+                </Grid>
+              ))}
+            </Grid>
           </Section>
         </AccordionDetails>
       </Accordion>
