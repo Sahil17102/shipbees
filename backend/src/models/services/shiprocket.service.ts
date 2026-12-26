@@ -53,6 +53,8 @@ import { getBucketName } from '../../utils/functions'
 import { getR2ObjectPrefix } from '../../config/r2Storage'
 import { normalizeShipmentDateInput, parseShipmentDate } from '../../utils/shipmentDate'
 import { buildIclKnownPayloadFields, splitIclAddress, validateIclAwbPayload } from '../../utils/iclPayload'
+import { parseIclBookingResponse } from '../../utils/iclContract'
+import { decodeIclLabelPdf } from '../../utils/iclLabel'
 import { makeIclProviderSummary } from '../../utils/iclBookingSafety'
 import { getIclVendorCodeForCourier, getIclVendorDisplayName } from '../../utils/iclVendor'
 import {
@@ -80,7 +82,7 @@ import { generateInvoicePDF, Product } from './invoice.service'
 import { formatPickupAddress, loadInvoiceAssets, normalizePickupDetails } from './invoiceHelpers'
 import { resolveInvoiceNumber } from './invoiceNumber.service'
 import { createNotificationService } from './notifications.service'
-import { normalizeR2ObjectKey, presignDownload, presignUpload } from './upload.service'
+import { normalizeR2ObjectKey, presignDownload, presignUpload, uploadBufferToR2 } from './upload.service'
 import { logTrackingEvent } from './trackingEvents.service'
 import { createWalletTransaction } from './wallet.service'
 import { walletOfUser } from './walletTopupService'
@@ -8572,6 +8574,7 @@ export const createB2CShipmentService = async (
   let shipmentData: any = null
   let claimedIclAuthorizationId: string | null = null
   let iclProviderSummary: Record<string, unknown> | undefined
+  let iclProviderLabelBuffer: Buffer | null = null
   let iclProviderSucceeded = false
   let iclAuthorizationFinalized = false
   let shipmentMeta: {
@@ -10030,6 +10033,39 @@ export const createB2CShipmentService = async (
       const iclResponse = shipmentData?.Response || {}
       const iclAwb = String(iclResponse?.AWBNo || '').trim()
       if (!iclAwb) throw new HttpError(502, 'FedEx shipment creation failed: AWB was not returned')
+      const documentedResponse = parseIclBookingResponse(shipmentData)
+      for (const candidate of [documentedResponse.pdfLabel, documentedResponse.pdfDownload]) {
+        if (!candidate) continue
+        try {
+          iclProviderLabelBuffer = await decodeIclLabelPdf(candidate)
+          break
+        } catch {
+          // Ignore invalid label bytes without logging or retaining the provider document.
+        }
+      }
+      let storedIclLabelKey: string | undefined
+      if (iclProviderLabelBuffer && claimedIclAuthorizationId) {
+        try {
+          const uploaded = await uploadBufferToR2({
+            buffer: iclProviderLabelBuffer,
+            filename: `icl-${iclAwb}.pdf`,
+            contentType: 'application/pdf',
+            userId,
+            uploadId: `icl-${claimedIclAuthorizationId}-${iclAwb}`,
+            folderKey: 'labels',
+            cacheControl: 'private, no-store',
+          })
+          storedIclLabelKey = uploaded.key
+        } catch (labelError: any) {
+          // A label-store failure must not turn an accepted AWB into a retryable request.
+          console.error('[ICL] Provider accepted booking but secure label storage failed.')
+        } finally {
+          iclProviderLabelBuffer.fill(0)
+          iclProviderLabelBuffer = null
+        }
+      } else {
+        console.warn('[ICL] Provider accepted booking without a valid documented PDF label field.')
+      }
       shipmentSuccessPackage = { waybill: iclAwb }
       providerCourierCost = params?.courier_cost ? Number(params.courier_cost) : null
       shipmentMeta = {
@@ -10037,7 +10073,7 @@ export const createB2CShipmentService = async (
         awb_number: iclAwb,
         courier_name: iclVendorName,
         courier_id: params.courier_id ? Number(params.courier_id) : 9102,
-        label: iclResponse?.Label || iclResponse?.LabelUrl || undefined,
+        label: storedIclLabelKey || iclResponse?.Label || iclResponse?.LabelUrl || undefined,
         manifest: undefined,
         courier_cost: providerCourierCost,
         sort_code: null,
@@ -10313,7 +10349,7 @@ export const createB2CShipmentService = async (
       throw new Error(`Unsupported integration_type: ${integrationType}`)
     }
 
-    console.log(`📦 ${providerName} shipment response:`, shipmentData)
+    console.log(`📦 ${providerName} shipment response:`, integrationType === 'icl' ? iclProviderSummary : shipmentData)
 
     if (integrationType === 'delhivery' && shipmentSuccessPackage) {
       const responseShippingMode =

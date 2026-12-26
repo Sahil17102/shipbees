@@ -39,6 +39,7 @@
     "check:shopify-oauth": "node -r ts-node/register src/scripts/checkShopifyOAuth.ts",
     "check:icl-international-mapping": "tsx src/scripts/checkIclInternationalMapping.ts",
     "check:icl-booking-safeguards": "tsx src/scripts/checkIclBookingSafeguards.ts",
+    "check:icl-label-pdf": "tsx src/scripts/checkIclLabelPdf.ts",
     "check:icl-booking-database-concurrency": "tsx src/scripts/checkIclBookingDatabaseConcurrency.ts",
     "check:icl-seller-form-flow": "tsx ../portals/user-panel/scripts/checkInternationalFormFlow.ts",
     "check:order-item-hsn": "tsx src/scripts/checkOrderItemHsn.ts",
