@@ -195,6 +195,7 @@ export default function B2COrderFormSteps({
   const navigate = useNavigate()
   const location = useLocation()
   const [currentStep, setCurrentStep] = useState(0)
+  const [internationalPreflightErrors, setInternationalPreflightErrors] = useState<Array<{ field: string; message: string }>>([])
   const steps = ['Order & Delivery', 'Courier Selection']
   const { data: paymentOptions } = usePaymentOptions()
 
@@ -558,6 +559,7 @@ export default function B2COrderFormSteps({
       if ((data.shipmentScope || shipmentScope) === 'international') {
         const internationalErrors = validateInternationalBookingForm(data as unknown as Record<string, unknown>)
         if (internationalErrors.length) {
+          setInternationalPreflightErrors(internationalErrors)
           internationalErrors.forEach(({ field, message }) => {
             methods.setError(field as keyof B2CFormData, { type: 'manual', message })
           })
@@ -573,6 +575,7 @@ export default function B2COrderFormSteps({
           toast.open({ message: internationalErrors[0].message, severity: 'error' })
           return
         }
+        setInternationalPreflightErrors([])
       }
       const normalizedOrderId = data.orderId.trim()
 
@@ -921,6 +924,14 @@ export default function B2COrderFormSteps({
               : `Cloning ${cloneState.sourceOrderNumber || 'the selected order'}. Review the copied details before booking.`}
           </Alert>
         ) : null}
+        {internationalPreflightErrors.length > 0 && (
+          <Alert severity="error" sx={{ borderRadius: 2, py: 0.5 }}>
+            <Typography component="div" fontWeight={700}>Complete these international booking requirements:</Typography>
+            <Box component="ul" sx={{ my: 0.5, pl: 2.5 }}>
+              {internationalPreflightErrors.map((item, index) => <li key={`${item.field}-${index}`}>{item.message}</li>)}
+            </Box>
+          </Alert>
+        )}
         <Stack direction="row" sx={{ flex: 1, minHeight: 0, gap: 0 }}>
           {/* Main Form Content */}
           <Box

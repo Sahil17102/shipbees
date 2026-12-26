@@ -43,6 +43,7 @@ import Couriers from 'views/Couriers/Couriers'
 import ManualCouriers from 'views/Couriers/ManualCouriers'
 import CourierCredentials from 'views/Couriers/CourierCredentials'
 import ServiceProviders from 'views/Couriers/ServiceProviders'
+import IclBookingApprovals from 'views/Couriers/IclBookingApprovals'
 import Dashboard from 'views/Dashboard/Dashboard'
 import DeveloperLogs from 'views/Developer/DeveloperLogs'
 import ApiIntegration from 'views/Integrations/ApiIntegration'
@@ -386,6 +387,18 @@ const dashRoutes = [
         component: () => (
           <AdminRoute>
             <ServiceProviders />
+          </AdminRoute>
+        ),
+        layout: '/admin',
+      },
+      {
+        path: '/icl-booking-approvals',
+        name: 'ICL Booking Approvals',
+        icon: <IconWorld />,
+        permission: 'shipping',
+        component: () => (
+          <AdminRoute>
+            <IclBookingApprovals />
           </AdminRoute>
         ),
         layout: '/admin',

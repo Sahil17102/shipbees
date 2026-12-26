@@ -115,6 +115,14 @@ export const validateInternationalBookingForm = (values: InternationalFormValues
     ['shipmentContent', 'Shipment content'],
   ]) requireValue(field, label)
 
+  for (const [field, label] of [
+    ['buyerName', 'Consignee name'], ['buyerPhone', 'Consignee mobile'], ['address', 'Consignee address'],
+    ['country', 'Destination country'], ['pincode', 'Destination postal code'], ['city', 'Destination city'],
+    ['state', 'Destination state / region'], ['pickupLocationName', 'Shipper / pickup name'],
+    ['pickupLocationPOCPhone', 'Shipper phone'], ['pickupAddress', 'Shipper address'],
+    ['pickupCity', 'Shipper city'], ['pickupState', 'Shipper state'], ['pickupLocationPincode', 'Shipper postal code'],
+  ]) requireValue(field, label)
+
   if (!['0', '1'].includes(text(values.iclIsCommercial))) {
     errors.push({ field: 'iclIsCommercial', message: 'Choose the documented numeric commercial flag' })
   }
@@ -141,6 +149,14 @@ export const validateInternationalBookingForm = (values: InternationalFormValues
   }
   if (values.internationalKycDocumentType && !values.internationalKycObjectKey) {
     errors.push({ field: 'internationalKycObjectKey', message: 'Upload the selected KYC document' })
+  }
+  if (!Number(values.weight) || Number(values.weight) <= 0) errors.push({ field: 'weight', message: 'Enter the actual package weight' })
+  for (const field of ['length', 'breadth', 'height']) {
+    if (!Number(values[field]) || Number(values[field]) <= 0) errors.push({ field, message: `Enter the actual package ${field}` })
+  }
+  if (!Array.isArray(values.products) || values.products.length === 0) errors.push({ field: 'products', message: 'Add at least one actual shipment item' })
+  else if ((values.products as Array<Record<string, unknown>>).some((item) => !text(item.productName) || !Number(item.quantity) || !Number(item.price) || Number(item.price) <= 0 || !text(item.hsnCode))) {
+    errors.push({ field: 'products', message: 'Each shipment item needs its real description, quantity, value and HSN code' })
   }
 
   return errors

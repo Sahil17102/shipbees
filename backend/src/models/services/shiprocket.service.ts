@@ -52,7 +52,8 @@ import { parseDelhiveryTrackingTimestamp } from '../../utils/delhiveryTrackingTi
 import { getBucketName } from '../../utils/functions'
 import { getR2ObjectPrefix } from '../../config/r2Storage'
 import { normalizeShipmentDateInput, parseShipmentDate } from '../../utils/shipmentDate'
-import { buildIclKnownPayloadFields, splitIclAddress } from '../../utils/iclPayload'
+import { buildIclKnownPayloadFields, splitIclAddress, validateIclAwbPayload } from '../../utils/iclPayload'
+import { makeIclProviderSummary } from '../../utils/iclBookingSafety'
 import { getIclVendorCodeForCourier, getIclVendorDisplayName } from '../../utils/iclVendor'
 import {
   ICL_DASHBOARD_CONSIGNEE_DOCUMENTS,
@@ -133,7 +134,8 @@ import {
 import { EkartService } from './couriers/ekart.service'
 import { ShadowfaxService } from './couriers/shadowfax.service'
 import { XpressbeesService } from './couriers/xpressbees.service'
-import { IclInternationalService } from './couriers/iclInternational.service'
+import { IclBookingRequestError, IclInternationalService } from './couriers/iclInternational.service'
+import { claimAndReserveIclBooking, findApprovedIclAuthorization, getIclAuthorizationOrder, recordIclBookingProviderResponse, settleIclBookingAuthorization } from './iclBookingAuthorization.service'
 import { DilliKingService } from './couriers/dilliking.service'
 import {
   buildIndiaPostArticleFromShipment,
@@ -6550,6 +6552,7 @@ export interface ShipmentParams {
   invoice_date?: string
   export_reason?: string
   international_form_details?: Record<string, unknown>
+  icl_booking_authorization_id?: string
   amazon_request_token?: string
   amazon_rate_id?: string
   amazon_service_id?: string
@@ -6746,6 +6749,7 @@ export interface InsertB2COrderParams {
 
 type ExistingB2COrderBookingOptions = {
   existingOrderId?: string
+  iclBookingAuthorizationId?: string
   manualRebookShipmentId?: string
   manualRebookAttemptId?: string
 }
@@ -7393,6 +7397,15 @@ export const createB2CShipmentService = async (
 ) => {
   await requireMerchantOrderReadiness(userId, { requireMinimumWalletBalance: false })
   assertOrderItemsHaveValidHsn(params.order_items)
+  if (options.existingOrderId) {
+    const [bookingOrder] = await db.select({ status: b2c_orders.order_status, awb: b2c_orders.awb_number })
+      .from(b2c_orders).where(and(eq(b2c_orders.id, options.existingOrderId), eq(b2c_orders.user_id, userId))).limit(1)
+    if (!bookingOrder) throw new HttpError(404, 'Order not found')
+    if (bookingOrder.awb) throw new HttpError(409, 'This order already has an AWB.')
+    if (String(bookingOrder.status || '').toLowerCase() === 'booking_in_progress') {
+      throw new HttpError(409, 'A booking request for this order is already in progress or awaiting provider reconciliation.')
+    }
+  }
 
   // 🔹 Handle provider_code: Convert provider_code to integration_type if provided
   // Users can send either integration_type (direct) or provider_code (opaque code from serviceability API)
@@ -8557,6 +8570,10 @@ export const createB2CShipmentService = async (
   }
 
   let shipmentData: any = null
+  let claimedIclAuthorizationId: string | null = null
+  let iclProviderSummary: Record<string, unknown> | undefined
+  let iclProviderSucceeded = false
+  let iclAuthorizationFinalized = false
   let shipmentMeta: {
     shipment_id?: string
     awb_number?: string
@@ -9967,10 +9984,49 @@ export const createB2CShipmentService = async (
         }],
       }
       const iclService = new IclInternationalService()
+      if (!options.existingOrderId || !options.iclBookingAuthorizationId) {
+        throw new HttpError(403, 'Direct ICL booking requires an approved, order-specific, single-use authorization.')
+      }
+      // Complete local validation and credential checks before claiming the
+      // approval or reserving wallet funds. These checks do not call ICL.
+      validateIclAwbPayload(iclPayload)
+      await iclService.assertConfigured()
+      const authorizedOrder = await getIclAuthorizationOrder(options.existingOrderId, userId)
+      if (!authorizedOrder || authorizedOrder.awb_number) throw new HttpError(409, 'The authorized international draft is no longer available for booking.')
+      const claim = await claimAndReserveIclBooking({
+        authorizationId: options.iclBookingAuthorizationId,
+        order: authorizedOrder,
+        sellerId: userId,
+        amount: estimatedWalletDebit,
+      })
+      claimedIclAuthorizationId = claim.id
+      iclPayload.CustomerRefNo = claim.customerReference
+      validateIclAwbPayload(iclPayload)
       // Make exactly one provider request with the seller-selected category.
       // Never retry with a different export reason: that can misdeclare the
       // shipment and can create a second AWB after a provider-side retry.
-      shipmentData = await iclService.createAwb(iclPayload)
+      try {
+        shipmentData = await iclService.createAwb(iclPayload)
+        iclProviderSummary = makeIclProviderSummary(shipmentData)
+        await recordIclBookingProviderResponse(claim.id, iclProviderSummary)
+        iclProviderSucceeded = true
+      } catch (error: any) {
+        const outcome = error instanceof IclBookingRequestError ? error.outcome : 'uncertain'
+        const summary = error instanceof IclBookingRequestError ? error.providerSummary : iclProviderSummary
+        await settleIclBookingAuthorization(
+          claim.id,
+          outcome,
+          summary,
+          outcome === 'uncertain'
+            ? 'ICL request outcome is uncertain; reconcile with ICL before releasing funds.'
+            : String(summary?.rejectionReason || 'ICL rejected the booking.'),
+        )
+        iclAuthorizationFinalized = true
+        throw new HttpError(outcome === 'uncertain' ? 504 : 502,
+          outcome === 'uncertain'
+            ? 'ICL booking outcome is uncertain. Funds remain reserved and this authorization cannot be retried. Contact ShipBees support for reconciliation.'
+            : `ICL rejected the booking: ${String(summary?.rejectionReason || 'provider rejection')}`)
+      }
       const iclResponse = shipmentData?.Response || {}
       const iclAwb = String(iclResponse?.AWBNo || '').trim()
       if (!iclAwb) throw new HttpError(502, 'FedEx shipment creation failed: AWB was not returned')
@@ -10406,7 +10462,7 @@ export const createB2CShipmentService = async (
 
     const result: any = await db.transaction(async (tx) => {
       const userWallet = await walletOfUser(userId, tx)
-      const walletBalance = Number(userWallet?.balance ?? 0)
+      const walletBalance = Number(userWallet?.balance ?? 0) + (integrationType === 'icl' ? estimatedWalletDebit : 0)
 
       const orderAmount = Number(params?.order_amount ?? 0)
       const otherCharges = Number(params?.other_charges ?? 0) // Other charges from courier serviceability API
@@ -10494,7 +10550,7 @@ export const createB2CShipmentService = async (
           reason: 'reverse_shipment',
         })
 
-        if (walletBalance < walletDebit) {
+        if (integrationType !== 'icl' && walletBalance < walletDebit) {
           throw createWalletInsufficientError({
             context: 'reverse shipment',
             availableBalance: walletBalance,
@@ -10532,7 +10588,7 @@ export const createB2CShipmentService = async (
           reason: 'B2C Prepaid Order Payment',
         })
 
-        if (walletBalance < walletDebit) {
+        if (integrationType !== 'icl' && walletBalance < walletDebit) {
           throw createWalletInsufficientError({
             context: 'prepaid order',
             availableBalance: walletBalance,
@@ -10571,7 +10627,7 @@ export const createB2CShipmentService = async (
           reason: 'B2C COD Shipping Charges',
         })
 
-        if (walletBalance < walletDebit) {
+        if (integrationType !== 'icl' && walletBalance < walletDebit) {
           throw createWalletInsufficientError({
             context: 'COD service charges',
             availableBalance: walletBalance,
@@ -10599,7 +10655,10 @@ export const createB2CShipmentService = async (
         gstPercent: configuredGstPercent,
         gstAmount: walletGstAmount,
       })
-      if (walletBalance < finalWalletDebit) {
+      if (integrationType === 'icl' && Math.abs(finalWalletDebit - estimatedWalletDebit) >= 0.005) {
+        throw new HttpError(409, 'ICL wallet charge changed after the approved reservation. Funds remain reserved for reconciliation.')
+      }
+      if (integrationType !== 'icl' && walletBalance < finalWalletDebit) {
         throw createWalletInsufficientError({
           context: isReverseShipment
             ? 'reverse shipment'
@@ -10744,7 +10803,7 @@ export const createB2CShipmentService = async (
           reason: string,
           meta: Record<string, any>,
         ) => {
-          if (amount <= 0) return
+          if (amount <= 0 || integrationType === 'icl') return
           await createWalletTransaction({
             walletId: userWallet?.id,
             amount,
@@ -10969,6 +11028,11 @@ export const createB2CShipmentService = async (
 
     rollbackActions.length = 0
 
+    if (claimedIclAuthorizationId && iclProviderSucceeded) {
+      await settleIclBookingAuthorization(claimedIclAuthorizationId, 'succeeded', iclProviderSummary)
+      iclAuthorizationFinalized = true
+    }
+
     if (
       process.env.DELHIVERY_AUTO_PICKUP_AFTER_BOOKING === 'true' &&
       integrationType === 'delhivery' &&
@@ -11157,6 +11221,17 @@ export const createB2CShipmentService = async (
     }
     return result
   } catch (error) {
+    if (claimedIclAuthorizationId && !iclAuthorizationFinalized) {
+      await settleIclBookingAuthorization(
+        claimedIclAuthorizationId,
+        'uncertain',
+        iclProviderSummary,
+        error instanceof Error ? error.message : 'Local booking persistence failed after the ICL request; provider outcome requires reconciliation.',
+      ).catch((settlementError: any) => {
+        console.error('[ICL] Failed to mark post-request booking uncertain; reservation remains protected.', settlementError?.message || settlementError)
+      })
+      iclAuthorizationFinalized = true
+    }
     await notifyAdminsForProviderBalanceIssue({
       orders: [
         {
@@ -11400,6 +11475,15 @@ export const bookExistingB2COrderWithCourierService = async (
     resolvedConsigneeCountry,
   )
 
+  const savedInternational = (existingOrder.international_details && typeof existingOrder.international_details === 'object'
+    ? existingOrder.international_details
+    : {}) as Record<string, any>
+  const savedInternationalForm = savedInternational.formDetails && typeof savedInternational.formDetails === 'object'
+    ? savedInternational.formDetails as Record<string, unknown>
+    : {}
+  const isIclExistingOrder = String(payload.integration_type || existingOrder.integration_type || '').trim().toLowerCase() === 'icl'
+    || /icl|fedex/i.test(String(savedInternational.courierName || ''))
+
   const shipmentParams: ShipmentParams = {
     order_number: existingOrder.order_number,
     payment_type: paymentType,
@@ -11493,14 +11577,38 @@ export const bookExistingB2COrderWithCourierService = async (
       : undefined,
     company: {},
     order_items: orderItems,
-    invoice_number: existingOrder.invoice_number || existingOrder.order_number,
-    invoice_date: existingOrder.invoice_date || new Date().toISOString().slice(0, 10),
+    invoice_number: isIclExistingOrder
+      ? String(savedInternational.invoiceNumber || existingOrder.invoice_number || '').trim()
+      : existingOrder.invoice_number || existingOrder.order_number,
+    invoice_date: isIclExistingOrder
+      ? String(savedInternational.invoiceDate || existingOrder.invoice_date || '').trim()
+      : existingOrder.invoice_date || new Date().toISOString().slice(0, 10),
     invoice_amount: orderAmount,
     tags: existingOrder.tags || undefined,
     order_id: existingOrder.order_id || undefined,
+    ...(isIclExistingOrder ? {
+      shipment_scope: 'international',
+      international_business_type: savedInternational.businessType,
+      international_commercial: savedInternational.commercial,
+      international_origin_name: savedInternational.originName,
+      international_courier_name: savedInternational.courierName,
+      international_service_type: savedInternational.serviceType,
+      international_product_code: savedInternational.productCode,
+      international_csb_type: savedInternational.csbType,
+      international_invoice_format: savedInternational.invoiceFormat,
+      invoice_terms: savedInternational.invoiceTerms,
+      export_reason: savedInternational.exportReason,
+      international_form_details: savedInternationalForm,
+    } : {}),
     ...(payload.chargedWeight !== undefined ? { chargedWeight: payload.chargedWeight } : {}),
     ...(payload.volumetricWeight !== undefined ? { volumetricWeight: payload.volumetricWeight } : {}),
   } as ShipmentParams
+
+  if (isIclExistingOrder) {
+    const approvedAuthorizationId = await findApprovedIclAuthorization(existingOrder.id, userId)
+    if (!approvedAuthorizationId) throw new HttpError(403, 'This ICL draft has no active two-admin booking authorization.')
+    shipmentParams.icl_booking_authorization_id = approvedAuthorizationId
+  }
 
   const isExpressFlyBooking =
     String(shipmentParams.integration_type || '').trim().toLowerCase() === 'expressfly' ||
@@ -11535,6 +11643,7 @@ export const bookExistingB2COrderWithCourierService = async (
   try {
     result = await createB2CShipmentService(shipmentParams, userId, false, {
       existingOrderId: existingOrder.id,
+      iclBookingAuthorizationId: shipmentParams.icl_booking_authorization_id,
     })
   } catch (error) {
     if (expressFlyBookingClaimed) {

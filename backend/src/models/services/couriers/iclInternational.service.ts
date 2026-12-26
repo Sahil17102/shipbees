@@ -12,8 +12,15 @@ import {
   type IclEnvironment,
   parseIclBookingResponse,
 } from '../../../utils/iclContract'
+import { makeIclProviderSummary } from '../../../utils/iclBookingSafety'
 
 type IclCredentials = { apiBase: string; userId: string; password: string; customerCode: string }
+export class IclBookingRequestError extends Error {
+  constructor(message: string, readonly outcome: 'rejected' | 'uncertain', readonly providerSummary?: Record<string, unknown>) {
+    super(message)
+    this.name = 'IclBookingRequestError'
+  }
+}
 const safeDecrypt = (value: string) => {
   if (!value) return ''
   try { return decryptSecret(value) } catch { return value }
@@ -54,6 +61,11 @@ const requestError = (error: unknown, fallback: string) => {
 export class IclInternationalService {
   constructor(private readonly environment: IclEnvironment = 'production') {}
 
+  async assertConfigured() {
+    if (this.environment === 'uat') throw new Error('ICL UAT booking is disabled in application workflows.')
+    await getCredentials(this.environment)
+  }
+
   private async postAwb(payload: Record<string, any>) {
     const credentials = await getCredentials(this.environment)
     try {
@@ -69,7 +81,14 @@ export class IclInternationalService {
       })
       return response.data
     } catch (error) {
-      throw new Error(requestError(error, 'ICL International request failed'))
+      const axiosError = error as AxiosError<IclDocumentedResponseBody>
+      const data = axiosError.response?.data
+      if (data?.Response) {
+        const summary = makeIclProviderSummary(data)
+        const outcome = axiosError.response?.status && axiosError.response.status >= 500 ? 'uncertain' : 'rejected'
+        throw new IclBookingRequestError(requestError(error, 'ICL International request failed'), outcome, summary)
+      }
+      throw new IclBookingRequestError(requestError(error, 'ICL International request failed'), 'uncertain')
     }
   }
 
@@ -86,11 +105,12 @@ export class IclInternationalService {
     const { UserId: _userId, Password: _password, CustomerCode: _customerCode, ...booking } = payload
     const data = await this.postAwb(booking)
     const parsed = parseIclBookingResponse(data)
+    const summary = makeIclProviderSummary(data)
     if (parsed.duplicateReference) {
-      throw new Error(`ICL reports that customer reference ${parsed.customerReference || String(payload.CustomerRefNo || '').trim()} already exists; no new AWB was accepted.`)
+      throw new IclBookingRequestError('ICL reports that the unique customer reference already exists; no new AWB was accepted.', 'rejected', summary)
     }
     if (!parsed.ok) {
-      throw new Error(providerMessage(data, 'ICL AWB creation failed'))
+      throw new IclBookingRequestError(providerMessage(data, 'ICL AWB creation failed'), 'rejected', summary)
     }
     return data
   }

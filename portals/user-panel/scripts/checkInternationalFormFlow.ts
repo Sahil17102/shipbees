@@ -6,6 +6,11 @@ import {
 } from '../src/utils/internationalBookingForm'
 
 const sellerForm = {
+  buyerName: 'Test Consignee', buyerPhone: '9999999999', address: '1 Test Road', country: 'United States',
+  pincode: '10001', city: 'New York', state: 'New York', pickupLocationName: 'Test Shipper',
+  pickupLocationPOCPhone: '8888888888', pickupAddress: '2 Test Street', pickupCity: 'Jaipur',
+  pickupState: 'Rajasthan', pickupLocationPincode: '302001', weight: 0.5, length: 10, breadth: 10, height: 10,
+  products: [{ productName: 'Test item', quantity: 1, price: 100, hsnCode: '123456' }],
   internationalBusinessType: 'C2C',
   internationalCsbType: 'CSB4',
   exportReason: 'SALE',
