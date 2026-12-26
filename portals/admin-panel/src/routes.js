@@ -396,6 +396,7 @@ const dashRoutes = [
         name: 'ICL Booking Approvals',
         icon: <IconWorld />,
         permission: 'shipping',
+        permissionLevel: 'operate',
         component: () => (
           <AdminRoute>
             <IclBookingApprovals />
