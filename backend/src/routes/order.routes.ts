@@ -2,6 +2,7 @@ import { Router } from 'express'
 import {
   bulkDownloadOrderDocumentsController,
   bookExistingB2COrderController,
+  downloadTransientIclLabelController,
   createB2CBulkShipmentController,
   createB2COrderDraftController,
   updateB2COrderDraftController,
@@ -26,6 +27,7 @@ router.post('/b2c/draft', requireAuth, createB2COrderDraftController)
 router.patch('/b2c/:orderId/draft', requireAuth, updateB2COrderDraftController)
 router.post('/b2c/bulk-create', requireAuth, createB2CBulkShipmentController)
 router.post('/b2c/:orderId/book-courier', requireAuth, bookExistingB2COrderController)
+router.get('/b2c/:orderId/icl-transient-label', requireAuth, downloadTransientIclLabelController)
 router.post('/b2b/create', requireAuth, createB2BShipmentController)
 router.get('/check-order-number', requireAuth, checkOrderNumberAvailabilityController)
 router.get('/b2c/list', requireAuth, getB2COrdersController)

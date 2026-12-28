@@ -7,6 +7,7 @@ import {
 } from '../../../utils/constants'
 import CustomInput from '../../UI/inputs/CustomInput'
 import type { B2CFormData } from './B2COrderForm'
+import { internationalKgInputToStoredGrams, internationalStoredGramsToKgInput } from '../../../utils/internationalBookingForm'
 
 const ACCENT = '#6B50F6'
 const TEXT_PRIMARY = '#17171A'
@@ -77,10 +78,10 @@ const PackageDimensionsForm = ({ weightUnit = 'g' }: { weightUnit?: 'g' | 'kg' }
                   type="number"
                   required
                   {...field}
-                  value={field.value === 0 ? '' : key === 'weight' && weightInKg ? Number(field.value || 0) / 1000 : field.value}
+                  value={field.value === 0 ? '' : key === 'weight' && weightInKg ? internationalStoredGramsToKgInput(field.value) : field.value}
                   onChange={(event) => {
                     const inputValue = Number(event.target.value)
-                    field.onChange(key === 'weight' && weightInKg ? inputValue * 1000 : inputValue)
+                    field.onChange(key === 'weight' && weightInKg ? internationalKgInputToStoredGrams(inputValue) : inputValue)
                   }}
                   error={!!fieldState.error}
                   helperText={fieldState.error?.message}

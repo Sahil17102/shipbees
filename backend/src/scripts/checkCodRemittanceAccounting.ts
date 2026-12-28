@@ -40,6 +40,7 @@ const verifyDatabase = process.argv.includes('--database')
 const verifyPendingDatabaseRows = async () => {
   const dotenv = await import('dotenv')
   const { Client } = await import('pg')
+  const { getPostgresConnectionConfig } = await import('../config/postgresTls')
 
   dotenv.config({ path: path.resolve(process.cwd(), '.env.production') })
 
@@ -47,10 +48,7 @@ const verifyPendingDatabaseRows = async () => {
     throw new Error('DATABASE_URL is required for the COD remittance database check')
   }
 
-  const client = new Client({
-    connectionString: process.env.DATABASE_URL,
-    ssl: { rejectUnauthorized: false },
-  })
+  const client = new Client(getPostgresConnectionConfig(process.env.DATABASE_URL))
 
   try {
     await client.connect()

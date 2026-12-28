@@ -71,7 +71,12 @@ export function buildPatch<T extends Record<string, unknown>>(existing: T, merge
 export const getBucketName = () => {
   switch (process.env.NODE_ENV) {
     case 'production':
-      return process.env.PROD_BUCKET!
+      return process.env.SHIPBEES_R2_BUCKET &&
+        process.env.SHIPBEES_R2_ENDPOINT &&
+        process.env.SHIPBEES_R2_ACCESS_KEY_ID &&
+        process.env.SHIPBEES_R2_SECRET_ACCESS_KEY
+        ? process.env.SHIPBEES_R2_BUCKET
+        : process.env.PROD_BUCKET!
     case 'staging':
       return process.env.STAGING_BUCKET!
     default:

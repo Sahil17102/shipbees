@@ -48,8 +48,8 @@ const NAVY = '#1d3154'
 const ACCENT = '#6B50F6'
 const BORDER = '#d9deea'
 
-// Dashboard choices are captured separately from API values. The global
-// backend guard remains closed until ICL confirms the field mappings.
+// Dashboard choices remain distinct from shipment classifications; selected
+// values are sent exactly and are not treated as proof of account permission.
 
 type Props = {
   control: Control<B2CFormData>
@@ -336,7 +336,7 @@ export default function InternationalOrderLayout({
 
       <Section title="Account Details">
         <Alert severity="warning" sx={{ mb: 1 }}>
-          ICL dashboard values are shown below for review. GiftNew → ExportReason, Format → InvoiceFormat and account API permission are not verified, so ICL AWB submission remains blocked.
+          ICL dashboard choices and API fields are not identical. The original request sample uses ManifestGstDetails.Format = CSBType (CSB4); the selected report template has no documented request field. Account acceptance and API permission remain unverified.
         </Alert>
         <Grid container spacing={0.8} alignItems="flex-start">
           <Grid size={{ xs: 12, lg: 9 }}><OrderDetailsForm prepaidOnly /></Grid>
@@ -519,7 +519,7 @@ export default function InternationalOrderLayout({
                 </Grid>
               </Grid>
               <Typography variant="caption" color="text.secondary">
-                The selected business category is preserved. Commercial API and KYC upload mappings remain guarded until ICL confirms them.
+                The selected business category is preserved. KYC upload must pass the existing private-storage and seller-ownership checks before booking.
               </Typography>
               <Alert severity="info" sx={{ py: 0 }}>
                 The ICL booking contract documents no rate-quote API. ShipBees rate-card estimates are not represented as an ICL quote.
@@ -609,7 +609,7 @@ export default function InternationalOrderLayout({
               </Grid>
             </Grid>
             <Typography variant="caption" display="block" color="text.secondary" sx={{ mb: 0.8 }}>
-              ICL dashboard GiftNew and report-template choices are stored as selected. Their mapping to API ExportReason and invoice Format is unverified, so booking remains blocked.
+              GiftNew is sent as ExportReason. The report-template selection is saved for review only; the documented nested Format value comes from CSB Type. ICL account acceptance for this shipment combination remains unverified.
             </Typography>
             <PackageDetailsForm control={control} fields={fields} append={append} remove={remove} />
             <Typography variant="subtitle2" fontWeight={800} sx={{ mt: 1.2, mb: 0.7 }}>Documented additionalInfo fields</Typography>

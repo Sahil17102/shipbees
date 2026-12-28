@@ -22,6 +22,7 @@ import {
   streamBulkOrderDocumentsDownload,
 } from '../models/services/orderDocumentDownload.service'
 import { getMerchantSafeOperationalError } from '../utils/merchantErrorMessages'
+import { deliverIclTransientLabelForSeller } from '../models/services/iclTransientLabel.service'
 
 const isOperationalTimeoutError = (error: any) => {
   const message = String(error?.message || '')
@@ -215,6 +216,24 @@ export const bookExistingB2COrderController = async (req: any, res: Response) =>
         : error.message || 'Failed to book courier. Please try again.'
 
     return res.status(statusCode).json({ success: false, message: errorMessage })
+  }
+}
+
+export const downloadTransientIclLabelController = async (req: any, res: Response) => {
+  const sellerId = String(req.user?.sub || '').trim()
+  const orderId = String(req.params?.orderId || '').trim()
+  if (!sellerId) return res.status(401).json({ success: false, message: 'Unauthorized' })
+  if (!orderId) return res.status(400).json({ success: false, message: 'Order ID is required' })
+  try {
+    await deliverIclTransientLabelForSeller({
+      orderId,
+      authenticatedSellerId: sellerId,
+      response: res,
+    })
+  } catch {
+    if (!res.headersSent) {
+      res.status(500).json({ success: false, message: 'Temporary label delivery failed.' })
+    }
   }
 }
 

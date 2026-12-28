@@ -118,7 +118,24 @@ export interface CreateShipmentParams {
 
 export interface CreateShipmentResponse {
   success: boolean
+  order?: { id?: string; awb_number?: string }
   shipment?: unknown
+}
+
+export const downloadTransientIclLabel = async (orderId: string) => {
+  const response = await axiosInstance.get<Blob>(
+    `/orders/b2c/${encodeURIComponent(orderId)}/icl-transient-label`,
+    { responseType: 'blob', timeout: 30000 },
+  )
+  const url = URL.createObjectURL(response.data)
+  const anchor = document.createElement('a')
+  anchor.href = url
+  anchor.download = `icl-${orderId}.pdf`
+  anchor.style.display = 'none'
+  document.body.appendChild(anchor)
+  anchor.click()
+  anchor.remove()
+  window.setTimeout(() => URL.revokeObjectURL(url), 60_000)
 }
 
 export const createShipment = async (

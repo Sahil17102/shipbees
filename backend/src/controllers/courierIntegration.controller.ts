@@ -33,6 +33,7 @@ import {
   resolveDelhiveryShippingMode,
 } from '../utils/delhiveryCourier'
 import { calculateGstBreakup } from '../utils/gst'
+import { internationalWeightKg } from '../utils/internationalRateWeight'
 import { BOOKING_WALLET_GST_PERCENT } from '../utils/bookingWalletDebit'
 import { extractOrderAmountFromBody } from '../utils/orderAmount'
 import { getInternationalRateQuotes } from './admin/internationalRates.controller'
@@ -46,6 +47,11 @@ import {
   getManualB2BRateOptions,
   getManualB2CRateOptions,
 } from '../models/services/manualCourier.service'
+
+const readWeightUnit = (value: unknown): 'g' | 'kg' | undefined => {
+  const unit = String(value ?? '').trim().toLowerCase()
+  return unit === 'g' || unit === 'kg' ? unit : undefined
+}
 
 const parseOptionalBoolean = (value: unknown): boolean | undefined => {
   if (typeof value === 'boolean') return value
@@ -720,8 +726,7 @@ const getInternationalCourierOptions = async (
     : courierRates
   if (!rates.length) return []
 
-  const rawWeight = Number(body.weight || 0)
-  const actualWeightKg = Math.max(0.001, rawWeight > 50 ? rawWeight / 1000 : rawWeight)
+  const actualWeightKg = Math.max(0.001, internationalWeightKg(body.weight, body.weight_unit ?? body.weightUnit))
   const pieces = Math.max(1, Number(body.piece_count ?? body.pieces ?? 1) || 1)
   const volumetricWeightKg = (
     Math.max(0, Number(body.length || 0)) *
@@ -987,6 +992,7 @@ export const getAvailableCouriersForUserFromBody = async (body: any, userId: str
     order_amount: orderAmountResult.value,
     shipment_type: shipment_type,
     weight: Number(weight),
+    weight_unit: readWeightUnit(body.weight_unit ?? body.weightUnit),
     length: Number(length),
     breadth: Number(breadth),
     height: Number(height),
@@ -1057,6 +1063,7 @@ export const fetchB2BRateQuotesToUser = async (req: Request, res: Response) => {
       order_amount: orderAmountResult.value,
       shipment_type: 'b2b' as const,
       weight: Number(weight),
+      weight_unit: readWeightUnit(req.body.weight_unit ?? req.body.weightUnit),
       length: Number(length),
       breadth: Number(breadth),
       height: Number(height),

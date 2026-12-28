@@ -41,6 +41,7 @@ export interface UseAvailableCouriersParams {
   pickupAddressKey?: string
   deliveryAddressKey?: string
   weight?: number
+  weight_unit?: 'g' | 'kg'
   cod?: number
   orderAmount?: number
   length?: number
@@ -113,6 +114,7 @@ export const useAvailableCouriers = (params: UseAvailableCouriersParams) => {
       pickupAddressKey,
       deliveryAddressKey,
       weight,
+      params?.weight_unit,
       cod,
       payment_type,
       orderAmount,
@@ -161,6 +163,7 @@ export const useAvailableCouriers = (params: UseAvailableCouriersParams) => {
         order_amount: normalizedOrderAmount,
         cod,
         weight,
+        weight_unit: params.weight_unit,
         length,
         piece_count: params.pieceCount,
         boxes: params.boxes,
@@ -211,6 +214,7 @@ export const useAvailableCouriersMutation = () => {
         order_amount: normalizedOrderAmount,
         cod: params.cod,
         weight: params.weight,
+        weight_unit: params.weight_unit,
         length: params.length,
         breadth: params.breadth,
         height: params.height,

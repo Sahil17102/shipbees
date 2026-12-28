@@ -2,6 +2,7 @@ import { randomUUID } from 'crypto'
 import * as dotenv from 'dotenv'
 import * as path from 'path'
 import { Pool, PoolClient } from 'pg'
+import { getPostgresConnectionConfig } from '../config/postgresTls'
 import forwardRateCardData from './forwardRateCardData.json'
 
 const TARGET_PROVIDERS = ['delhivery', 'ekart', 'xpressbees', 'amazon', 'shadowfax'] as const
@@ -504,16 +505,8 @@ async function main() {
     throw new Error('DATABASE_URL is required to seed production provider rate cards')
   }
   const connectionString = process.env.DATABASE_URL || LOCAL_FALLBACK_DATABASE_URL
-  const isLocalDatabaseUrl =
-    /^postgres(?:ql)?:\/\/[^@]+@(?:127\.0\.0\.1|localhost)(?::\d+)?\//i.test(
-      connectionString,
-    )
   const pool = new Pool({
-    connectionString,
-    ssl:
-      process.env.NODE_ENV === 'production' && !isLocalDatabaseUrl
-        ? { rejectUnauthorized: false }
-        : false,
+    ...getPostgresConnectionConfig(connectionString),
   })
 
   const client = await pool.connect()

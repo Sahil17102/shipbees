@@ -1,8 +1,97 @@
 import { ICL_DOCUMENTED_NESTED_FIELDS, ICL_DOCUMENTED_REQUEST_FIELDS } from './iclContract'
+import fileType from 'file-type'
+import { ICL_DASHBOARD_KYC_UPLOAD_TYPES } from './iclInternationalPolicy'
 
 export const ICL_ADDRESS_LINE_LIMIT = 35
 
 const documentedObjectFields = ['additionalInfo', 'Buyerdetails', 'ManifestGstDetails', 'fedexSpecial', 'upsSpecial']
+const ICL_KYC_IMAGE_TYPES: Record<string, string> = {
+  'application/pdf': 'PDF',
+  'image/jpeg': 'JPEG',
+  'image/png': 'PNG',
+}
+
+export type IclKycDocumentReader = (key: string, sellerId: string) => Promise<Buffer>
+
+/** Validate an authenticated seller upload already held in request memory. */
+export const buildIclKycPayloadFieldsFromBuffer = async ({
+  documentType,
+  sellerId,
+  authenticatedSellerId,
+  bytes,
+  expectedContentType,
+  expectedSize,
+}: {
+  documentType: string
+  sellerId: string
+  authenticatedSellerId: string
+  bytes: Buffer
+  expectedContentType: string
+  expectedSize: number
+}) => {
+  const selectedType = ICL_DASHBOARD_KYC_UPLOAD_TYPES.find((item) => item.value === documentType)
+  if (!selectedType) throw new Error('Select a documented ICL KYC document type.')
+  if (!sellerId.trim() || sellerId !== authenticatedSellerId) {
+    throw new Error('The ICL KYC document belongs to a different seller.')
+  }
+  if (!Buffer.isBuffer(bytes) || bytes.length === 0 || bytes.length > 10 * 1024 * 1024) {
+    throw new Error('The ICL KYC document is empty or exceeds the 10 MB limit.')
+  }
+  if (!Number.isFinite(expectedSize) || expectedSize !== bytes.length) {
+    throw new Error('The ICL KYC document size does not match its validated upload metadata.')
+  }
+
+  const detected = await fileType.fromBuffer(bytes)
+  const imageType = detected ? ICL_KYC_IMAGE_TYPES[detected.mime] : undefined
+  if (!detected || !imageType || detected.mime !== expectedContentType.toLowerCase()) {
+    throw new Error('The ICL KYC document format does not match its validated upload metadata.')
+  }
+
+  const apiDocumentType = selectedType.value === 'K' ? 'PERFORMA Invoice' : selectedType.label
+  return {
+    KYCDocumentType: apiDocumentType,
+    KYCImage: bytes.toString('base64'),
+    ImageType: imageType,
+  }
+}
+
+/**
+ * Convert a seller-owned, already privacy-checked uploaded document into the
+ * documented ICL KYC fields. File bytes stay in memory and are never logged.
+ */
+export const buildIclKycPayloadFields = async ({
+  documentType,
+  objectKey,
+  sellerId,
+  expectedContentType,
+  expectedSize,
+}: {
+  documentType: string
+  objectKey: string
+  sellerId: string
+  expectedContentType: string
+  expectedSize: number
+}, readDocument: IclKycDocumentReader) => {
+  if (!ICL_DASHBOARD_KYC_UPLOAD_TYPES.some((item) => item.value === documentType)) {
+    throw new Error('Select a documented ICL KYC document type.')
+  }
+  if (!objectKey.trim() || !sellerId.trim()) throw new Error('A seller-owned ICL KYC document is required.')
+
+  const bytes = await readDocument(objectKey, sellerId)
+  try {
+    return await buildIclKycPayloadFieldsFromBuffer({
+      documentType,
+      sellerId,
+      authenticatedSellerId: sellerId,
+      bytes,
+      expectedContentType,
+      expectedSize,
+    })
+  } finally {
+    // The encoded request field is the only copy retained for the provider call.
+    bytes.fill(0)
+  }
+}
 
 type IclKnownPayloadFieldsInput = {
   csbType: string
@@ -111,6 +200,13 @@ export const buildIclKnownPayloadFields = ({ csbType, destinationCode, consignee
   },
 })
 
+/** B2C international form and order storage carry package weight in grams. */
+export const iclWeightKgFromStoredGrams = (value: unknown) => {
+  const grams = Number(value ?? 0)
+  if (!Number.isFinite(grams) || grams <= 0) return 0
+  return Number((grams / 1000).toFixed(3))
+}
+
 export const validateIclDocumentedMockFixture = (payload: Record<string, any>) => {
   const missing = ICL_DOCUMENTED_REQUEST_FIELDS.filter((field) => !(field in payload))
   if (missing.length) throw new Error(`Documented ICL fixture is missing fields: ${missing.join(', ')}`)
@@ -179,10 +275,18 @@ export const validateIclAwbPayload = (payload: Record<string, any>) => {
       throw new Error(`ICL ${field} cannot exceed ${ICL_ADDRESS_LINE_LIMIT} characters`)
     }
   }
-  if (Number(payload?.Selfinvoice) === 1 || payload?.KYCDocumentType || payload?.KYCImage) {
-    throw new Error(
-      'ICL self-invoice, KYC upload and invoice-document API fields are not verified and must remain separate.',
-    )
+  if (Number(payload?.Selfinvoice) === 1) {
+    throw new Error('ICL Selfinvoice=1 remains blocked until its production mapping is verified.')
+  }
+  const missingKycFields = ['KYCDocumentType', 'KYCImage', 'ImageType'].filter(
+    (field) => !String(payload?.[field] ?? '').trim(),
+  )
+  if (missingKycFields.length) {
+    throw new Error(`ICL booking requires the uploaded KYC document fields: ${missingKycFields.join(', ')}`)
+  }
+  const kycImage = String(payload?.KYCImage || '').trim()
+  if (!/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(kycImage)) {
+    throw new Error('ICL KYCImage must contain the uploaded document as base64 data.')
   }
   if (String(payload?.ExportReason || '').trim().toUpperCase() === 'FREE TRADE SAMPLE') {
     throw new Error('FREE TRADE SAMPLE is restricted to the documented mock fixture and cannot be used for a real commercial booking.')

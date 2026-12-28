@@ -70,7 +70,8 @@ export const listIclBookingReviewItems = async () => {
 const referencePattern = /^[A-Za-z0-9][A-Za-z0-9._-]{5,49}$/
 
 export const createIclBookingAuthorization = async (input: {
-  orderId: string; sellerId: string; adminId: string; customerReference: string; chargeCap: number; expiresInMinutes?: number
+  orderId: string; sellerId: string; adminId: string; customerReference: string; chargeCap: number;
+  mappingConfirmed: boolean; confirmedChargeCap: number; expiresInMinutes?: number
 }) => {
   const reference = String(input.customerReference || '').trim()
   const chargeCap = Number(input.chargeCap)
@@ -78,6 +79,10 @@ export const createIclBookingAuthorization = async (input: {
   const expiresInMinutes = Number.isFinite(requestedExpiry) ? Math.min(30, Math.max(1, requestedExpiry)) : 10
   if (!referencePattern.test(reference)) throw new HttpError(400, 'Customer reference must be 6–50 letters, numbers, dots, underscores or hyphens.')
   if (!Number.isFinite(chargeCap) || chargeCap <= 0) throw new HttpError(400, 'A positive exact INR charge cap is required.')
+  if (input.mappingConfirmed !== true) throw new HttpError(400, 'Admin must confirm the ICL mapping for this exact shipment classification.')
+  if (!Number.isFinite(input.confirmedChargeCap) || Math.abs(chargeCap - input.confirmedChargeCap) >= 0.005) {
+    throw new HttpError(400, 'Admin must confirm the exact INR charge cap shown for this authorization.')
+  }
   const [order] = await db.select({
     id: b2c_orders.id,
     user_id: b2c_orders.user_id,
@@ -122,58 +127,12 @@ export const createIclBookingAuthorization = async (input: {
       customerReference: reference,
       snapshotHash: hashIclBookingSnapshot(order as unknown as Record<string, unknown>),
       chargeCap: chargeCap.toFixed(2),
+      status: 'approved',
+      mappingConfirmed: true,
       expiresAt: new Date(Date.now() + expiresInMinutes * 60_000),
       firstApproverId: input.adminId,
-    }).returning({ id: iclBookingAuthorizations.id, orderId: iclBookingAuthorizations.orderId, customerReference: iclBookingAuthorizations.customerReference, chargeCap: iclBookingAuthorizations.chargeCap, expiresAt: iclBookingAuthorizations.expiresAt, status: iclBookingAuthorizations.status })
+    }).returning({ id: iclBookingAuthorizations.id, orderId: iclBookingAuthorizations.orderId, customerReference: iclBookingAuthorizations.customerReference, chargeCap: iclBookingAuthorizations.chargeCap, expiresAt: iclBookingAuthorizations.expiresAt, status: iclBookingAuthorizations.status, mappingConfirmed: iclBookingAuthorizations.mappingConfirmed })
     return created
-  })
-}
-
-export const secondApproveIclBookingAuthorization = async (id: string, adminId: string, mappingConfirmed: boolean, confirmedChargeCap: number) => {
-  if (mappingConfirmed !== true) throw new HttpError(400, 'Second approver must confirm ICL request mapping against an authorized ICL reference.')
-  return db.transaction(async (tx) => {
-    const [authorization] = await tx.select().from(iclBookingAuthorizations).where(eq(iclBookingAuthorizations.id, id)).for('update').limit(1)
-    if (!authorization || authorization.status !== 'pending_second_approval') throw new HttpError(409, 'Authorization is not awaiting second approval.')
-    if (authorization.firstApproverId === adminId) throw new HttpError(403, 'A different admin must provide the second approval.')
-    if (authorization.expiresAt <= new Date()) throw new HttpError(410, 'Authorization has expired.')
-    if (!Number.isFinite(confirmedChargeCap) || Math.abs(Number(authorization.chargeCap) - confirmedChargeCap) >= 0.005) {
-      throw new HttpError(400, 'Second approver must confirm the exact INR charge cap shown on the authorization.')
-    }
-    const [order] = await tx.select({
-      id: b2c_orders.id,
-      user_id: b2c_orders.user_id,
-      order_number: b2c_orders.order_number,
-      order_status: b2c_orders.order_status,
-      shipment_scope: b2c_orders.shipment_scope,
-      international_details: b2c_orders.international_details,
-      invoice_number: b2c_orders.invoice_number,
-      invoice_date: b2c_orders.invoice_date,
-      invoice_amount: b2c_orders.invoice_amount,
-      order_amount: b2c_orders.order_amount,
-      order_type: b2c_orders.order_type,
-      products: b2c_orders.products,
-      weight: b2c_orders.weight,
-      length: b2c_orders.length,
-      breadth: b2c_orders.breadth,
-      height: b2c_orders.height,
-      pickup_details: b2c_orders.pickup_details,
-      buyer_name: b2c_orders.buyer_name,
-      buyer_phone: b2c_orders.buyer_phone,
-      buyer_email: b2c_orders.buyer_email,
-      address_line_1: b2c_orders.address_line_1,
-      address_line_2: b2c_orders.address_line_2,
-      city: b2c_orders.city,
-      state: b2c_orders.state,
-      country: b2c_orders.country,
-      pincode: b2c_orders.pincode,
-      awb_number: b2c_orders.awb_number,
-    }).from(b2c_orders).where(and(eq(b2c_orders.id, authorization.orderId), eq(b2c_orders.user_id, authorization.sellerId))).limit(1)
-    if (!order || order.awb_number || hashIclBookingSnapshot(order as unknown as Record<string, unknown>) !== authorization.snapshotHash) throw new HttpError(409, 'Order changed after the first approval; authorization cannot be approved.')
-    const [approved] = await tx.update(iclBookingAuthorizations).set({ status: 'approved', secondApproverId: adminId, mappingConfirmed: true, updatedAt: new Date() })
-      .where(and(eq(iclBookingAuthorizations.id, id), eq(iclBookingAuthorizations.status, 'pending_second_approval'), gt(iclBookingAuthorizations.expiresAt, new Date())))
-      .returning({ id: iclBookingAuthorizations.id, status: iclBookingAuthorizations.status, expiresAt: iclBookingAuthorizations.expiresAt, customerReference: iclBookingAuthorizations.customerReference, chargeCap: iclBookingAuthorizations.chargeCap })
-    if (!approved) throw new HttpError(409, 'Authorization changed while approving.')
-    return approved
   })
 }
 

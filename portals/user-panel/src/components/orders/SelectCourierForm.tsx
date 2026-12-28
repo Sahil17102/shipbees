@@ -182,6 +182,7 @@ export const SelectCourierForm = ({ shipment_type }: { shipment_type: 'b2b' | 'b
     pickupAddressKey: `${originPincode}-${originAddressLine}-${originCity}-${originState}`,
     deliveryAddressKey: `${destinationPincode}-${destinationAddressLine}-${destinationCity}-${destinationState}`,
     weight: totalWeight,
+    weight_unit: 'g',
     cod,
     payment_type: effectivePaymentType,
     orderAmount: courierPayloadOrderAmount,

@@ -12,8 +12,9 @@ import {
   validateIclBusinessFields,
   validateIclDashboardSelection,
 } from '../utils/iclInternationalPolicy'
-import { buildIclKnownPayloadFields, validateIclAwbPayload } from '../utils/iclPayload'
+import { buildIclKycPayloadFields, buildIclKnownPayloadFields, iclWeightKgFromStoredGrams, validateIclAwbPayload } from '../utils/iclPayload'
 import { validateIclDocumentedMockFixture } from '../utils/iclPayload'
+import { internationalWeightKg } from '../utils/internationalRateWeight'
 import { iclDocumentedB2bCsb4Mock } from '../fixtures/iclDocumentedB2bCsb4.fixture'
 import {
   assertApprovedIclApiBase,
@@ -97,6 +98,7 @@ const knownPayloadFields = buildIclKnownPayloadFields({
   },
 })
 assert.equal(knownPayloadFields.CSBType, 'CSB4')
+assert.equal(knownPayloadFields.ManifestGstDetails.Format, 'CSB4')
 assert.equal(knownPayloadFields.CompanyCode, '')
 assert.equal(knownPayloadFields.ExportReason, 'SALE')
 assert.equal(knownPayloadFields.IsCommercial, 1)
@@ -121,6 +123,13 @@ assert.equal(knownPayloadFields.fedexSpecial.chkDryIce, '0')
 assert.equal(knownPayloadFields.fedexSpecial.chkAlcohol, '0')
 assert.equal(knownPayloadFields.fedexSpecial.bsobroker.chkBSOBroker, '0')
 assert.equal(knownPayloadFields.upsSpecial.chkInsuCvrg, '0')
+assert.equal(iclWeightKgFromStoredGrams(500), 0.5)
+assert.equal(iclWeightKgFromStoredGrams(20), 0.02)
+assert.equal(iclWeightKgFromStoredGrams(1000), 1)
+assert.equal(iclWeightKgFromStoredGrams(0), 0)
+assert.equal(internationalWeightKg(20, 'g'), 0.02)
+assert.equal(internationalWeightKg(500, 'g'), 0.5)
+assert.equal(internationalWeightKg(20, 'kg'), 20)
 assert.equal('ExportReason' in knownPayloadFields, true)
 for (const businessType of ['C2C', 'B2C', 'B2B'] as const) {
   assert.equal(validateIclBusinessFields({
@@ -135,11 +144,46 @@ for (const businessType of ['C2C', 'B2C', 'B2B'] as const) {
 assert.equal(validateIclDocumentedMockFixture(iclDocumentedB2bCsb4Mock), undefined)
 assert.equal(Object.keys(iclDocumentedB2bCsb4Mock).length, ICL_DOCUMENTED_REQUEST_FIELDS.length)
 assert.deepEqual(Object.keys(iclDocumentedB2bCsb4Mock), [...ICL_DOCUMENTED_REQUEST_FIELDS])
-expectError(() => validateIclAwbPayload(iclDocumentedB2bCsb4Mock), 'must remain separate')
+expectError(() => validateIclAwbPayload(iclDocumentedB2bCsb4Mock), 'Selfinvoice=1 remains blocked')
 expectError(() => validateIclDocumentedMockFixture({
   ...iclDocumentedB2bCsb4Mock,
   Buisness_Type: 'B2C',
 }), 'only the B2B/CSB4 mock combination')
+
+// Local validator-only data: deliberately synthetic placeholders, never sent
+// to ICL and not derived from the document's sample shipment or KYC file.
+const kycValidationPayload: Record<string, any> = Object.fromEntries(
+  ICL_DOCUMENTED_REQUEST_FIELDS.map((field) => [field, '']),
+)
+Object.assign(kycValidationPayload, {
+  CustomerRefNo: 'TEST_ONLY_REFERENCE', OriginName: 'TEST_ONLY_ORIGIN', DestinationName: 'TEST_ONLY_DESTINATION',
+  ShipperName: 'TEST_ONLY_SHIPPER', ShipperAdd1: 'TEST_ONLY_ADDRESS', ShipperCity: 'TEST_ONLY_CITY',
+  ShipperState: 'TEST_ONLY_STATE', ShipperPin: 'TEST_ONLY_PIN', DocumentType: 'TEST_ONLY_ID_TYPE',
+  DocumentNumber: 'TEST_ONLY_ID_NUMBER', ConsigneeName: 'TEST_ONLY_CONSIGNEE', ConsigneeAdd1: 'TEST_ONLY_ADDRESS',
+  ConsigneeCity: 'TEST_ONLY_CITY', ConsigneeState: 'TEST_ONLY_STATE', ConsigneePin: 'TEST_ONLY_PIN',
+  VendorName: 'FDX', ServiceName: 'TEST_ONLY_SERVICE', ProductCode: 'SPX', Pieces: '1', Weight: '1',
+  Content: 'TEST_ONLY_CONTENT', Currency: 'INR', ShipmentValue: '1', IsCommercial: 0, Selfinvoice: 0,
+  Buisness_Type: 'TEST_ONLY_BUSINESS_TYPE', CSBType: 'TEST_ONLY_CSB_TYPE',
+  ExportReason: 'TEST_ONLY_EXPORT_REASON',
+  KYCDocumentType: 'TEST_ONLY_KYC_TYPE',
+  KYCImage: Buffer.from('TEST_ONLY_DOCUMENT_BYTES').toString('base64'),
+  ImageType: 'TEST_ONLY_IMAGE_TYPE',
+  Dimensions: [{ ActualWeight: '1', Vol_WeightL: '1', Vol_WeightW: '1', Vol_WeightH: '1' }],
+  additionalInfo: {}, Buyerdetails: {}, ManifestGstDetails: {}, fedexSpecial: {}, upsSpecial: {},
+})
+assert.equal(validateIclAwbPayload(kycValidationPayload), undefined)
+for (const field of ['KYCDocumentType', 'KYCImage', 'ImageType']) {
+  const missingKycPayload = { ...kycValidationPayload, [field]: '' }
+  expectError(() => validateIclAwbPayload(missingKycPayload), field)
+}
+expectError(() => validateIclAwbPayload({
+  ...kycValidationPayload,
+  Selfinvoice: 1,
+}), 'Selfinvoice=1 remains blocked')
+expectError(() => validateIclAwbPayload({
+  ...kycValidationPayload,
+  KYCImage: 'not-base64!'
+}), 'base64 data')
 
 assert.equal(getIclEnvironmentConfig('production').provider, 'icl')
 assert.equal(getIclEnvironmentConfig('uat').provider, 'icl_uat')
@@ -180,4 +224,54 @@ assert.equal(parseIclBookingResponse({
 assert.equal(assertApprovedIclApiBase('production', 'https://cloud.iclinternational.in/'), 'https://cloud.iclinternational.in')
 assert.equal(assertApprovedIclApiBase('uat', 'https://uatcloud.iclinternational.in'), 'https://uatcloud.iclinternational.in')
 expectError(() => assertApprovedIclApiBase('uat', 'https://cloud.iclinternational.in'), 'approved ICL uat API URL')
-console.log('ICL contract and dashboard mapping checks passed (mock-only; no provider calls made).')
+
+const runMockedKycStorageChecks = async () => {
+  // Synthetic PDF bytes and an in-memory storage stub; this exercises the
+  // runtime KYC mapper without reading a seller object or calling ICL.
+  const syntheticDocument = Buffer.from('%PDF-1.4\nTEST_ONLY_DOCUMENT_BYTES\n%%EOF')
+  const expectedKycBase64 = syntheticDocument.toString('base64')
+  const storageReads: Array<{ key: string; sellerId: string }> = []
+  const readDocument = async (key: string, sellerId: string) => {
+    storageReads.push({ key, sellerId })
+    return syntheticDocument
+  }
+  const kycFields = await buildIclKycPayloadFields({
+    documentType: 'K',
+    objectKey: 'shipbees/kyc/TEST_ONLY_SELLER/TEST_ONLY_FILE.pdf',
+    sellerId: 'TEST_ONLY_SELLER',
+    expectedContentType: 'application/pdf',
+    expectedSize: syntheticDocument.length,
+  }, readDocument)
+  assert.deepEqual(kycFields, {
+    KYCDocumentType: 'PERFORMA Invoice',
+    KYCImage: expectedKycBase64,
+    ImageType: 'PDF',
+  })
+  assert.deepEqual(storageReads, [{
+    key: 'shipbees/kyc/TEST_ONLY_SELLER/TEST_ONLY_FILE.pdf',
+    sellerId: 'TEST_ONLY_SELLER',
+  }])
+  assert.equal(validateIclAwbPayload({ ...kycValidationPayload, ...kycFields }), undefined)
+  await assert.rejects(() => buildIclKycPayloadFields({
+    documentType: 'K', objectKey: 'TEST_ONLY_KEY', sellerId: 'TEST_ONLY_SELLER',
+    expectedContentType: 'image/jpeg', expectedSize: syntheticDocument.length,
+  }, readDocument), /format does not match/)
+  await assert.rejects(() => buildIclKycPayloadFields({
+    documentType: 'K', objectKey: 'TEST_ONLY_KEY', sellerId: 'TEST_ONLY_SELLER',
+    expectedContentType: 'application/pdf', expectedSize: syntheticDocument.length + 1,
+  }, readDocument), /size does not match/)
+  const readsBeforeInvalidType = storageReads.length
+  await assert.rejects(() => buildIclKycPayloadFields({
+    documentType: 'NOT_A_DASHBOARD_TYPE', objectKey: 'TEST_ONLY_KEY', sellerId: 'TEST_ONLY_SELLER',
+    expectedContentType: 'application/pdf', expectedSize: syntheticDocument.length,
+  }, readDocument), /document type/)
+  assert.equal(storageReads.length, readsBeforeInvalidType, 'invalid document types must not read storage')
+
+  console.log('ICL contract and mocked KYC payload checks passed (synthetic data; no provider calls made).')
+}
+
+void runMockedKycStorageChecks().catch((error) => {
+  console.error('ICL mocked KYC payload checks failed.')
+  console.error(error instanceof Error ? error.message : 'Unknown local test failure')
+  process.exitCode = 1
+})

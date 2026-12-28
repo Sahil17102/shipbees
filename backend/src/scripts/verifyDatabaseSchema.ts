@@ -1,4 +1,5 @@
 import { Client } from 'pg'
+import { getPostgresConnectionConfig } from '../config/postgresTls'
 
 const databaseUrl = String(process.env.DATABASE_URL || '').trim()
 
@@ -6,17 +7,7 @@ if (!databaseUrl) {
   throw new Error('DATABASE_URL is required for schema verification')
 }
 
-const databaseHost = new URL(databaseUrl).hostname
-const isLocalDatabase = /^(?:127\.0\.0\.1|localhost)$/i.test(databaseHost)
-const isRenderInternalDatabase = /^dpg-[a-z0-9-]+$/i.test(databaseHost)
-
-const client = new Client({
-  connectionString: databaseUrl,
-  ssl:
-    process.env.NODE_ENV === 'production' && !isLocalDatabase && !isRenderInternalDatabase
-      ? { rejectUnauthorized: false }
-      : false,
-})
+const client = new Client(getPostgresConnectionConfig(databaseUrl))
 
 const verifySchema = async () => {
   await client.connect()

@@ -1,7 +1,7 @@
 import { DeleteObjectCommand, GetObjectCommand, HeadObjectCommand, PutObjectCommand } from '@aws-sdk/client-s3'
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner'
 import axios from 'axios'
-import { r2 } from '../../config/r2Client'
+import { getLegacyR2BucketName, getR2ClientForBucket, getShipBeesR2BucketName, r2 } from '../../config/r2Client'
 import {
   buildR2PublicUrl,
   extractR2KeyFromUrl,
@@ -275,9 +275,10 @@ export const normalizeR2ObjectKey = (value: string, bucket = getBucketName()): s
 
 const extractKeyFromUrl = (url: string, bucket: string): string | null => {
   try {
-    const sharedExtractorKey = extractR2KeyFromUrl(url, bucket)
-    if (sharedExtractorKey && isR2ObjectKeyOwnedByProject(sharedExtractorKey)) {
-      return sharedExtractorKey
+    const buckets = Array.from(new Set([bucket, getLegacyR2BucketName(), getShipBeesR2BucketName()].filter(Boolean)))
+    for (const candidateBucket of buckets) {
+      const sharedExtractorKey = extractR2KeyFromUrl(url, candidateBucket)
+      if (sharedExtractorKey && isR2ObjectKeyOwnedByProject(sharedExtractorKey)) return sharedExtractorKey
     }
 
     // Check if it's an R2 URL that contains our bucket
@@ -321,7 +322,15 @@ export const deleteStoredObjects = async (references: Array<string | null | unde
         .map((reference) => String(reference || '').trim())
         .filter(Boolean)
         .map((reference) => {
-          if (/^https?:\/\//i.test(reference)) return extractKeyFromUrl(reference, bucket)
+          if (/^https?:\/\//i.test(reference)) {
+            try {
+              const pathParts = new URL(reference).pathname.split('/').filter(Boolean)
+              if (getLegacyR2BucketName() && pathParts.includes(getLegacyR2BucketName()) && getLegacyR2BucketName() !== bucket) return null
+            } catch {
+              return null
+            }
+            return extractKeyFromUrl(reference, bucket)
+          }
           return reference.includes('/') &&
             !reference.includes('..') &&
             isR2ObjectKeyOwnedByProject(reference)
@@ -335,7 +344,7 @@ export const deleteStoredObjects = async (references: Array<string | null | unde
   if (!keys.length) return { deleted: 0, skipped: references.filter(Boolean).length }
 
   const results = await Promise.allSettled(
-    keys.map((key) => r2.send(new DeleteObjectCommand({ Bucket: bucket, Key: key }))),
+      keys.map((key) => getR2ClientForBucket(bucket).send(new DeleteObjectCommand({ Bucket: bucket, Key: key }))),
   )
   const failures = results
     .map((result, index) => ({ result, key: keys[index] }))
@@ -368,7 +377,7 @@ const isMissingObjectError = (error: any) =>
 
 const ensureObjectExists = async (bucket: string, key: string) => {
   try {
-    await r2.send(
+    await getR2ClientForBucket(bucket).send(
       new HeadObjectCommand({
         Bucket: bucket,
         Key: key,
@@ -411,8 +420,16 @@ const buildPresignedDownloadUrl = async (
   const responseContentType = options?.contentType
 
   let storageKey = value
+  let explicitBucket: string | null = null
 
   if (/^https?:\/\//i.test(value)) {
+    try {
+      const pathParts = new URL(value).pathname.split('/').filter(Boolean)
+      const knownBuckets = new Set([bucket, getLegacyR2BucketName(), getShipBeesR2BucketName()].filter(Boolean))
+      explicitBucket = pathParts.find((part) => knownBuckets.has(part)) || null
+    } catch {
+      return value
+    }
     const extractedKey = extractKeyFromUrl(value, bucket)
     if (!extractedKey) {
       console.warn(`⚠️ Could not extract S3 key from URL, returning as-is: ${value}`)
@@ -428,28 +445,33 @@ const buildPresignedDownloadUrl = async (
     return null
   }
 
-  if (options?.checkExists) {
-    const exists = await ensureObjectExists(bucket, storageKey)
-    if (!exists) {
-      return null
+  const bucketCandidates = explicitBucket
+    ? [explicitBucket]
+    : Array.from(new Set([bucket, getLegacyR2BucketName()].filter(Boolean)))
+  let resolvedBucket: string | null = null
+  for (const candidateBucket of bucketCandidates) {
+    if (await ensureObjectExists(candidateBucket, storageKey)) {
+      resolvedBucket = candidateBucket
+      break
     }
   }
+  if (!resolvedBucket) return null
 
-  const cacheKey = presignCacheKey(bucket, storageKey, options)
+  const cacheKey = presignCacheKey(resolvedBucket, storageKey, options)
   const cached = presignDownloadCache.get(cacheKey)
   if (cached && cached.expiresAt - PRESIGN_CACHE_SAFETY_BUFFER_MS > now) {
     return cached.url
   }
 
-  console.log(`🔄 Presigning download URL for key: ${storageKey} in bucket: ${bucket}`)
+  console.log(`🔄 Presigning download URL for key: ${storageKey} in bucket: ${resolvedBucket}`)
   const command = new GetObjectCommand({
-    Bucket: bucket,
+    Bucket: resolvedBucket,
     Key: storageKey,
     ResponseContentDisposition: responseContentDisposition,
     ResponseContentType: responseContentType,
   })
   const expiresInSeconds = Math.max(60, Math.min(PRESIGN_DOWNLOAD_EXPIRES_IN_SECONDS, Math.floor(Number(options?.expiresInSeconds || PRESIGN_DOWNLOAD_EXPIRES_IN_SECONDS))))
-  const signedUrl = await getSignedUrl(r2, command, { expiresIn: expiresInSeconds })
+  const signedUrl = await getSignedUrl(getR2ClientForBucket(resolvedBucket), command, { expiresIn: expiresInSeconds })
   console.log(`✅ Presigned URL generated successfully for key: ${storageKey}`)
   presignDownloadCache.set(cacheKey, {
     url: signedUrl,

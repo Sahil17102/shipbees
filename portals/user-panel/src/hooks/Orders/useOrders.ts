@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   bookExistingB2COrderCourier,
+  downloadTransientIclLabel,
   createB2BShipment,
   createShipment,
   fetchAllOrders,
@@ -80,8 +81,26 @@ export const useBookExistingB2COrderCourier = (onClose?: () => void) => {
       toast.open({ message, severity: 'error' })
       console.error('Failed to book courier:', error.response?.data || error.message)
     },
-    onSuccess: () => {
-      toast.open({ message: 'Courier selected and shipment booked', severity: 'success' })
+    onSuccess: async (result, variables) => {
+      const shipment = result?.shipment as any
+      if (shipment?.transientIclLabelAvailable === true) {
+        try {
+          await downloadTransientIclLabel(String(result?.order?.id || variables.orderId))
+          toast.open({ message: 'Shipment booked. The temporary ICL label download has started.', severity: 'success' })
+        } catch {
+          toast.open({
+            message: 'Shipment booked successfully. The temporary label could not be downloaded; recover it in the ICL dashboard using Vendor AWB Print.',
+            severity: 'warning',
+          })
+        }
+      } else if (shipment?.labelRecoveryFallback) {
+        toast.open({
+          message: 'Shipment booked successfully. Retrieve the label in the ICL dashboard using Vendor AWB Print.',
+          severity: 'warning',
+        })
+      } else {
+        toast.open({ message: 'Courier selected and shipment booked', severity: 'success' })
+      }
       queryClient.invalidateQueries({ queryKey: ['b2cOrdersByUser'] })
       queryClient.invalidateQueries({ queryKey: ['orders'] })
       if (onClose) onClose()

@@ -2,8 +2,12 @@ import { Request, Response } from "express";
 import {
   presignDownload,
   presignUpload,
+  normalizeR2ObjectKey,
   uploadBufferToR2,
 } from "../models/services/upload.service";
+import { isR2BucketPrivateVerified } from "../config/r2Client";
+import { isR2KycObjectKeyOwnedBySeller } from "../config/r2Storage";
+import { getBucketName } from "../utils/functions";
 import fileType from "file-type";
 import path from "path";
 
@@ -286,9 +290,9 @@ export const createAuthenticatedInternationalKycUpload = async (
   const uploadId = String(req.body?.uploadId || "").trim();
   const userId = String(req.user?.sub || "").trim();
 
-  if (process.env.R2_BUCKET_PRIVATE_VERIFIED !== "true") {
+  if (!isR2BucketPrivateVerified(getBucketName())) {
     return res.status(503).set("Cache-Control", "no-store").json({
-      message: "International KYC upload is paused until the bucket owner verifies that the existing R2 bucket is private.",
+      message: "International KYC upload is paused until the selected R2 bucket is verified private.",
       retryable: false,
     });
   }
@@ -344,6 +348,16 @@ export const getPresignedDownloadUrl = async (
       return res
         .status(400)
         .json({ message: "'keys' must be a string or string[]" });
+    }
+
+    const sellerId = String((req as any).user?.sub || "").trim();
+    if (!sellerId) return res.status(401).json({ message: "Authentication is required." });
+    const requestedKeys = Array.isArray(keys) ? keys : [keys];
+    for (const requested of requestedKeys) {
+      const normalized = normalizeR2ObjectKey(String(requested || ""));
+      if (normalized && !isR2KycObjectKeyOwnedBySeller(normalized, sellerId)) {
+        return res.status(403).json({ message: "You cannot access another seller's KYC document." });
+      }
     }
 
     // Generate signed URL(s)

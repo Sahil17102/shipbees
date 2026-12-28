@@ -17,6 +17,16 @@ export const isR2ObjectKeyOwnedByProject = (key: string) => {
   return cleanKey === prefix || cleanKey.startsWith(`${prefix}/`)
 }
 
+export const isR2KycObjectKeyOwnedBySeller = (key: string, sellerId: string) => {
+  const cleanKey = cleanPathPart(key)
+  const cleanSellerId = String(sellerId || '').trim()
+  const prefix = getR2ObjectPrefix()
+  const kycPrefix = `${prefix ? `${prefix}/` : ''}kyc/`
+  if (!cleanKey.startsWith(kycPrefix)) return true
+  const ownerId = cleanKey.slice(kycPrefix.length).split('/')[0]
+  return Boolean(cleanSellerId && ownerId && ownerId === cleanSellerId)
+}
+
 export const assertR2ObjectKeyOwnedByProject = (key: string) => {
   if (!isR2ObjectKeyOwnedByProject(key)) {
     throw new Error('R2 object key is outside the configured project prefix')
@@ -36,7 +46,10 @@ export const withR2ObjectPrefix = (key: string) => {
 }
 
 export const getR2EndpointConfig = (bucket?: string) => {
-  const rawEndpoint = String(process.env.R2_ENDPOINT || '').trim().replace(/\/+$/, '')
+  const endpointForBucket = bucket && bucket === String(process.env.SHIPBEES_R2_BUCKET || '').trim()
+    ? process.env.SHIPBEES_R2_ENDPOINT
+    : process.env.R2_ENDPOINT
+  const rawEndpoint = String(endpointForBucket || '').trim().replace(/\/+$/, '')
 
   if (!rawEndpoint) {
     return {

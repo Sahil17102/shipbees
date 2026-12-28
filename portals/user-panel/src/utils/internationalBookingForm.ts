@@ -28,6 +28,10 @@ export type InternationalFormValues = Record<string, unknown>
 const text = (value: unknown) => String(value ?? '').trim()
 const optionalText = (value: unknown) => text(value) || ''
 
+/** International order form state and B2C order storage both use grams. */
+export const internationalStoredGramsToKgInput = (grams: unknown) => Number(grams || 0) / 1000
+export const internationalKgInputToStoredGrams = (kilograms: unknown) => Number(kilograms || 0) * 1000
+
 /** Stable seller-to-backend shape. It carries selected facts without inferring ICL enums. */
 export const serializeInternationalFormDetails = (values: InternationalFormValues) => ({
   selfInvoice: values.internationalSelfInvoice === true,
@@ -149,6 +153,12 @@ export const validateInternationalBookingForm = (values: InternationalFormValues
   }
   if (values.internationalKycDocumentType && !values.internationalKycObjectKey) {
     errors.push({ field: 'internationalKycObjectKey', message: 'Upload the selected KYC document' })
+  }
+  if (!text(values.internationalKycDocumentType)) {
+    errors.push({ field: 'internationalKycDocumentType', message: 'Select the actual KYC document type' })
+  }
+  if (!text(values.internationalKycObjectKey)) {
+    errors.push({ field: 'internationalKycObjectKey', message: 'Upload the actual KYC document' })
   }
   if (!Number(values.weight) || Number(values.weight) <= 0) errors.push({ field: 'weight', message: 'Enter the actual package weight' })
   for (const field of ['length', 'breadth', 'height']) {

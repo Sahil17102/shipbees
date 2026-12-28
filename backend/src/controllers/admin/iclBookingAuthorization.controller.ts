@@ -1,5 +1,5 @@
 import { Response } from 'express'
-import { createIclBookingAuthorization, listIclBookingReviewItems, secondApproveIclBookingAuthorization } from '../../models/services/iclBookingAuthorization.service'
+import { createIclBookingAuthorization, listIclBookingReviewItems } from '../../models/services/iclBookingAuthorization.service'
 
 const sendError = (res: Response, error: any) => res.status(Number(error?.statusCode || error?.status || 500)).json({ success: false, message: error?.message || 'ICL booking authorization failed' })
 
@@ -17,18 +17,10 @@ export const createIclBookingAuthorizationController = async (req: any, res: Res
       adminId,
       customerReference: String(req.body?.customerReference || '').trim(),
       chargeCap: Number(req.body?.chargeCap),
+      mappingConfirmed: req.body?.mappingConfirmed === true,
+      confirmedChargeCap: Number(req.body?.confirmedChargeCap),
       expiresInMinutes: Number(req.body?.expiresInMinutes || 10),
     })
     return res.status(201).json({ success: true, data })
-  } catch (error) { return sendError(res, error) }
-}
-
-export const secondApproveIclBookingAuthorizationController = async (req: any, res: Response) => {
-  try {
-    const data = await secondApproveIclBookingAuthorization(
-      String(req.params?.id || ''), String(req.user?.sub || ''), req.body?.mappingConfirmed === true,
-      Number(req.body?.confirmedChargeCap),
-    )
-    return res.json({ success: true, data })
   } catch (error) { return sendError(res, error) }
 }

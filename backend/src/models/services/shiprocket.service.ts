@@ -50,12 +50,15 @@ import { assertEditableInternationalDraft, resolveInternationalDraftClassificati
 import { buildDelhiveryLtlShipmentDetailsPayload } from '../../utils/delhiveryLtlPayload'
 import { parseDelhiveryTrackingTimestamp } from '../../utils/delhiveryTrackingTime'
 import { getBucketName } from '../../utils/functions'
+import { downloadR2ObjectAsBuffer, isR2BucketPrivateVerified } from '../../config/r2Client'
 import { getR2ObjectPrefix } from '../../config/r2Storage'
 import { normalizeShipmentDateInput, parseShipmentDate } from '../../utils/shipmentDate'
-import { buildIclKnownPayloadFields, splitIclAddress, validateIclAwbPayload } from '../../utils/iclPayload'
+import { buildIclKycPayloadFields, buildIclKnownPayloadFields, iclWeightKgFromStoredGrams, splitIclAddress, validateIclAwbPayload } from '../../utils/iclPayload'
 import { parseIclBookingResponse } from '../../utils/iclContract'
 import { decodeIclLabelPdf } from '../../utils/iclLabel'
 import { makeIclProviderSummary } from '../../utils/iclBookingSafety'
+import { iclTransientLabelCache } from './iclTransientLabel.service'
+import { isIclTransientLabelDeliveryEnabled } from '../../utils/iclTransientBookingPrototype'
 import { getIclVendorCodeForCourier, getIclVendorDisplayName } from '../../utils/iclVendor'
 import {
   ICL_DASHBOARD_CONSIGNEE_DOCUMENTS,
@@ -3075,6 +3078,7 @@ interface NimbusServiceabilityParams {
   order_amount?: number
   orderAmount?: number
   weight?: number
+  weight_unit?: 'g' | 'kg'
   length?: number
   shipment_type?: 'b2b' | 'b2c'
   breadth?: number
@@ -3534,9 +3538,12 @@ const convertKgToGrams = (value: unknown) => {
   return Math.round(numericValue * 1000)
 }
 
-const normalizeServiceabilityWeightToGrams = (value: unknown) => {
+const normalizeServiceabilityWeightToGrams = (value: unknown, unit?: unknown) => {
   const numericValue = Number(value ?? 0)
   if (!Number.isFinite(numericValue) || numericValue <= 0) return 0
+  const normalizedUnit = String(unit ?? '').trim().toLowerCase()
+  if (normalizedUnit === 'g' || normalizedUnit === 'gram' || normalizedUnit === 'grams') return Math.round(numericValue)
+  if (normalizedUnit === 'kg' || normalizedUnit === 'kilogram' || normalizedUnit === 'kilograms') return Math.round(numericValue * 1000)
   return numericValue > 50 ? Math.round(numericValue) : Math.round(numericValue * 1000)
 }
 
@@ -5407,7 +5414,7 @@ export const fetchAvailableCouriersWithRates = async (
     // Delhivery-only mode: no non-Delhivery live serviceability checks.
 
     // 🔹 Calculate chargeable weight if dimensions are provided
-    const serviceabilityWeightG = normalizeServiceabilityWeightToGrams(params.weight)
+    const serviceabilityWeightG = normalizeServiceabilityWeightToGrams(params.weight, params.weight_unit)
     let chargeableWeight: number | null = null
     if (
       params.length &&
@@ -6092,7 +6099,7 @@ export const fetchAvailableCouriersWithRatesB2B = async (
       .trim()
       .toLowerCase()
     const normalizedFreightMode = requestedFreightMode === 'fop' ? 'fop' : 'fod'
-    const serviceabilityWeightG = normalizeServiceabilityWeightToGrams(params.weight)
+    const serviceabilityWeightG = normalizeServiceabilityWeightToGrams(params.weight, params.weight_unit)
     const serviceabilityWeightKg =
       serviceabilityWeightG > 0 ? Number((serviceabilityWeightG / 1000).toFixed(3)) : 0
 
@@ -6697,8 +6704,8 @@ const validateInternationalDraftKycReference = (params: ShipmentParams, userId: 
   if (!details || typeof details !== 'object') return
   const key = String(details.kycObjectKey || '').trim()
   if (!key) return
-  if (process.env.R2_BUCKET_PRIVATE_VERIFIED !== 'true') {
-    throw new HttpError(503, 'International KYC references are disabled until the bucket owner verifies the existing R2 bucket is private.')
+  if (!isR2BucketPrivateVerified(getBucketName())) {
+    throw new HttpError(503, 'International KYC references are disabled until the selected R2 bucket is verified private.')
   }
   const projectPrefix = getR2ObjectPrefix()
   const prefix = `${projectPrefix ? `${projectPrefix}/` : ''}kyc/${String(userId).trim()}/`
@@ -8575,6 +8582,8 @@ export const createB2CShipmentService = async (
   let claimedIclAuthorizationId: string | null = null
   let iclProviderSummary: Record<string, unknown> | undefined
   let iclProviderLabelBuffer: Buffer | null = null
+  let iclTransientLabelAvailable = false
+  let iclPayloadForCleanup: Record<string, any> | null = null
   let iclProviderSucceeded = false
   let iclAuthorizationFinalized = false
   let shipmentMeta: {
@@ -9770,7 +9779,7 @@ export const createB2CShipmentService = async (
         (sum, item) => sum + Number(item.price || 0) * Number(item.qty ?? item.quantity ?? 1),
         0,
       ))
-      const weightKg = normalizeServiceabilityWeightToGrams(params.package_weight ?? params.weight ?? 0) / 1000
+      const weightKg = iclWeightKgFromStoredGrams(params.package_weight ?? params.weight ?? 0)
       const dimensions = [params.package_length ?? params.length, params.package_breadth ?? params.breadth, params.package_height ?? params.height]
         .map(Number)
       const formDetails = params.international_form_details || {}
@@ -9899,9 +9908,29 @@ export const createB2CShipmentService = async (
       } catch (error: any) {
         throw new HttpError(400, String(error?.message || 'Invalid ICL international booking fields.'))
       }
-      // Shipper/consignee identity, KYC uploads and invoice documents are
-      // distinct dashboard models. Do not manufacture a KYC upload from the
-      // generated invoice or send it through KYCDocumentType/KYCImage.
+      const kycObjectKey = String(params.international_form_details?.kycObjectKey || '').trim()
+      const kycDocumentType = String(params.international_form_details?.kycDocumentType || '').trim()
+      if (!kycObjectKey || !kycDocumentType) {
+        throw new HttpError(400, 'Select and upload the actual ICL KYC document before booking.')
+      }
+      let iclKycPayloadFields: ReturnType<typeof buildIclKycPayloadFields> extends Promise<infer T> ? T : never
+      try {
+        iclKycPayloadFields = await buildIclKycPayloadFields({
+          documentType: kycDocumentType,
+          objectKey: kycObjectKey,
+          sellerId: userId,
+          expectedContentType: String(params.international_form_details?.kycContentType || '').trim().toLowerCase(),
+          expectedSize: Number(params.international_form_details?.kycSize || 0),
+        }, async (objectKey, sellerId) => {
+          if (sellerId !== userId) throw new Error('The ICL KYC document belongs to a different seller.')
+          return downloadR2ObjectAsBuffer(getBucketName(), objectKey)
+        })
+      } catch (error: any) {
+        throw new HttpError(400, String(error?.message || 'The uploaded ICL KYC document could not be validated.'))
+      }
+
+      // KYC bytes are read only after the private-bucket and exact seller
+      // prefix checks above; only the documented base64 payload is returned.
       const shipperAddress = splitIclAddress(
         params.pickup?.address,
         params.pickup?.address_2,
@@ -9961,6 +9990,7 @@ export const createB2CShipmentService = async (
         InvoiceNo: invoiceNumber,
         InvoiceDate: invoiceDate,
         Buisness_Type: iclBusinessType,
+        ...iclKycPayloadFields,
         ...buildIclKnownPayloadFields({
           csbType: requestedCsbType,
           destinationCode,
@@ -9986,7 +10016,9 @@ export const createB2CShipmentService = async (
           Vol_WeightH: String(dimensions[2]),
         }],
       }
+      iclPayloadForCleanup = iclPayload
       const iclService = new IclInternationalService()
+      const useTransientIclLabelDelivery = isIclTransientLabelDeliveryEnabled()
       if (!options.existingOrderId || !options.iclBookingAuthorizationId) {
         throw new HttpError(403, 'Direct ICL booking requires an approved, order-specific, single-use authorization.')
       }
@@ -10029,6 +10061,11 @@ export const createB2CShipmentService = async (
           outcome === 'uncertain'
             ? 'ICL booking outcome is uncertain. Funds remain reserved and this authorization cannot be retried. Contact ShipBees support for reconciliation.'
             : `ICL rejected the booking: ${String(summary?.rejectionReason || 'provider rejection')}`)
+      } finally {
+        // The KYC document is sent only in the provider request and is not
+        // retained in the service object after the request completes.
+        iclPayload.KYCImage = ''
+        iclPayloadForCleanup = null
       }
       const iclResponse = shipmentData?.Response || {}
       const iclAwb = String(iclResponse?.AWBNo || '').trim()
@@ -10043,25 +10080,40 @@ export const createB2CShipmentService = async (
           // Ignore invalid label bytes without logging or retaining the provider document.
         }
       }
+      if (useTransientIclLabelDelivery) {
+        // Never place the provider's encoded PDF in order/provider metadata.
+        // The decoded bytes remain in memory until AWB persistence below.
+        shipmentData = {
+          Response: {
+            ResponseCode: iclResponse.ResponseCode,
+            Status: iclResponse.Status,
+            ErrorCode: iclResponse.ErrorCode,
+            AWBNo: iclResponse.AWBNo,
+            RefNo: iclResponse.RefNo,
+          },
+        }
+      }
       let storedIclLabelKey: string | undefined
       if (iclProviderLabelBuffer && claimedIclAuthorizationId) {
-        try {
-          const uploaded = await uploadBufferToR2({
-            buffer: iclProviderLabelBuffer,
-            filename: `icl-${iclAwb}.pdf`,
-            contentType: 'application/pdf',
-            userId,
-            uploadId: `icl-${claimedIclAuthorizationId}-${iclAwb}`,
-            folderKey: 'labels',
-            cacheControl: 'private, no-store',
-          })
-          storedIclLabelKey = uploaded.key
-        } catch (labelError: any) {
-          // A label-store failure must not turn an accepted AWB into a retryable request.
-          console.error('[ICL] Provider accepted booking but secure label storage failed.')
-        } finally {
-          iclProviderLabelBuffer.fill(0)
-          iclProviderLabelBuffer = null
+        if (!useTransientIclLabelDelivery) {
+          try {
+            const uploaded = await uploadBufferToR2({
+              buffer: iclProviderLabelBuffer,
+              filename: `icl-${iclAwb}.pdf`,
+              contentType: 'application/pdf',
+              userId,
+              uploadId: `icl-${claimedIclAuthorizationId}-${iclAwb}`,
+              folderKey: 'labels',
+              cacheControl: 'private, no-store',
+            })
+            storedIclLabelKey = uploaded.key
+          } catch {
+            // A label-store failure must not turn an accepted AWB into a retryable request.
+            console.error('[ICL] Provider accepted booking but secure label storage failed.')
+          } finally {
+            iclProviderLabelBuffer.fill(0)
+            iclProviderLabelBuffer = null
+          }
         }
       } else {
         console.warn('[ICL] Provider accepted booking without a valid documented PDF label field.')
@@ -11069,6 +11121,42 @@ export const createB2CShipmentService = async (
       iclAuthorizationFinalized = true
     }
 
+    if (iclProviderLabelBuffer && shipmentMeta?.awb_number && result?.order?.id) {
+      try {
+        if (isIclTransientLabelDeliveryEnabled()) {
+          iclTransientLabelCache.put({
+            sellerId: userId,
+            orderId: String(result.order.id),
+            awb: String(shipmentMeta.awb_number),
+            bytes: iclProviderLabelBuffer,
+          })
+          iclTransientLabelAvailable = true
+        }
+      } catch {
+        // The booking and persisted AWB remain successful when optional
+        // process-memory label delivery cannot be prepared.
+        console.warn('[ICL] Temporary label delivery could not be prepared.')
+      } finally {
+        iclProviderLabelBuffer.fill(0)
+        iclProviderLabelBuffer = null
+      }
+    }
+
+    if (isIclTransientLabelDeliveryEnabled() && integrationType === 'icl' && result?.shipment) {
+      const response = (result.shipment as any)?.Response || {}
+      result.shipment = {
+        Response: {
+          ResponseCode: response.ResponseCode,
+          Status: response.Status,
+          ErrorCode: response.ErrorCode,
+          AWBNo: response.AWBNo,
+          RefNo: response.RefNo,
+        },
+        transientIclLabelAvailable: iclTransientLabelAvailable,
+        labelRecoveryFallback: 'ICL dashboard → Reports → Vendor AWB Print',
+      }
+    }
+
     if (
       process.env.DELHIVERY_AUTO_PICKUP_AFTER_BOOKING === 'true' &&
       integrationType === 'delhivery' &&
@@ -11257,6 +11345,14 @@ export const createB2CShipmentService = async (
     }
     return result
   } catch (error) {
+    if (iclPayloadForCleanup) {
+      iclPayloadForCleanup.KYCImage = ''
+      iclPayloadForCleanup = null
+    }
+    if (iclProviderLabelBuffer) {
+      iclProviderLabelBuffer.fill(0)
+      iclProviderLabelBuffer = null
+    }
     if (claimedIclAuthorizationId && !iclAuthorizationFinalized) {
       await settleIclBookingAuthorization(
         claimedIclAuthorizationId,
@@ -11642,7 +11738,7 @@ export const bookExistingB2COrderWithCourierService = async (
 
   if (isIclExistingOrder) {
     const approvedAuthorizationId = await findApprovedIclAuthorization(existingOrder.id, userId)
-    if (!approvedAuthorizationId) throw new HttpError(403, 'This ICL draft has no active two-admin booking authorization.')
+    if (!approvedAuthorizationId) throw new HttpError(403, 'This ICL draft has no active single-admin booking authorization.')
     shipmentParams.icl_booking_authorization_id = approvedAuthorizationId
   }
 

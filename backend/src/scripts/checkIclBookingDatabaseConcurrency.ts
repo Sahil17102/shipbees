@@ -13,10 +13,11 @@ assert.equal(process.env.NODE_ENV, 'test', 'database test must not load a produc
 const client = new Client({ connectionString: databaseUrl, ssl: false })
 const migrationPath = path.resolve(__dirname, '../../migrations/features/20261226_001_icl_single_booking_authorization.sql')
 const migrationSql = fs.readFileSync(migrationPath, 'utf8')
+const singleAdminMigrationPath = path.resolve(__dirname, '../../migrations/features/20261227_002_icl_single_admin_approval.sql')
+const singleAdminMigrationSql = fs.readFileSync(singleAdminMigrationPath, 'utf8')
 let backendPool: { end: () => Promise<void> } | undefined
 const userA = '00000000-0000-4000-8000-000000000001'
 const adminA = '00000000-0000-4000-8000-000000000002'
-const adminB = '00000000-0000-4000-8000-000000000003'
 const orderId = (n: number) => `10000000-0000-4000-8000-${String(n).padStart(12, '0')}`
 
 const createFixtureTables = async () => {
@@ -46,6 +47,7 @@ const createFixtureTables = async () => {
     );
   `)
   await client.query(migrationSql)
+  await client.query(singleAdminMigrationSql)
 }
 
 const seedOrder = async (id: string) => {
@@ -59,11 +61,16 @@ const seedOrder = async (id: string) => {
 }
 
 const authorize = async (id: string, reference: string, charge: number) => {
-  const { createIclBookingAuthorization, secondApproveIclBookingAuthorization, getIclAuthorizationOrder } = await import('../models/services/iclBookingAuthorization.service')
+  const { createIclBookingAuthorization, getIclAuthorizationOrder } = await import('../models/services/iclBookingAuthorization.service')
   const { pool } = await import('../models/client')
   backendPool = pool
-  const created = await createIclBookingAuthorization({ orderId: id, sellerId: userA, adminId: adminA, customerReference: reference, chargeCap: charge })
-  await secondApproveIclBookingAuthorization(created.id, adminB, true, charge)
+  const created = await createIclBookingAuthorization({ orderId: id, sellerId: userA, adminId: adminA, customerReference: reference, chargeCap: charge, mappingConfirmed: true, confirmedChargeCap: charge })
+  assert.equal(created.status, 'approved', 'one authorized admin should create the approved single-use authorization')
+  assert.equal(created.mappingConfirmed, true, 'single admin must confirm the mapping at approval')
+  const authorizationRow = await client.query('SELECT first_approver_id, second_approver_id, mapping_confirmed FROM shipbees_icl_booking_authorizations WHERE id=$1', [created.id])
+  assert.equal(authorizationRow.rows[0].first_approver_id, adminA)
+  assert.equal(authorizationRow.rows[0].second_approver_id, null, 'single-admin approval must not require or fabricate a second approver')
+  assert.equal(authorizationRow.rows[0].mapping_confirmed, true)
   const order = await getIclAuthorizationOrder(id, userA)
   assert.ok(order)
   return { authorizationId: created.id, order }
@@ -80,9 +87,21 @@ const run = async () => {
   const migrated = await client.query("SELECT to_regclass('public.shipbees_icl_booking_authorizations') AS table_name")
   assert.equal(migrated.rows[0].table_name, 'shipbees_icl_booking_authorizations', 'feature migration must create its table')
 
-  await client.query('INSERT INTO users (id) VALUES ($1),($2),($3)', [userA, adminA, adminB])
+  await client.query('INSERT INTO users (id) VALUES ($1),($2)', [userA, adminA])
   await client.query('INSERT INTO wallets (id,"userId",balance,currency) VALUES ($1,$2,10000.00,\'INR\')', ['20000000-0000-4000-8000-000000000001', userA])
   await seedOrder(orderId(1))
+
+  const { createIclBookingAuthorization } = await import('../models/services/iclBookingAuthorization.service')
+  await assert.rejects(
+    createIclBookingAuthorization({ orderId: orderId(1), sellerId: userA, adminId: adminA, customerReference: 'ICL-MAP-REQUIRED-001', chargeCap: 4000, mappingConfirmed: false, confirmedChargeCap: 4000 }),
+    /confirm the ICL mapping/,
+    'approval must fail when mapping confirmation is absent',
+  )
+  await assert.rejects(
+    createIclBookingAuthorization({ orderId: orderId(1), sellerId: userA, adminId: adminA, customerReference: 'ICL-CAP-MISMATCH-001', chargeCap: 4000, mappingConfirmed: true, confirmedChargeCap: 3999 }),
+    /exact INR charge cap/,
+    'approval must fail when the confirmed cap differs',
+  )
 
   const first = await authorize(orderId(1), 'ICL-CONCURRENCY-TEST-001', 4000)
   const { claimAndReserveIclBooking, settleIclBookingAuthorization } = await import('../models/services/iclBookingAuthorization.service')
@@ -124,6 +143,7 @@ const run = async () => {
   const rolledBack = await client.query("SELECT to_regclass('public.shipbees_icl_booking_authorizations') AS table_name")
   assert.equal(rolledBack.rows[0].table_name, null, 'isolated rollback must remove only the feature table')
   await client.query(migrationSql)
+  await client.query(singleAdminMigrationSql)
   const reapplied = await client.query("SELECT to_regclass('public.shipbees_icl_booking_authorizations') AS table_name")
   assert.equal(reapplied.rows[0].table_name, 'shipbees_icl_booking_authorizations', 'feature migration must apply cleanly after rollback')
   console.log('Isolated PostgreSQL ICL migration, rollback, concurrent claims, single wallet reservation, duplicate request rejection, idempotent settlement, rejection release, and uncertain hold checks passed.')

@@ -56,7 +56,7 @@ import {
   updateIclCredentialsController,
   updateIclUatCredentialsController,
 } from '../../controllers/admin/iclInternational.controller'
-import { createIclBookingAuthorizationController, listIclBookingReviewItemsController, secondApproveIclBookingAuthorizationController } from '../../controllers/admin/iclBookingAuthorization.controller'
+import { createIclBookingAuthorizationController, listIclBookingReviewItemsController } from '../../controllers/admin/iclBookingAuthorization.controller'
 import { isAdminMiddleware } from '../../middlewares/isAdmin'
 import { requireAuth } from '../../middlewares/requireAuth'
 import { upload } from '../../middlewares/upload'
@@ -91,7 +91,6 @@ router.post('/credentials/icl/test', requireAuth, isAdminMiddleware, testIclCred
 router.post('/credentials/icl/awb', requireAuth, isAdminMiddleware, createIclAwbController)
 router.get('/icl-booking-authorizations', requireAuth, isAdminMiddleware, listIclBookingReviewItemsController)
 router.post('/icl-booking-authorizations', requireAuth, isAdminMiddleware, createIclBookingAuthorizationController)
-router.post('/icl-booking-authorizations/:id/second-approve', requireAuth, isAdminMiddleware, secondApproveIclBookingAuthorizationController)
 router.put(
   '/credentials/delhivery',
   requireAuth,

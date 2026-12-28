@@ -31,15 +31,24 @@ The supplied authenticated diagnostic is reused as the current baseline:
   and API upstream is `127.0.0.1:4280`; the reported active release is
   `20261223-592bef7-r2`.
 
-The supplied path report still requires a final read-only check of filesystem
-symlink targets, actual PM2 `cwd`/script/port, and free disk space. A key-only
-SSH attempt from this workstation failed with `Permission denied
-(publickey,password)`; no remote command ran and no password was used.
-One focused read-only preflight for the still-missing active symlink/PM2/disk
-and production base-schema evidence is staged at
-`.tmp/manual-international-release-candidate/vps-readonly-preflight.js` and
-passed local Node syntax validation. It does not repeat the AWB duplicate or
-R2 connectivity checks.
+The user executed the final read-only preflight and focused live inspection
+through an authenticated VPS terminal. PM2 is online; listener 4280 and active
+backend, seller, admin, and landing paths are verified; Nginx configuration
+test passed; required migration base columns are present; UUID support is
+available; and the manual migration remains absent. Available disk is exactly
+4,839,981,056 bytes. The franchise directory is absent while Nginx has
+franchise references. The disk audit returned without directory-size output;
+no cleanup candidate is established and no cleanup is needed for the release.
+
+The repository's `scripts/build-production-frontends.sh` explicitly places the
+franchise panel's static build at the release root `franchise/`. The existing
+`franchise/` bundle matches `portals/franchise-panel/dist` file-for-file. A
+static-only archive is now staged for the new release and a rollback-compatible
+release. The exact Nginx document-root directive remains unconfirmed because
+the shared summary did not include the redacted file/line mapping. No Nginx
+configuration change is proposed. Deployment activation requires an explicit
+route-mapping gate and verifies the real 4280 listener after an approved
+restart.
 
 ## Existing evidence to reuse
 
@@ -234,11 +243,16 @@ evidence bundle for approval. No production change happens before approval.
 | Seller-specific label access, including cross-seller denial | Pending isolated workflow evidence |
 | Finance-role review and distinct-admin approval workflow | No finance role rows; one super-admin identity. Requires a second authorized admin identity and role-owner approval |
 | Current production manual migration ledger/file | Verified absent by the supplied diagnostic; current source checksum is recorded above |
-| Current production base-schema dependencies | Pending read-only check for `users.id`, `b2c_orders(id, awb_number)`, `b2b_orders(id, awb_number)`, `wallet_transactions.id`, and `gen_random_uuid()` |
+| Current production base-schema dependencies | Verified by the user-run final preflight: no required columns missing; UUID function available |
 | Backup recovery point | 2026-12-23 backup matches `shipbees_ulal` and restore evidence passed; take a fresh encrypted backup immediately before any approved migration |
-| Migration/rollback code behavior | Prior isolated checks passed; application rollback target is reported release `20261223-592bef7-r2`, pending final symlink verification |
+| Migration/rollback code behavior | Prior isolated checks passed; user-run final preflight confirms active release `20261223-592bef7-r2` |
 | Same-commit backend/admin/seller immutable release hashes | Built and checksummed from implementation commit `cb009fb` |
-| Actual filesystem symlink targets, PM2 script/cwd and disk capacity | Pending final read-only check on the authenticated VPS terminal |
-| Final decision | **NO-GO** until the R2 privacy/isolation, second-admin, current-schema, and live-path gates pass |
+| Actual active backend path and PM2 match | Verified by user-run final preflight; active release `20261223-592bef7-r2` |
+| Actual API listener and active backend/seller/admin/landing paths | Verified by user-run live inspection; API listener 4280; PM2 online |
+| Nginx franchise route mapping | Nginx syntax check passed and franchise references exist; exact document-root mapping to `/opt/apps/shipbees/current/franchise` remains pending confirmation |
+| Franchise static release artifact | Prepared from the existing bundle, matching `portals/franchise-panel/dist` file-for-file; included in candidate and compatibility rollback release scripts |
+| Release disk capacity | 4,839,981,056 bytes available; four archives require 52,383,844 bytes compressed and 84,167,317 bytes regular payload; staging including rollback bundle is 85,358,052 bytes with at least 1 GiB free reserved |
+| Disk cleanup | Not needed for release; prior read-only audit returned no directory-size listing; no cleanup candidate selected or file deleted |
+| Final decision | **NO-GO** until exact franchise route mapping, R2 privacy/isolation, and second-admin gates pass |
 | Automatic ICL booking | Blocked |
 | Deployment / production migration / permission changes | Not performed; awaiting all gates and explicit approval |

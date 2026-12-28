@@ -3,19 +3,26 @@ import dotenv from 'dotenv'
 import fs from 'fs'
 import path from 'path'
 import { Client } from 'pg'
+import { getPostgresConnectionConfig } from '../config/postgresTls'
 
 const backendRoot = path.resolve(__dirname, '../..')
 const migrationsDirectory = path.join(backendRoot, 'migrations', 'features')
 const environment = process.env.NODE_ENV || 'development'
 
 dotenv.config({ path: path.join(backendRoot, `.env.${environment}`) })
-dotenv.config({ path: path.join(backendRoot, '.env') })
 
 const migrationNameFromArgs = () => {
   const inline = process.argv.find((argument) => argument.startsWith('--only='))
   if (inline) return inline.slice('--only='.length)
 
   const index = process.argv.indexOf('--only')
+  return index >= 0 ? process.argv[index + 1] : undefined
+}
+
+const requiredDatabaseFromArgs = () => {
+  const inline = process.argv.find((argument) => argument.startsWith('--require-database='))
+  if (inline) return inline.slice('--require-database='.length)
+  const index = process.argv.indexOf('--require-database')
   return index >= 0 ? process.argv[index + 1] : undefined
 }
 
@@ -52,21 +59,31 @@ const run = async () => {
   const databaseUrl = process.env.DATABASE_URL
   if (!databaseUrl) {
     throw new Error(
-      `DATABASE_URL is required (checked backend/.env.${environment} and backend/.env)`,
+      `DATABASE_URL is required (checked backend/.env.${environment})`,
     )
   }
-  const isLocalDatabaseUrl =
-    /^postgres(?:ql)?:\/\/[^@]+@(?:127\.0\.0\.1|localhost)(?::\d+)?\//i.test(databaseUrl)
+  const postgresConnection = getPostgresConnectionConfig(databaseUrl, environment)
 
   const client = new Client({
-    connectionString: databaseUrl,
-    ssl: environment === 'production' && !isLocalDatabaseUrl ? { rejectUnauthorized: false } : false,
+    ...postgresConnection,
+    connectionTimeoutMillis: Number(process.env.PG_CONNECTION_TIMEOUT_MS || 10000),
+    application_name: process.env.PG_APP_NAME || `shipray-migrations-${environment}`,
   })
 
   await client.connect()
   let lockAcquired = false
 
   try {
+    const requiredDatabase = requiredDatabaseFromArgs()
+    if (requiredDatabase) {
+      const identity = await client.query<{ database: string }>(
+        'select current_database() as database',
+      )
+      if (identity.rows[0]?.database !== requiredDatabase) {
+        throw new Error(`Refusing migration: connected database is not ${requiredDatabase}`)
+      }
+    }
+
     await client.query(
       `select pg_advisory_lock(hashtext('shipray_feature_migrations'))`,
     )
