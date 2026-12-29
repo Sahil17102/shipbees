@@ -192,6 +192,7 @@ export default function B2COrderFormSteps({
 }) {
   const createShipmentMutation = useCreateShipment(onClose)
   const saveDraftMutation = useSaveB2COrderDraft(onClose)
+  const isInternationalDraft = shipmentScope === 'international'
   const navigate = useNavigate()
   const location = useLocation()
   const [currentStep, setCurrentStep] = useState(0)
@@ -1524,6 +1525,11 @@ export default function B2COrderFormSteps({
 
             {currentStep === 1 && (
               <FormSectionAccordion title="Courier Selection" icon={<FaTruck />} defaultExpanded compact>
+                {isInternationalDraft && !isEditingDraft && (
+                  <Alert severity="info" sx={{ mb: 2 }}>
+                    ICL shipments need an order-specific admin approval before booking. Save this as a draft first; after the admin reviews the shipment mapping and charge, book it from the saved order. This screen only shows a ShipBees rate estimate.
+                  </Alert>
+                )}
                 {errors.courierPartnerId && (
                   <Alert severity="error" sx={{ mb: 2 }}>
                     {errors.courierPartnerId.message as string}
@@ -1615,7 +1621,7 @@ export default function B2COrderFormSteps({
                     type="button" // ✅ prevent browser reload
                     variant="contained"
                     color="primary"
-                    onClick={isEditingDraft ? saveDraft : handleSubmit(onSubmit)} // Draft edits must not create a second order.
+                    onClick={isEditingDraft || isInternationalDraft ? saveDraft : handleSubmit(onSubmit)} // ICL booking must start from an approved saved draft.
                     loading={createShipmentMutation?.isPending}
                     disabled={saveDraftMutation.isPending}
                     size="small"
@@ -1625,7 +1631,7 @@ export default function B2COrderFormSteps({
                       background: ACCENT,
                     }}
                   >
-                    {isEditingDraft ? 'Save Changes' : 'Create & Book Order'}
+                    {isEditingDraft ? 'Save Changes' : isInternationalDraft ? 'Save Draft for Approval' : 'Create & Book Order'}
                   </Button>
                 )}
               </Stack>
