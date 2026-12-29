@@ -475,6 +475,14 @@ const OrdersTable = ({
         variant="link"
         colorScheme="blue"
         size="sm"
+        maxW="100%"
+        minW={0}
+        h="auto"
+        py={1}
+        justifyContent="flex-start"
+        textAlign="left"
+        whiteSpace="normal"
+        overflowWrap="anywhere"
         onClick={() => {
           if (row?.user_id) {
             history.push(`/admin/users-management/${row.user_id}/overview`)
@@ -492,7 +500,7 @@ const OrdersTable = ({
         {value || row?.merchantEmail || row?.merchantPhone || 'Unknown Merchant'}
       </Button>
     ),
-    awb_number: (value) => <CopyableAwb awb={value} />,
+    awb_number: (value) => <CopyableAwb awb={value} wrap />,
     buyer_name: (value, row) => (
       <div>
         <div style={{ fontWeight: '500' }}>{value}</div>

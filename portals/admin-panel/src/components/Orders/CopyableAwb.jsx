@@ -9,7 +9,7 @@ export const openAdminTrackingTab = (awb) => {
   window.open(`/admin/order-tracking?awb=${encodeURIComponent(normalized)}`, '_blank', 'noopener,noreferrer')
 }
 
-export default function CopyableAwb({ awb, showTrack = true }) {
+export default function CopyableAwb({ awb, showTrack = true, wrap = false }) {
   const toast = useToast()
   const normalized = normalizeAwb(awb)
 
@@ -26,7 +26,7 @@ export default function CopyableAwb({ awb, showTrack = true }) {
   }
 
   return (
-    <HStack spacing={1.5} align="center">
+    <HStack spacing={1.5} align="center" minW={0} maxW="100%" flexWrap={wrap ? 'wrap' : 'nowrap'}>
       <Button
         size="xs"
         variant="link"
