@@ -6,7 +6,7 @@ import {
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import api from 'services/axios'
 import { useMemo, useState } from 'react'
-const { formatIclApprovalWeight } = require('utils/iclBookingApprovalFormat.cjs')
+import { formatIclApprovalWeight } from 'utils/iclBookingApprovalFormat'
 
 const money = (value) => `₹${Number(value || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 const referenceFor = (order) => `SB-${order.sellerPublicId}-${String(order.orderNumber || '').replace(/[^A-Za-z0-9._-]/g, '').slice(0, 34)}`
