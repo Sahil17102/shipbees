@@ -696,7 +696,7 @@ export async function createUserWithWallet(data: Partial<IUser>, txn: any = db) 
       printer_type: 'thermal',
       char_limit: 30,
       max_items: 4,
-      powered_by: 'Shipray',
+      powered_by: 'ShipBees',
       order_info: {
         customerPhone: true,
         alternatePhone: false,

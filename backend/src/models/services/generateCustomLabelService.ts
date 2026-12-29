@@ -59,7 +59,7 @@ export const DEFAULT_LABEL_SETTINGS = {
   product_info: {
     productCost: true,
   },
-  powered_by: 'Shipray',
+  powered_by: 'ShipBees',
 }
 
 type RecordLike = Record<string, any>
@@ -114,6 +114,12 @@ type LabelPayload = {
 function normalizeText(value: unknown): string {
   if (value === undefined || value === null) return ''
   return String(value).replace(/\s+/g, ' ').trim()
+}
+
+function resolveLabelPoweredBy(value: unknown): string {
+  const name = normalizeText(value)
+  if (!name || /^shipray(?:\.com)?$/i.test(name)) return 'ShipBees'
+  return name
 }
 
 function pickText(...values: unknown[]): string {
@@ -1125,7 +1131,7 @@ export function buildLabelPdfDocument(
     {
       stack: [
         {
-          text: `This shipment is Powered by ${normalizeText(settings.powered_by) || 'Shipray.com'}`,
+          text: `This shipment is Powered by ${resolveLabelPoweredBy(settings.powered_by)}`,
           color: LABEL_BLACK,
           bold: true,
           fontSize: 5.7,

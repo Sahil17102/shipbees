@@ -14,6 +14,11 @@ const normalize = (value: unknown) => {
 
 const pickFirst = (...values: unknown[]) => values.map(normalize).find(Boolean) || ''
 
+const resolvePoweredBy = (value: unknown) => {
+  const name = normalize(value)
+  return !name || /^shipray(?:\.com)?$/i.test(name) ? 'ShipBees' : name
+}
+
 const isEnabled = (value: unknown, fallback = true) => (value === undefined ? fallback : value === true)
 
 const formatDimensions = (value: string) => {
@@ -611,7 +616,7 @@ export function LabelPreview({ values, order, preferences }: LabelPreviewProps) 
 
         <Stack spacing={0.25}>
           <Typography sx={{ color: BLACK, fontWeight: 700, fontSize: 10.4, textAlign: 'center' }}>
-            {`This shipment is Powered by ${preferences?.powered_by?.trim() || 'ShipBees.com'}`}
+            {`This shipment is Powered by ${resolvePoweredBy(preferences?.powered_by)}`}
           </Typography>
           <Typography sx={{ color: BLACK, fontWeight: 700, fontSize: 10.4, textAlign: 'center' }}>
             This is a system generated document, hence no signature is required

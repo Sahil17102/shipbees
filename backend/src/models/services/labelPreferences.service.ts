@@ -29,7 +29,7 @@ export const DEFAULT_PREFERENCES = {
     productCost: true,
   },
   brand_logo: null,
-  powered_by: 'Shipray',
+  powered_by: 'ShipBees',
   created_at: new Date(),
   updated_at: new Date(),
 }
