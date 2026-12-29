@@ -309,6 +309,12 @@ const applyDownloadHeaders = ({
 }) => {
   response.setHeader('Content-Type', contentType)
   response.setHeader('Content-Disposition', `attachment; filename="${downloadName}"`)
+  response.setHeader('X-ShipBees-Archive-Name', downloadName)
+  response.setHeader('X-ShipBees-Requested-Count', String(requestedCount))
+  response.setHeader('X-ShipBees-Document-Count', String(documentCount))
+  response.setHeader('X-ShipBees-Missing-Count', String(missingCount))
+  response.setHeader('X-ShipBees-Deduplicated-Count', String(deduplicatedCount))
+  // Preserve legacy headers while current clients move to ShipBees names.
   response.setHeader('X-Shipray-Archive-Name', downloadName)
   response.setHeader('X-Shipray-Requested-Count', String(requestedCount))
   response.setHeader('X-Shipray-Document-Count', String(documentCount))

@@ -1,6 +1,6 @@
 # Learn more about configuring your app at https://shopify.dev/docs/apps/tools/cli/configuration
 
-name = "Shipray"
+name = "ShipBees"
 application_url = "https://app.shipraylogistics.in/shopify/install"
 embedded = true
 client_id = "6e639dd1d60a99799681978b48d3482c"

@@ -14,7 +14,7 @@ import './SellerProductTour.css'
 const addButton = (container: HTMLElement, label: string, className: string, onClick: () => void) => {
   const button = document.createElement('button')
   button.type = 'button'
-  button.className = `shipray-tour-button ${className}`.trim()
+  button.className = `shipbees-tour-button ${className}`.trim()
   button.textContent = label
   button.addEventListener('click', onClick)
   container.appendChild(button)
@@ -36,7 +36,7 @@ export default function SellerProductTour() {
   const autoStarted = useRef(false)
 
   const removePointer = useCallback(() => {
-    document.querySelector('.shipray-tour-pointer')?.remove()
+    document.querySelector('.shipbees-tour-pointer')?.remove()
   }, [])
 
   const stop = useCallback((status: 'dismiss' | 'finish') => {
@@ -58,19 +58,19 @@ export default function SellerProductTour() {
   const renderFooter = useCallback((popover: PopoverDOM, index: number) => {
     popover.footer.style.display = 'block'
     popover.footerButtons.replaceChildren()
-    popover.footerButtons.classList.add('shipray-tour-footer')
+    popover.footerButtons.classList.add('shipbees-tour-footer')
 
     const progressLabel = document.createElement('span')
-    progressLabel.className = 'shipray-tour-progress'
+    progressLabel.className = 'shipbees-tour-progress'
     progressLabel.textContent = `${index + 1} of ${steps.length}`
     popover.footerButtons.appendChild(progressLabel)
 
-    addButton(popover.footerButtons, 'Skip', 'shipray-tour-button-skip', () => stop('dismiss'))
+    addButton(popover.footerButtons, 'Skip', 'shipbees-tour-button-skip', () => stop('dismiss'))
     if (index > 0) addButton(popover.footerButtons, 'Back', '', () => moveTo(index - 1))
     addButton(
       popover.footerButtons,
       'Next',
-      'shipray-tour-button-primary',
+      'shipbees-tour-button-primary',
       () => {
         if (index === steps.length - 1) {
           stop('finish')
@@ -81,7 +81,7 @@ export default function SellerProductTour() {
       },
     )
     window.requestAnimationFrame(() => {
-      popover.footerButtons.querySelector<HTMLButtonElement>('.shipray-tour-button-primary')?.focus()
+      popover.footerButtons.querySelector<HTMLButtonElement>('.shipbees-tour-button-primary')?.focus()
     })
   }, [moveTo, saveProgress, steps, stop])
 
@@ -134,7 +134,7 @@ export default function SellerProductTour() {
         allowScroll: false,
         allowKeyboardControl: false,
         disableActiveInteraction: true,
-        popoverClass: 'shipray-tour-popover',
+        popoverClass: 'shipbees-tour-popover',
       })
       driverRef.current = guide
 
@@ -156,7 +156,7 @@ export default function SellerProductTour() {
           if (!element) return
           const rect = element.getBoundingClientRect()
           const pointer = document.createElement('span')
-          pointer.className = 'shipray-tour-pointer'
+          pointer.className = 'shipbees-tour-pointer'
           pointer.style.left = `${Math.max(12, Math.min(window.innerWidth - 38, rect.left + 22))}px`
           pointer.style.top = `${Math.max(12, Math.min(window.innerHeight - 44, rect.top + 18))}px`
           document.body.appendChild(pointer)

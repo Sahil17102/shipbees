@@ -87,7 +87,7 @@ const validatePickupGstins = (data: {
 
 const buildAmazonWarehousePayload = (pickupAddr: any, rtoAddressData?: any) => ({
   alias: pickupAddr.addressNickname || pickupAddr.contactName || `warehouse-${pickupAddr.id}`,
-  contactName: pickupAddr.contactName || 'Shipray',
+  contactName: pickupAddr.contactName || 'ShipBees',
   contactPhone: pickupAddr.contactPhone || '',
   contactEmail: pickupAddr.contactEmail || '',
   addressLine1: pickupAddr.addressLine1,
@@ -99,14 +99,14 @@ const buildAmazonWarehousePayload = (pickupAddr: any, rtoAddressData?: any) => (
   pincode: pickupAddr.pincode,
   latitude: pickupAddr.latitude,
   longitude: pickupAddr.longitude,
-  companyName: pickupAddr.addressNickname || pickupAddr.contactName || 'Shipray',
+  companyName: pickupAddr.addressNickname || pickupAddr.contactName || 'ShipBees',
   returnAddress: rtoAddressData
     ? {
         alias:
           rtoAddressData.addressNickname ||
           rtoAddressData.contactName ||
           `${pickupAddr.addressNickname || pickupAddr.contactName || 'warehouse'}-rto`,
-        contactName: rtoAddressData.contactName || pickupAddr.contactName || 'Shipray',
+        contactName: rtoAddressData.contactName || pickupAddr.contactName || 'ShipBees',
         contactPhone: rtoAddressData.contactPhone || pickupAddr.contactPhone || '',
         contactEmail: rtoAddressData.contactEmail || pickupAddr.contactEmail || '',
         addressLine1: rtoAddressData.addressLine1 || pickupAddr.addressLine1,
@@ -118,7 +118,7 @@ const buildAmazonWarehousePayload = (pickupAddr: any, rtoAddressData?: any) => (
         pincode: rtoAddressData.pincode || pickupAddr.pincode,
         latitude: rtoAddressData.latitude || pickupAddr.latitude,
         longitude: rtoAddressData.longitude || pickupAddr.longitude,
-        companyName: rtoAddressData.addressNickname || rtoAddressData.contactName || 'Shipray',
+        companyName: rtoAddressData.addressNickname || rtoAddressData.contactName || 'ShipBees',
       }
     : undefined,
 })
@@ -300,7 +300,7 @@ export async function createPickupAddressService(data: CreatePickupDto, userId: 
       )
       const delhiveryResp = await delhivery.createWarehouse({
         name: delhiveryWarehouseAlias,
-        registered_name: 'Shipray',
+        registered_name: 'ShipBees',
         phone: pickupAddr.contactPhone,
         email: pickupAddr.contactEmail?.trim() || undefined,
         address: pickupAddressLine || pickupAddr.addressLine1,
@@ -392,7 +392,7 @@ export async function createPickupAddressService(data: CreatePickupDto, userId: 
       const geo = buildGeo(pickupAddr.latitude, pickupAddr.longitude)
       const payload = {
         alias,
-        contactName: pickupAddr.contactName || 'Shipray',
+        contactName: pickupAddr.contactName || 'ShipBees',
         phone: Number(phoneDigits) || 0,
         email: pickupAddr.contactEmail || '',
         addressLine1: pickupAddr.addressLine1,
@@ -403,7 +403,7 @@ export async function createPickupAddressService(data: CreatePickupDto, userId: 
         country: pickupAddr.country || 'India',
         ...(geo ? { geo } : {}),
         returnAddress: {
-          contactName: pickupAddr.contactName || 'Shipray',
+          contactName: pickupAddr.contactName || 'ShipBees',
           phone: Number(phoneDigits) || 0,
           addressLine1: pickupAddr.addressLine1,
           addressLine2: pickupAddr.addressLine2 || '',

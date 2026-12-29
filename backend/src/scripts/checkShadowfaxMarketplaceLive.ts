@@ -261,7 +261,7 @@ const buildBookingPayload = async (route: SelectedRoute, orderNumber: string) =>
     shadowfax_service_mode: serviceableService,
     tags: 'shadowfax_mode=marketplace',
     company: {
-      name: pickup.contactName || 'Shipray',
+      name: pickup.contactName || 'ShipBees',
       gst: pickup.gstNumber || '',
     },
     pickup_location_id: pickup.addressId,

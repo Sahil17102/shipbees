@@ -538,7 +538,7 @@ const buildShipmentPayload = (overrides: Record<string, any> = {}) => {
       email: 'buyer@example.com',
     },
     company: {
-      name: 'Shipray Test',
+      name: 'ShipBees Test',
       gst: '27ABCDE1234F1Z5',
     },
     order_items: [
@@ -574,7 +574,7 @@ const main = async () => {
   process.env.SHADOWFAX_API_BASE = mock.baseUrl
   process.env.SHADOWFAX_QR_BASE = mock.baseUrl
   process.env.SHADOWFAX_API_TOKEN = 'mock-shadowfax-token'
-  process.env.SHADOWFAX_CLIENT_NAME = 'Shipray Test'
+  process.env.SHADOWFAX_CLIENT_NAME = 'ShipBees Test'
 
   try {
     const { ShadowfaxService } = await import('../models/services/couriers/shadowfax.service')

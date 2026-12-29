@@ -341,7 +341,7 @@ export const updateFranchiseApplication = async (req: any, res: Response) => {
         })
       }
 
-      const generatedPassword = `Shipray!${randomBytes(5).toString('hex')}`
+      const generatedPassword = `ShipBees!${randomBytes(5).toString('hex')}`
       const passwordHash = await bcrypt.hash(generatedPassword, 10)
       const startsAt = now()
       const endsAt = addMonths(startsAt, application.productDurationMonths)

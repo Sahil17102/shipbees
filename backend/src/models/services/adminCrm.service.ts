@@ -313,7 +313,7 @@ export const createAdminStaff = async (input: any, actorId: string) => {
     return { user, staff }
   })
 
-  sendEmployeeCredentials(email, email, password, 'Shipray Administration').catch((error) =>
+  sendEmployeeCredentials(email, email, password, 'ShipBees Administration').catch((error) =>
     console.error('[AdminCRM] Failed to send staff credentials:', error),
   )
   return created

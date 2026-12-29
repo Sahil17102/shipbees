@@ -8,7 +8,7 @@ const draft = prepareBlogInput({
   title: 'A complete shipping guide', slug: 'A Complete Shipping Guide',
   excerpt: 'A useful excerpt for shipping teams.',
   content: '<h2>Start here</h2><p>Useful article content for sellers.</p>',
-  category: 'Guides', status: 'draft', author_name: 'Shipray',
+  category: 'Guides', status: 'draft', author_name: 'ShipBees',
   author_role: 'Editorial Team', is_featured: false, accent_color: '#6C4DFF',
 })
 assert.equal(draft.status, 'draft')

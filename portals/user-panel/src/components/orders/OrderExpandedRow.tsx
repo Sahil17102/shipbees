@@ -72,7 +72,7 @@ export const OrderExpandedRow = ({ row, type = 'b2c' }: OrderExpandedRowProps) =
         const { blob, headers } = await downloadBulkOrderDocumentsZip([row.id], fileType)
         const fileName = getArchiveFileNameFromHeaders(
           headers,
-          `shipray-${fileType}-${String(row?.order_number || row.id)}.${fileType === 'label' ? 'pdf' : 'zip'}`,
+          `shipbees-${fileType}-${String(row?.order_number || row.id)}.${fileType === 'label' ? 'pdf' : 'zip'}`,
         )
         saveAs(blob, fileName)
         return
@@ -131,7 +131,7 @@ export const OrderExpandedRow = ({ row, type = 'b2c' }: OrderExpandedRowProps) =
         const { blob, headers } = await downloadBulkOrderDocumentsZip([row.id], fileType)
         const fileName = getArchiveFileNameFromHeaders(
           headers,
-          `shipray-${fileType}-${String(row?.order_number || row.id)}.${fileType === 'label' ? 'pdf' : 'zip'}`,
+          `shipbees-${fileType}-${String(row?.order_number || row.id)}.${fileType === 'label' ? 'pdf' : 'zip'}`,
         )
         saveAs(blob, fileName)
         return

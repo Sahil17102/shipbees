@@ -249,7 +249,7 @@ export const generateInvoicePDF = async (invoice: InvoiceData): Promise<Buffer> 
   const platformLogoKey =
     adminPrefs?.includeLogo !== false && adminPrefs?.logoFile ? adminPrefs.logoFile : null
 
-  // Platform (Shipray) logo comes from admin billing preferences only.
+  // Platform (ShipBees) logo comes from admin billing preferences only.
   let platformLogoDataUrl: string | undefined
   if (platformLogoKey) {
     try {
@@ -819,7 +819,7 @@ export const generateInvoicePDF = async (invoice: InvoiceData): Promise<Buffer> 
   // Thermal Layout
   // -------------------
   const contentThermal: any[] = [
-    { text: invoice.companyName ?? 'Shipray', alignment: 'center', bold: true },
+    { text: invoice.companyName ?? 'ShipBees', alignment: 'center', bold: true },
     { text: 'TAX INVOICE', alignment: 'center', bold: true, margin: [0, 2, 0, 2] },
     {
       text: 'ORIGINAL FOR RECIPIENT',
@@ -914,7 +914,7 @@ export const generateInvoicePDF = async (invoice: InvoiceData): Promise<Buffer> 
       ? { image: 'platformLogo', width: 40, alignment: 'center', margin: [0, 4, 0, 0] }
       : null,
     {
-      text: 'Powered by Shipray',
+      text: 'Powered by ShipBees',
       alignment: 'center',
       italics: true,
       margin: [0, 4, 0, 0],

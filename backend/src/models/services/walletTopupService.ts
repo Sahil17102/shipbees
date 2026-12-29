@@ -125,7 +125,7 @@ export async function createWalletOrder(
     amount: razorpayOrder.amount,
     currency: razorpayOrder.currency,
     key: getRazorpayKeyId(),
-    name: 'Shipray',
+    name: 'ShipBees',
     description: 'Wallet Recharge',
     prefill: {
       name: details.name,

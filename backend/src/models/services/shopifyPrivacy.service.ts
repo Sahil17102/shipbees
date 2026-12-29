@@ -88,7 +88,7 @@ const buildCustomerDataExport = async (store: ShopifyStore, payload: any) => {
 
   return {
     generatedAt: new Date().toISOString(),
-    source: 'Shipray Shopify application',
+    source: 'ShipBees Shopify application',
     shop: store.domain,
     request: {
       id: String(payload?.data_request?.id || ''),

@@ -88,7 +88,7 @@ const main = async () => {
     await api.speedPostTariff({ weight: 250, sourcePincode: '400001', destinationPincode: '110001', length: 30, width: 21, height: 0.5, insuranceValue: 1000, pod: true })
     await api.businessParcelTariff({ weight: 550, sourcePincode: '141010', destinationPincode: '110057', length: 10, width: 5, height: 2, insuranceValue: 1000 })
     await api.searchPincode('570001')
-    const article = buildIndiaPostArticleFromShipment({ order_number: 'ORDER-1', payment_type: 'prepaid', package_weight: 0.25, package_length: 30, package_breadth: 21, package_height: 1, indiapost_barcode_no: 'EB126023474IN', pickup: { name: 'Shipray', warehouse_name: 'Shipray Hub', address: 'Address One', city: 'Mumbai', state: 'Maharashtra', pincode: '400001', phone: '9999999999' }, consignee: { name: 'Test Buyer', address: 'Address Two', city: 'Delhi', state: 'Delhi', pincode: '110001', phone: '8888888888' } }, api)
+    const article = buildIndiaPostArticleFromShipment({ order_number: 'ORDER-1', payment_type: 'prepaid', package_weight: 0.25, package_length: 30, package_breadth: 21, package_height: 1, indiapost_barcode_no: 'EB126023474IN', pickup: { name: 'ShipBees', warehouse_name: 'ShipBees Hub', address: 'Address One', city: 'Mumbai', state: 'Maharashtra', pincode: '400001', phone: '9999999999' }, consignee: { name: 'Test Buyer', address: 'Address Two', city: 'Delhi', state: 'Delhi', pincode: '110001', phone: '8888888888' } }, api)
     await api.bookArticles([article])
     await api.bookArticlesFile(file)
     const label = await api.generateDomesticLabel({ barcode_no: 'EB126023474IN' })

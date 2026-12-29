@@ -18,7 +18,7 @@ import React from 'react'
 import { NavLink, useLocation } from 'react-router-dom'
 import { useAuthStore } from 'store/useAuthStore'
 import { filterAdminRoutes } from 'utils/adminRouteAccess'
-import ShiprayNavIcon from './ShiprayNavIcon'
+import ShipBeesNavIcon from './ShipBeesNavIcon'
 
 function SidebarResponsive(props) {
   const location = useLocation()
@@ -46,7 +46,7 @@ function SidebarResponsive(props) {
           return (
             <Box key={prop.name}>
               <Flex align="center" gap="10px" mb="10px" ps="8px" pt="8px">
-                <ShiprayNavIcon icon={prop.icon} name={prop.name} path={prop.path} active={isChildActive} compact />
+                <ShipBeesNavIcon icon={prop.icon} name={prop.name} path={prop.path} active={isChildActive} compact />
                 <Text color={textColor} fontWeight="700">
                   {document.documentElement.dir === 'rtl' ? prop.rtlName : prop.name}
                 </Text>
@@ -79,7 +79,7 @@ function SidebarResponsive(props) {
             >
               <Flex align="center">
                 <Box me="12px">
-                  <ShiprayNavIcon icon={prop.icon} name={prop.name} path={prop.path} active={isActive} compact />
+                  <ShipBeesNavIcon icon={prop.icon} name={prop.name} path={prop.path} active={isActive} compact />
                 </Box>
                 <Text color={isActive ? activeTextColor : textColor} my="auto" fontSize="sm" fontWeight={isActive ? '700' : '600'}>
                   {document.documentElement.dir === 'rtl' ? prop.rtlName : prop.name}

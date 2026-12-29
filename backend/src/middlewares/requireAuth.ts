@@ -134,8 +134,10 @@ export const requireAuth = async (
 ) => {
   const authenticatedRequest = req as AuthenticatedRequest
   const authorization = readHeader(req.headers.authorization)
-  const shiprayAccessToken = readHeader(req.headers['x-shipray-access-token'])
-  const token = shiprayAccessToken || readBearerToken(authorization)
+  const platformAccessToken =
+    readHeader(req.headers['x-shipbees-access-token']) ||
+    readHeader(req.headers['x-shipray-access-token'])
+  const token = platformAccessToken || readBearerToken(authorization)
 
   if (!token) {
     return res.status(401).json({ error: 'Missing token' })
@@ -163,7 +165,7 @@ export const requireAuth = async (
     })
   }
 
-  if (shiprayAccessToken) {
+  if (platformAccessToken) {
     const shopifySessionToken = readBearerToken(authorization)
     if (!shopifySessionToken) {
       return res.status(401).set('Cache-Control', 'no-store').json({

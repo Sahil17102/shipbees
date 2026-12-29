@@ -2,7 +2,7 @@ import { ChevronDownIcon } from '@chakra-ui/icons'
 import { Box, Button, Collapse, Flex, Stack, Text, useColorModeValue } from '@chakra-ui/react'
 import React, { useEffect } from 'react'
 import { NavLink, useLocation } from 'react-router-dom'
-import ShiprayNavIcon from './ShiprayNavIcon'
+import ShipBeesNavIcon from './ShipBeesNavIcon'
 
 const BRAND_RED = '#F26B38'
 
@@ -75,7 +75,7 @@ const SidebarContent = ({ logoText, routes, sidebarWidth, onHoverChange }) => {
         w="100%"
       >
         {prop.icon && (
-          <ShiprayNavIcon
+          <ShipBeesNavIcon
             icon={prop.icon}
             name={prop.name}
             path={prop.path}
@@ -128,7 +128,7 @@ const SidebarContent = ({ logoText, routes, sidebarWidth, onHoverChange }) => {
                   gap="8px"
                   w="100%"
                 >
-                  <ShiprayNavIcon
+                  <ShipBeesNavIcon
                     icon={prop.icon}
                     name={prop.name}
                     path={prop.path}

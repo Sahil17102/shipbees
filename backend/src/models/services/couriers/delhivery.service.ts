@@ -621,7 +621,7 @@ const normalizeDelhiveryWeightGrams = (value: unknown, fallbackGrams = 500) => {
   const numericValue = Number(value ?? 0)
   if (!Number.isFinite(numericValue) || numericValue <= 0) return fallbackGrams
 
-  // Shipray stores B2C weights in grams; older integrations may still send kg.
+  // ShipBees stores B2C weights in grams; older integrations may still send kg.
   return numericValue > 50 ? Math.round(numericValue) : Math.round(numericValue * 1000)
 }
 
@@ -2955,7 +2955,7 @@ export class DelhiveryService {
           ? pickupAddressParts.join(', ')
           : sanitizeString(pickup.warehouse_name)
 
-      const sellerName = sanitizeManifestText(params.company?.name || pickup.name || 'Shipray')
+      const sellerName = sanitizeManifestText(params.company?.name || pickup.name || 'ShipBees')
       const sellerGst = sanitizeManifestText(params.company?.gst || pickup.gst_number || '', 32)
       const productNames = orderItems
         .map((item) => sanitizeManifestText(item?.name, 100))
@@ -3534,7 +3534,7 @@ export class DelhiveryService {
             shipment_width: Number(params.package_breadth ?? 10),
             shipment_height: Number(params.package_height ?? 10),
             pickup_location: params.pickup?.warehouse_name ?? 'Default Warehouse',
-            seller_name: params.pickup?.name ?? 'Shipray',
+            seller_name: params.pickup?.name ?? 'ShipBees',
             seller_add: params.pickup?.address ?? '',
             order_date: new Date().toISOString().split('T')[0],
             return_name: reverseDrop?.name ?? params.pickup?.name ?? 'Return',

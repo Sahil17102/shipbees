@@ -68,7 +68,7 @@ const loadRazorpayCheckout = () => {
   if (razorpayScriptPromise) return razorpayScriptPromise
 
   razorpayScriptPromise = new Promise<void>((resolve, reject) => {
-    const existing = document.querySelector<HTMLScriptElement>('script[data-shipray-razorpay]')
+    const existing = document.querySelector<HTMLScriptElement>('script[data-shipbees-razorpay]')
     const script = existing || document.createElement('script')
     const handleLoad = () =>
       window.Razorpay ? resolve() : reject(new Error('Razorpay checkout did not initialize'))
@@ -79,7 +79,7 @@ const loadRazorpayCheckout = () => {
     if (!existing) {
       script.src = 'https://checkout.razorpay.com/v1/checkout.js'
       script.async = true
-      script.dataset.shiprayRazorpay = 'true'
+      script.dataset.shipbeesRazorpay = 'true'
       document.head.appendChild(script)
     }
   }).catch((error) => {
@@ -94,7 +94,7 @@ const loadCashfreeCheckout = () => {
   if (window.Cashfree) return Promise.resolve()
   if (cashfreeScriptPromise) return cashfreeScriptPromise
   cashfreeScriptPromise = new Promise<void>((resolve, reject) => {
-    const existing = document.querySelector<HTMLScriptElement>('script[data-shipray-cashfree]')
+    const existing = document.querySelector<HTMLScriptElement>('script[data-shipbees-cashfree]')
     const script = existing || document.createElement('script')
     const handleLoad = () => (window.Cashfree ? resolve() : reject(new Error('Cashfree checkout did not initialize')))
     const handleError = () => reject(new Error('Unable to load the wallet checkout'))
@@ -103,7 +103,7 @@ const loadCashfreeCheckout = () => {
     if (!existing) {
       script.src = 'https://sdk.cashfree.com/js/v3/cashfree.js'
       script.async = true
-      script.dataset.shiprayCashfree = 'true'
+      script.dataset.shipbeesCashfree = 'true'
       document.head.appendChild(script)
     }
   }).catch((error) => {
@@ -145,7 +145,7 @@ export const useRechargeWallet = () =>
         key: orderData.key,
         amount: orderData.amount,
         currency: orderData.currency || 'INR',
-        name: orderData.name || 'Shipray',
+        name: orderData.name || 'ShipBees',
         description: orderData.description || 'Wallet Recharge',
         order_id: orderData.orderId,
         prefill: orderData.prefill,

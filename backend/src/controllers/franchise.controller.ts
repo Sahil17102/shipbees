@@ -220,7 +220,7 @@ export const submitPublicFranchiseApplication = async (req: Request, res: Respon
 
   return res.status(201).json({
     success: true,
-    message: 'Your franchise request has been sent to the Shipray team',
+    message: 'Your franchise request has been sent to the ShipBees team',
     data: { applicationNumber: application.applicationNumber },
   })
 }

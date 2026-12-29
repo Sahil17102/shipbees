@@ -1,6 +1,6 @@
 # India Post Integration
 
-Shipray integrates the India Post Bulk Customer APIs through the `indiapost` courier provider. Sandbox and production credentials are deployment secrets and must never be committed.
+ShipBees integrates the India Post Bulk Customer APIs through the `indiapost` courier provider. Sandbox and production credentials are deployment secrets and must never be committed.
 
 ## Environment
 
@@ -22,7 +22,7 @@ For production, replace both API bases and all credentials with the exact values
 
 ## India Post APIs
 
-| Name | Method and India Post path | Shipray admin endpoint |
+| Name | Method and India Post path | ShipBees admin endpoint |
 | --- | --- | --- |
 | Access token | `POST /v1/access/login` | `GET /api/admin/indiapost/credentials/test` |
 | Refresh token | `POST /v1/access/TokenWithRtoken` | Managed internally |
@@ -35,7 +35,7 @@ For production, replace both API bases and all credentials with the exact values
 | Outbound event download | `POST /v1/event/download` | `POST /api/admin/indiapost/events/download` |
 | Bulk tracking | `POST /v1/tracking/bulk` | `POST /api/admin/indiapost/tracking/bulk` |
 
-All Shipray admin endpoints require an authenticated admin. Configure these public callbacks in the India Post portal:
+All ShipBees admin endpoints require an authenticated admin. Configure these public callbacks in the India Post portal:
 
 ```text
 Booking Events Webhook URL:
@@ -51,7 +51,7 @@ The callback validates the customer ID and optional secret/IP allowlist, updates
 
 ## Important Booking Constraint
 
-The document conflicts on `barcode_no`: its field table says optional, but its booking validation list says required. Shipray therefore requires an India Post barcode before booking to prevent chargeable requests with invalid identifiers. A contract ID is also required. India Post must confirm how barcode ranges are allocated to this customer before the courier is enabled for sellers.
+The document conflicts on `barcode_no`: its field table says optional, but its booking validation list says required. ShipBees therefore requires an India Post barcode before booking to prevent chargeable requests with invalid identifiers. A contract ID is also required. India Post must confirm how barcode ranges are allocated to this customer before the courier is enabled for sellers.
 
 The JSON endpoint is capped at 999 articles because the document explicitly says to use it for payloads below 1,000. The file endpoint supports JSON files up to 5,000 articles. The document's separate 100,000-item validation message is inconsistent and is not used as the client limit.
 

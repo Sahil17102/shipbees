@@ -82,12 +82,12 @@ const renderDataTable = (rows: Array<{ label: string; value: string }>) => `
 `
 
 const renderEmailFrame = ({
-  eyebrow = 'Shipray',
+  eyebrow = 'ShipBees',
   title,
   intro,
   body,
   outro,
-  footerNote = 'This is an automated message from Shipray.',
+  footerNote = 'This is an automated message from ShipBees.',
 }: EmailFrameOptions) => `
   <div style="margin:0; padding:32px 16px; background:#F3F4F6;">
     <div style="max-width:640px; margin:0 auto; background:#FFFFFF; border:1px solid ${BRAND_BORDER};">
@@ -116,7 +116,7 @@ const renderEmailFrame = ({
       </div>
       <div style="padding:16px 28px; border-top:1px solid ${BRAND_BORDER}; background:${BRAND_SURFACE};">
         <div style="font-size:12px; color:${BRAND_MUTED};">${footerNote}</div>
-        <div style="font-size:12px; color:#9CA3AF; margin-top:6px;">&copy; ${new Date().getFullYear()} Shipray</div>
+        <div style="font-size:12px; color:#9CA3AF; margin-top:6px;">&copy; ${new Date().getFullYear()} ShipBees</div>
       </div>
     </div>
   </div>
@@ -208,7 +208,7 @@ export const sendVerificationEmail = async (to: string, token: string) => {
     eyebrow: 'Secure Sign-In',
     title: 'Your verification code',
     intro:
-      'A sign-in request was received for your Shipray merchant account. Use the code below to continue securely.',
+      'A sign-in request was received for your ShipBees merchant account. Use the code below to continue securely.',
     body: `
       <div style="margin:22px 0; padding:20px; background:${BRAND_SURFACE}; border:1px solid ${BRAND_BORDER}; text-align:center;">
         <div style="font-size:11px; letter-spacing:0.16em; text-transform:uppercase; color:${BRAND_MUTED}; font-weight:800; margin-bottom:10px;">
@@ -223,15 +223,15 @@ export const sendVerificationEmail = async (to: string, token: string) => {
     `,
   })
 
-  await sendEmail(to, 'Your Shipray verification code', html)
+  await sendEmail(to, 'Your ShipBees verification code', html)
 }
 
 export const sendPasswordResetOtpEmail = async (to: string, token: string) => {
   const html = renderEmailFrame({
     eyebrow: 'Account Security',
-    title: 'Reset your Shipray password',
+    title: 'Reset your ShipBees password',
     intro:
-      'A password reset was requested for your Shipray merchant account. Use this one-time code to continue.',
+      'A password reset was requested for your ShipBees merchant account. Use this one-time code to continue.',
     body: `
       <div style="margin:22px 0; padding:20px; background:${BRAND_SURFACE}; border:1px solid ${BRAND_BORDER}; text-align:center;">
         <div style="font-size:11px; letter-spacing:0.16em; text-transform:uppercase; color:${BRAND_MUTED}; font-weight:800; margin-bottom:10px;">
@@ -246,14 +246,14 @@ export const sendPasswordResetOtpEmail = async (to: string, token: string) => {
     `,
   })
 
-  await sendEmail(to, 'Your Shipray password reset code', html)
+  await sendEmail(to, 'Your ShipBees password reset code', html)
 }
 
 export const sendPhoneVerificationEmail = async (to: string, token: string, phone: string) => {
   const html = renderEmailFrame({
     eyebrow: 'Profile Verification',
     title: 'Confirm your contact number',
-    intro: `A request was made to verify the contact number <strong>${escapeHtml(phone)}</strong> on your Shipray merchant profile.`,
+    intro: `A request was made to verify the contact number <strong>${escapeHtml(phone)}</strong> on your ShipBees merchant profile.`,
     body: `
       <div style="margin:22px 0; padding:20px; background:${BRAND_SURFACE}; border:1px solid ${BRAND_BORDER}; text-align:center;">
         <div style="font-size:11px; letter-spacing:0.16em; text-transform:uppercase; color:${BRAND_MUTED}; font-weight:800; margin-bottom:10px;">
@@ -268,7 +268,7 @@ export const sendPhoneVerificationEmail = async (to: string, token: string, phon
     `,
   })
 
-  await sendEmail(to, 'Your Shipray phone verification code', html)
+  await sendEmail(to, 'Your ShipBees phone verification code', html)
 }
 
 // Employee Credentials Email
@@ -283,7 +283,7 @@ export const sendEmployeeCredentials = async (
     title: 'Your employee account is ready',
     intro: `An account has been created for you by <strong>${escapeHtml(createdBy)}</strong>.`,
     body: `
-      <p style="margin:0 0 14px;">Use the credentials below to access Shipray.</p>
+      <p style="margin:0 0 14px;">Use the credentials below to access ShipBees.</p>
       ${renderDataTable([
         { label: 'Email', value: escapeHtml(email) },
         { label: 'Temporary password', value: escapeHtml(password) },
@@ -293,7 +293,7 @@ export const sendEmployeeCredentials = async (
       'After signing in, update your password if required by your administrator. Contact your account owner if you have trouble accessing shipment or billing functions.',
   })
 
-  await sendEmail(to, 'Your Shipray employee account', html)
+  await sendEmail(to, 'Your ShipBees employee account', html)
 }
 const escapeHtml = (unsafe: string) =>
   unsafe
@@ -308,8 +308,8 @@ export const sendTempPasswordEmail = async (to: string, tempPassword: string) =>
 
   const html = renderEmailFrame({
     eyebrow: 'Account Security',
-    title: 'Your one-time Shipray access password',
-    intro: 'An administrator generated a one-time way for you to enter your Shipray panel.',
+    title: 'Your one-time ShipBees access password',
+    intro: 'An administrator generated a one-time way for you to enter your ShipBees panel.',
     body: `
       <div style="margin:22px 0; padding:20px; background:${BRAND_SURFACE}; border:1px solid ${BRAND_BORDER}; text-align:center;">
         <div style="font-size:11px; letter-spacing:0.16em; text-transform:uppercase; color:${BRAND_MUTED}; font-weight:800; margin-bottom:10px;">
@@ -325,7 +325,7 @@ export const sendTempPasswordEmail = async (to: string, tempPassword: string) =>
       'This one-time password expires shortly and cannot be reused after a successful sign-in.',
   })
 
-  await sendEmail(to, 'Your one-time Shipray access password', html)
+  await sendEmail(to, 'Your one-time ShipBees access password', html)
 }
 
 export const sendFranchiseInvitationEmail = async (opts: {
@@ -341,7 +341,7 @@ export const sendFranchiseInvitationEmail = async (opts: {
 
   const html = renderEmailFrame({
     eyebrow: 'Franchise Network',
-    title: 'Your Shipray franchise portal is ready',
+    title: 'Your ShipBees franchise portal is ready',
     intro: `Hello ${escapeHtml(opts.name)}, your approved franchise account for ${escapeHtml(opts.organizationName)} is now active.`,
     body: `
       ${renderDataTable([
@@ -351,7 +351,7 @@ export const sendFranchiseInvitationEmail = async (opts: {
           label: opts.temporaryPassword ? 'Temporary password' : 'Password',
           value: opts.temporaryPassword
             ? escapeHtml(opts.temporaryPassword)
-            : 'Use your existing Shipray account password',
+            : 'Use your existing ShipBees account password',
         },
         { label: 'Territory', value: escapeHtml(opts.territoryName) },
       ])}
@@ -361,10 +361,10 @@ export const sendFranchiseInvitationEmail = async (opts: {
     `,
     outro: opts.temporaryPassword
       ? 'Sign in with the temporary password and replace it immediately. Portal access is limited to your organization, territories, attributed orders, earnings, and statements.'
-      : 'Your existing Shipray password remains unchanged. Portal access is limited to your organization, territories, attributed orders, earnings, and statements.',
+      : 'Your existing ShipBees password remains unchanged. Portal access is limited to your organization, territories, attributed orders, earnings, and statements.',
   })
 
-  await sendEmail(opts.to, 'Your Shipray franchise portal access', html)
+  await sendEmail(opts.to, 'Your ShipBees franchise portal access', html)
 }
 
 type SellerOrderEmailOptions = {
@@ -402,7 +402,7 @@ export const sendOrderCreatedEmail = async (opts: SellerOrderEmailOptions) => {
   const html = renderEmailFrame({
     eyebrow: 'Shipment Update',
     title: 'Order created successfully',
-    intro: `Hello ${escapeHtml(opts.sellerName || 'Seller')}, your shipment has been created in Shipray.`,
+    intro: `Hello ${escapeHtml(opts.sellerName || 'Seller')}, your shipment has been created in ShipBees.`,
     body: `
       ${renderDataTable(orderEmailRows(opts))}
       <div style="margin-top:20px;">${renderEmailButton('View shipment', `${merchantPortalUrl()}/orders`)}</div>
@@ -473,7 +473,7 @@ export const sendWalletRechargeEmail = async (opts: {
   const html = renderEmailFrame({
     eyebrow: 'Wallet',
     title: 'Wallet recharge successful',
-    intro: `Hello ${escapeHtml(opts.sellerName || 'Seller')}, funds have been credited to your Shipray wallet.`,
+    intro: `Hello ${escapeHtml(opts.sellerName || 'Seller')}, funds have been credited to your ShipBees wallet.`,
     body: `
       ${renderDataTable([
         { label: 'Recharge amount', value: `${currency} ${Number(opts.amount).toFixed(2)}` },
@@ -592,7 +592,7 @@ export const sendInvoiceReminderEmail = async (opts: {
       }
     `,
     outro:
-      'If payment has already been completed, you can ignore this reminder. For assistance, contact support through your Shipray account.',
+      'If payment has already been completed, you can ignore this reminder. For assistance, contact support through your ShipBees account.',
   })
 
   await sendEmail(to, `Payment Reminder: Invoice ${invoiceNo}`, html)
@@ -639,14 +639,14 @@ export const sendShopifyCustomerDataExportEmail = async (opts: {
     eyebrow: 'Shopify privacy request',
     title: 'Customer data export',
     intro:
-      'Shopify sent Shipray a customer data request for your store. The data held by Shipray for that request is attached as a JSON file.',
+      'Shopify sent ShipBees a customer data request for your store. The data held by ShipBees for that request is attached as a JSON file.',
     body: renderDataTable([
       { label: 'Store', value: escapeHtml(shopDomain) },
       { label: 'Shopify request ID', value: escapeHtml(requestId) },
       { label: 'Delivery status', value: 'Completed' },
     ]),
     outro:
-      'Store this export securely and share it only with the customer or authorized privacy personnel. Contact Shipray support if you did not expect this request.',
+      'Store this export securely and share it only with the customer or authorized privacy personnel. Contact ShipBees support if you did not expect this request.',
     footerNote: 'Privacy export generated automatically from the Shopify compliance webhook.',
   })
 

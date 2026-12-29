@@ -21,7 +21,7 @@ curl -X POST "$BASE_URL/amazon-shipping/rates" \
       "channelType": "EXTERNAL"
     },
     "shipFrom": {
-      "name": "Shipray Warehouse",
+      "name": "ShipBees Warehouse",
       "addressLine1": "Warehouse Address Line 1",
       "city": "Delhi",
       "stateOrRegion": "Delhi",
@@ -120,7 +120,7 @@ curl -X POST "$BASE_URL/amazon-shipping/one-click-shipment" \
       "channelType": "EXTERNAL"
     },
     "shipFrom": {
-      "name": "Shipray Warehouse",
+      "name": "ShipBees Warehouse",
       "addressLine1": "Warehouse Address Line 1",
       "city": "Delhi",
       "stateOrRegion": "Delhi",

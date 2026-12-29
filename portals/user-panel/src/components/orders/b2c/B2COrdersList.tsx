@@ -900,13 +900,13 @@ const B2COrdersList = () => {
       )
       const archiveName = getArchiveFileNameFromHeaders(
         headers,
-        `shipray-${type}s-${new Date().toISOString().slice(0, 10)}.${isLabelDownload ? 'pdf' : 'zip'}`,
+        `shipbees-${type}s-${new Date().toISOString().slice(0, 10)}.${isLabelDownload ? 'pdf' : 'zip'}`,
       )
       saveAs(blob, archiveName)
 
-      const downloadedCount = Number(headers['x-shipray-document-count'] || 0)
-      const missingCount = Number(headers['x-shipray-missing-count'] || 0)
-      const deduplicatedCount = Number(headers['x-shipray-deduplicated-count'] || 0)
+      const downloadedCount = Number(headers['x-shipbees-document-count'] || headers['x-shipbees-document-count'] || 0)
+      const missingCount = Number(headers['x-shipbees-missing-count'] || headers['x-shipbees-missing-count'] || 0)
+      const deduplicatedCount = Number(headers['x-shipbees-deduplicated-count'] || headers['x-shipbees-deduplicated-count'] || 0)
       const details = [
         missingCount > 0 ? `${missingCount} selected order(s) did not have ready files.` : '',
         deduplicatedCount > 0 ? `${deduplicatedCount} duplicate document(s) were merged.` : '',
@@ -1009,12 +1009,12 @@ const B2COrdersList = () => {
       )
       const archiveName = getArchiveFileNameFromHeaders(
         headers,
-        `shipray-warehouse-labels-${new Date().toISOString().slice(0, 10)}.pdf`,
+        `shipbees-warehouse-labels-${new Date().toISOString().slice(0, 10)}.pdf`,
       )
       saveAs(blob, archiveName)
 
-      const downloadedCount = Number(headers['x-shipray-document-count'] || 0)
-      const missingCount = Number(headers['x-shipray-missing-count'] || 0)
+      const downloadedCount = Number(headers['x-shipbees-document-count'] || headers['x-shipbees-document-count'] || 0)
+      const missingCount = Number(headers['x-shipbees-missing-count'] || headers['x-shipbees-missing-count'] || 0)
       const message =
         missingCount > 0
           ? `Downloaded 1 PDF with ${downloadedCount} label file(s). ${missingCount} order(s) did not have ready labels.`
@@ -1046,7 +1046,7 @@ const B2COrdersList = () => {
         const { blob, headers } = await downloadBulkOrderDocumentsZip([order.id], type)
         const fileName = getArchiveFileNameFromHeaders(
           headers,
-          `shipray-${type}-${String(order.order_number || order.id)}.${type === 'label' ? 'pdf' : 'zip'}`,
+          `shipbees-${type}-${String(order.order_number || order.id)}.${type === 'label' ? 'pdf' : 'zip'}`,
         )
         saveAs(blob, fileName)
       } catch (error) {

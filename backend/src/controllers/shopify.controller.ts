@@ -150,14 +150,14 @@ const sendTopLevelShopifyRedirect = (res: Response, redirectUrl: string) => {
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
-    <title>Returning to Shipray</title>
+    <title>Returning to ShipBees</title>
     <style>
       body { margin: 0; min-height: 100vh; display: grid; place-items: center; font-family: Arial, sans-serif; background: #111318; color: #f7f7f7; }
       a { color: #72d63c; }
     </style>
   </head>
   <body>
-    <p>Returning to <a href="${escapedUrl}" target="_top">Shipray</a>...</p>
+    <p>Returning to <a href="${escapedUrl}" target="_top">ShipBees</a>...</p>
     <script>
       (function () {
         var target = ${serializedUrl};
@@ -702,7 +702,7 @@ export const uninstallShopifyStoreController = async (req: any, res: Response): 
     })
     return res.status(200).json({
       success: true,
-      message: 'Shipray was removed from Shopify successfully',
+      message: 'ShipBees was removed from Shopify successfully',
       result,
     })
   } catch (error: any) {
@@ -716,7 +716,7 @@ export const uninstallShopifyStoreController = async (req: any, res: Response): 
     console.error('Shopify app uninstall failed:', error?.response?.data || error?.message || error)
     return res.status(error?.statusCode || 502).json({
       success: false,
-      error: error?.message || 'Failed to remove Shipray from Shopify',
+      error: error?.message || 'Failed to remove ShipBees from Shopify',
     })
   }
 }

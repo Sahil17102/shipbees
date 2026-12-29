@@ -1,6 +1,6 @@
 # Delhivery Webhook Setup
 
-Use these URLs when asking Delhivery to enable Tracking Push API / Scan Push for Shipray.
+Use these URLs when asking Delhivery to enable Tracking Push API / Scan Push for ShipBees.
 
 ## Required Scan Push URL
 

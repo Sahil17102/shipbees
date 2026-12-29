@@ -24,7 +24,7 @@ const resolvePalette = (name = '', path = '') => {
   return palettes.command
 }
 
-export default function ShiprayNavIcon({ icon, name, path, active = false, compact = false }) {
+export default function ShipBeesNavIcon({ icon, name, path, active = false, compact = false }) {
   const palette = resolvePalette(name, path)
   const glyph = React.isValidElement(icon)
     ? React.cloneElement(icon, { size: compact ? 14 : 15, strokeWidth: active ? 2.15 : 1.85 })

@@ -159,6 +159,8 @@ const allowedOrigins = new Set([
   'https://app.shipraylogistics.in',
   'https://admin.shipraylogistics.in',
   'https://franchise.shipraylogistics.in',
+  'https://shipbees.in',
+  'https://www.shipbees.in',
   ...configuredAllowedOrigins,
 ])
 
@@ -170,7 +172,7 @@ const isAllowedOrigin = (origin: string) => {
   }
 
   // Allow first-party HTTPS subdomains like preview or alternate app hosts.
-  return /^https:\/\/([a-z0-9-]+\.)*shipraylogistics\.in$/.test(normalizedOrigin)
+  return /^https:\/\/([a-z0-9-]+\.)*(shipraylogistics\.in|shipbees\.in)$/.test(normalizedOrigin)
 }
 
 app.use(
@@ -186,6 +188,12 @@ app.use(
     exposedHeaders: [
       'Content-Disposition',
       'X-Request-Id',
+      'X-ShipBees-Archive-Name',
+      'X-ShipBees-Requested-Count',
+      'X-ShipBees-Document-Count',
+      'X-ShipBees-Missing-Count',
+      'X-ShipBees-Deduplicated-Count',
+      // Keep legacy response headers readable for already-deployed clients.
       'X-Shipray-Archive-Name',
       'X-Shipray-Requested-Count',
       'X-Shipray-Document-Count',
@@ -222,7 +230,7 @@ const apiStatus = (_req: express.Request, res: express.Response) =>
     name: 'ShipBees API',
     status: 'online',
     apiBase: '/api',
-    clientUrl: process.env.CLIENT_URL || 'https://app.shipraylogistics.in',
+    clientUrl: process.env.CLIENT_URL || 'https://shipbees.in',
     adminUrl: process.env.ADMIN_URL || 'https://admin.shipraylogistics.in',
     franchisePortalUrl:
       process.env.FRANCHISE_PORTAL_URL || 'https://franchise.shipraylogistics.in',

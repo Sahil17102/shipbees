@@ -1,6 +1,6 @@
 import { io } from 'socket.io-client'
 
-const SOCKET_URL = import.meta.env.VITE_APP_SOCKET_URL || 'https://api.shipraylogistics.in'
+const SOCKET_URL = import.meta.env.VITE_APP_SOCKET_URL || 'https://api.shipbees.in'
 const socket = io(SOCKET_URL, { transports: ['websocket', 'polling'] })
 
 let pingInterval: number | null = null

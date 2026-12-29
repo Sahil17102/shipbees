@@ -106,7 +106,7 @@ const startMockWooCommerceServer = async () => {
       if (req.method === 'GET' && pathname === '/wp-json/wc/v3/system_status') {
         return sendJson(res, 200, {
           environment: {
-            site_title: 'Shipray Woo Test Store',
+            site_title: 'ShipBees Woo Test Store',
             site_url: `http://127.0.0.1/mock-store`,
             version: '9.9.0',
           },
@@ -273,7 +273,7 @@ const createAndDeletePermissionWebhook = async ({
     method: 'post',
     path: '/webhooks',
     data: {
-      name: `Shipray permission check ${Date.now()}`,
+      name: `ShipBees permission check ${Date.now()}`,
       topic: 'order.updated',
       delivery_url: deliveryUrl,
       secret: crypto.randomBytes(16).toString('hex'),

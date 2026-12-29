@@ -18,7 +18,7 @@ dotenv.config({ path: path.resolve(__dirname, `../../.env.${env}`) })
 const SHOPIFY_API_VERSION = process.env.SHOPIFY_API_VERSION || '2026-07'
 
 const SHOP_QUERY = `
-  query ShiprayCheckShop {
+  query ShipBeesCheckShop {
     shop {
       id
       name
@@ -31,7 +31,7 @@ const SHOP_QUERY = `
 `
 
 const ORDERS_QUERY = `
-  query ShiprayCheckOrders($first: Int!) {
+  query ShipBeesCheckOrders($first: Int!) {
     orders(first: $first, sortKey: CREATED_AT, reverse: true) {
       edges {
         node {
@@ -49,7 +49,7 @@ const ORDERS_QUERY = `
 `
 
 const WEBHOOKS_QUERY = `
-  query ShiprayCheckWebhooks($topics: [WebhookSubscriptionTopic!]) {
+  query ShipBeesCheckWebhooks($topics: [WebhookSubscriptionTopic!]) {
     webhookSubscriptions(first: 50, topics: $topics) {
       edges {
         node {
@@ -143,12 +143,12 @@ const startMockShopifyServer = async () => {
       const body = await readJsonBody(req)
       const query = String(body?.query || '')
 
-      if (query.includes('ShiprayCheckShop')) {
+      if (query.includes('ShipBeesCheckShop')) {
         return sendJson(res, 200, {
           data: {
             shop: {
               id: 'gid://shopify/Shop/123456789',
-              name: 'Shipray Shopify Test Store',
+              name: 'ShipBees Shopify Test Store',
               myshopifyDomain: 'shipray-test.myshopify.com',
               currencyCode: 'INR',
               ianaTimezone: 'Asia/Kolkata',
@@ -161,7 +161,7 @@ const startMockShopifyServer = async () => {
         })
       }
 
-      if (query.includes('ShiprayCheckOrders')) {
+      if (query.includes('ShipBeesCheckOrders')) {
         return sendJson(res, 200, {
           data: {
             orders: {
@@ -185,7 +185,7 @@ const startMockShopifyServer = async () => {
         })
       }
 
-      if (query.includes('ShiprayCheckWebhooks')) {
+      if (query.includes('ShipBeesCheckWebhooks')) {
         return sendJson(res, 200, {
           data: {
             webhookSubscriptions: {

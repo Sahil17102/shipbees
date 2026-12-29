@@ -6,7 +6,7 @@ This backend connects embedded Shopify stores through App Bridge session-token e
 
 Use one **offline OAuth access token per connected Shopify store**.
 
-This is the correct mode for Shipray because many independent merchants connect their own stores from the client panel, and Shipray must continue to work when the merchant is not actively logged in:
+This is the correct mode for ShipBees because many independent merchants connect their own stores from the client panel, and ShipBees must continue to work when the merchant is not actively logged in:
 
 - Shopify order webhooks must be accepted at any time.
 - Scheduled/manual order sync must run in the background.
@@ -19,7 +19,7 @@ Do not use client credentials as the main merchant install flow. That grant is f
 
 The current implementation requests an expiring offline token by sending `expiring=1` when exchanging Shopify's authorization code. The access token, refresh token, access-token expiry, and refresh-token expiry are stored under `stores.metadata.oauth`, and background Shopify API calls refresh the token before it expires.
 
-`SHOPIFY_USE_EXPIRING_OFFLINE_TOKENS=false` can be used only for compatibility testing with custom apps that are not subject to the public-app requirement. Do not disable expiring offline tokens for Shipray's public multi-merchant OAuth flow.
+`SHOPIFY_USE_EXPIRING_OFFLINE_TOKENS=false` can be used only for compatibility testing with custom apps that are not subject to the public-app requirement. Do not disable expiring offline tokens for ShipBees's public multi-merchant OAuth flow.
 
 The OAuth flow intentionally requires `SHOPIFY_CLIENT_ID` and `SHOPIFY_CLIENT_SECRET`. Legacy aliases such as `SHOPIFY_API_KEY`, `SHOPIFY_API_SECRET`, and stored Admin API tokens are not used for OAuth.
 
@@ -36,7 +36,7 @@ Official references:
 
 ## Required Shopify App Setup
 
-Create one Shipray app from the Shopify Dev Dashboard. The Shopify app's client ID and client secret belong to Shipray, not to each merchant. Every merchant installs this same app, and Shopify returns a separate store access token for each connected store.
+Create one ShipBees app from the Shopify Dev Dashboard. The Shopify app's client ID and client secret belong to ShipBees, not to each merchant. Every merchant installs this same app, and Shopify returns a separate store access token for each connected store.
 
 Configure the embedded app URL:
 
@@ -44,7 +44,7 @@ Configure the embedded app URL:
 https://app.shipray.com/shopify/install
 ```
 
-This must match `application_url` in `courier-cart-client/shopify.app.toml`. Shopify loads this public frontend route inside Shopify Admin. The page obtains a fresh App Bridge ID token, exchanges it for the store's expiring offline access token, and then exchanges a short-lived Shipray bootstrap token without requiring a separate Shipray login.
+This must match `application_url` in `courier-cart-client/shopify.app.toml`. Shopify loads this public frontend route inside Shopify Admin. The page obtains a fresh App Bridge ID token, exchanges it for the store's expiring offline access token, and then exchanges a short-lived ShipBees bootstrap token without requiring a separate ShipBees login.
 
 The live Shopify app configuration must remain embedded. After changing `courier-cart-client/shopify.app.toml`, deploy the app config to Shopify so the Dev Dashboard sees the updated configuration.
 
@@ -96,10 +96,10 @@ Embedded authentication does not depend on cookies or persisted browser tokens:
 1. `courier-cart-client/index.html` loads the current App Bridge CDN script after the public `shopify-api-key` meta tag.
 2. `shopifyAppBridge.ts` requests a fresh ID token from `window.shopify.idToken()` and never trusts or caches an `id_token` query parameter.
 3. `axiosInstance.ts` fetches a fresh Shopify session token for each authenticated embedded API request. It sends that token as `Authorization: Bearer <shopify-session-token>`.
-4. The existing Shipray access token is kept in memory for embedded sessions and sent separately as `X-Shipray-Access-Token`. It continues to provide Shipray roles and permissions without replacing Shopify authentication.
-5. `requireAuth.ts` verifies both signed tokens and confirms that the Shopify session's shop is connected to the Shipray user before allowing a protected request.
+4. The existing ShipBees access token is kept in memory for embedded sessions and sent separately as `X-ShipBees-Access-Token`. It continues to provide ShipBees roles and permissions without replacing Shopify authentication.
+5. `requireAuth.ts` verifies both signed tokens and confirms that the Shopify session's shop is connected to the ShipBees user before allowing a protected request.
 6. A missing, invalid, or expired Shopify session returns a non-cacheable `401`. The client requests one new App Bridge token and retries once.
-7. A full-page refresh re-enters `/shopify/install`, obtains a new App Bridge token, and restores the Shipray session. No `shop`, `host`, or `id_token` query parameter is required after installation.
+7. A full-page refresh re-enters `/shopify/install`, obtains a new App Bridge token, and restores the ShipBees session. No `shop`, `host`, or `id_token` query parameter is required after installation.
 
 Shopify session tokens are never written to local storage, logs, URLs, or the database.
 
@@ -132,18 +132,18 @@ Protected customer data must also be approved/configured in Shopify for buyer na
 
 ## Runtime Flow
 
-1. Client enters `mystore.myshopify.com` in Shipray.
+1. Client enters `mystore.myshopify.com` in ShipBees.
 2. Client calls `POST /api/integrations/shopify/oauth/start`.
 3. Backend returns a Shopify authorization URL.
 4. Browser redirects to Shopify for merchant approval.
 5. Shopify redirects to `GET /api/integrations/shopify/oauth/callback`.
 6. Backend verifies Shopify HMAC and the signed state.
 7. Backend exchanges `code` for an offline Admin API access token.
-8. Backend probes the shop, saves the store, and redirects to the Shipray channels page.
+8. Backend probes the shop, saves the store, and redirects to the ShipBees channels page.
 
-When a merchant starts from Shopify instead of Shipray, Shopify opens the app URL with a `shop` query. Shipray redirects that merchant to the client panel, keeps the `shop` value, and continues the same OAuth flow after the merchant logs in.
+When a merchant starts from Shopify instead of ShipBees, Shopify opens the app URL with a `shop` query. ShipBees redirects that merchant to the client panel, keeps the `shop` value, and continues the same OAuth flow after the merchant logs in.
 
-Because the Shopify app version uses managed install (`Use legacy install flow = false`) and declares access scopes in Shopify app config, Shipray omits the OAuth `scope` query parameter by default. Set `SHOPIFY_SEND_OAUTH_SCOPE=true` only for a legacy/manual OAuth setup where Shopify app config is not managing scopes.
+Because the Shopify app version uses managed install (`Use legacy install flow = false`) and declares access scopes in Shopify app config, ShipBees omits the OAuth `scope` query parameter by default. Set `SHOPIFY_SEND_OAUTH_SCOPE=true` only for a legacy/manual OAuth setup where Shopify app config is not managing scopes.
 
 The manual credential endpoint `POST /api/integrations/shopify-auth` and the configured custom-app endpoint `POST /api/integrations/shopify/connect-env` now return HTTP `410` unless `SHOPIFY_ALLOW_LEGACY_MANUAL_AUTH=true` is explicitly set.
 
@@ -203,15 +203,15 @@ Then test with a real Shopify development store:
 
 1. Start the backend with public `API_URL`, Shopify client id, and Shopify client secret.
 2. Start the client with `VITE_API_URL` pointing to the backend `/api` base.
-3. Log in to Shipray as a merchant.
+3. Log in to ShipBees as a merchant.
 4. Go to `/channels/connected`.
 5. Click Shopify, enter the `myshopify.com` domain, and approve the app in Shopify.
-6. Confirm the Shipray channels page shows the Shopify success toast and a connected store row.
+6. Confirm the ShipBees channels page shows the Shopify success toast and a connected store row.
 7. If the install began from Shopify admin before login, confirm the public bootstrap page on `/shopify/install` completes and signs the merchant in without a blank screen or auth dead-end.
 8. In Shopify, create a test order with a shipping address.
-9. Wait for the Shopify order webhook or click `Sync Orders` from Shipray.
-10. Confirm the order appears in Shipray B2C orders with customer/address data.
-11. Book a shipment from the Shipray panel.
+9. Wait for the Shopify order webhook or click `Sync Orders` from ShipBees.
+10. Confirm the order appears in ShipBees B2C orders with customer/address data.
+11. Book a shipment from the ShipBees panel.
 12. Confirm the shipment is created with a courier AWB/label.
 13. If auto fulfillment is enabled, confirm Shopify receives the fulfillment/status update.
 

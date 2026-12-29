@@ -43,7 +43,7 @@ api.interceptors.request.use(async (cfg) => {
   const { accessToken } = getAuthTokens()
 
   if (isEmbeddedShopifyContext()) {
-    if (accessToken) cfg.headers.set('X-Shipray-Access-Token', accessToken)
+    if (accessToken) cfg.headers.set('X-ShipBees-Access-Token', accessToken)
 
     // Shopify session tokens expire after one minute. Fetch a fresh token for
     // every embedded backend request instead of caching one in browser storage.

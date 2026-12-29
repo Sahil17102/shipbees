@@ -183,7 +183,7 @@ const provisionShopifyDevelopmentSandboxMerchant = async ({
   const now = new Date()
   const companyInfo = {
     businessName: `${String(shop.name || 'Shopify').trim()} - Development Test`,
-    brandName: 'Shipray Development Test',
+    brandName: 'ShipBees Development Test',
     city: 'New Delhi',
     companyContactNumber: '9999999999',
     pincode: '110001',
@@ -651,7 +651,7 @@ export const buildShopifyOAuthAuthorizeUrl = ({
   url.searchParams.set('redirect_uri', config.redirectUri)
   url.searchParams.set('state', state)
   // Shopify returns an offline access token when grant_options[] is omitted.
-  // Shipray needs offline access for background order sync, webhooks, and fulfillment updates.
+  // ShipBees needs offline access for background order sync, webhooks, and fulfillment updates.
   return {
     authUrl: url.toString(),
     shop: normalizedShop,
@@ -1171,7 +1171,7 @@ export const probeShopifyStore = async (storeUrl: string, adminApiAccessToken: s
     storeUrl,
     accessToken: adminApiAccessToken,
     query: `
-      query ShiprayShopProbe {
+      query ShipBeesShopProbe {
         shop {
           id
           name
@@ -1235,7 +1235,7 @@ export const ensureShopifyOrderWebhooks = async ({
     storeUrl,
     accessToken,
     query: `
-      query ShiprayWebhookSubscriptions($topics: [WebhookSubscriptionTopic!]) {
+      query ShipBeesWebhookSubscriptions($topics: [WebhookSubscriptionTopic!]) {
         webhookSubscriptions(first: 250, topics: $topics) {
           edges {
             node {
@@ -1272,7 +1272,7 @@ export const ensureShopifyOrderWebhooks = async ({
       storeUrl,
       accessToken,
       query: `
-        mutation ShiprayWebhookSubscriptionCreate(
+        mutation ShipBeesWebhookSubscriptionCreate(
           $topic: WebhookSubscriptionTopic!,
           $webhookSubscription: WebhookSubscriptionInput!
         ) {
@@ -1321,7 +1321,7 @@ export const ensureShopifyComplianceWebhooks = async ({
     storeUrl,
     accessToken,
     query: `
-      query ShiprayComplianceWebhookSubscriptions($topics: [WebhookSubscriptionTopic!]) {
+      query ShipBeesComplianceWebhookSubscriptions($topics: [WebhookSubscriptionTopic!]) {
         webhookSubscriptions(first: 250, topics: $topics) {
           edges {
             node {
@@ -1358,7 +1358,7 @@ export const ensureShopifyComplianceWebhooks = async ({
       storeUrl,
       accessToken,
       query: `
-        mutation ShiprayComplianceWebhookSubscriptionCreate(
+        mutation ShipBeesComplianceWebhookSubscriptionCreate(
           $topic: WebhookSubscriptionTopic!,
           $webhookSubscription: WebhookSubscriptionInput!
         ) {
@@ -1409,7 +1409,7 @@ export const upsertShopifySettingsMetafield = async ({
   const ownerData = await shopifyGraphqlRequest<{ shop: { id: string } }>({
     storeUrl,
     accessToken,
-    query: `query ShipraySettingsOwner { shop { id } }`,
+    query: `query ShipBeesSettingsOwner { shop { id } }`,
   })
 
   const metafieldData = await shopifyGraphqlRequest<{
@@ -1421,7 +1421,7 @@ export const upsertShopifySettingsMetafield = async ({
     storeUrl,
     accessToken,
     query: `
-      query ShipraySettingsMetafield($key: String!) {
+      query ShipBeesSettingsMetafield($key: String!) {
         shop {
           shipraySettings: metafield(namespace: "shipray", key: $key) {
             id
@@ -1439,7 +1439,7 @@ export const upsertShopifySettingsMetafield = async ({
 
   const existingMetafield = metafieldData?.shop?.shipraySettings || metafieldData?.shop?.legacySettings
   const mutation = `
-      mutation ShipraySettingsMetafieldSet($metafields: [MetafieldsSetInput!]!) {
+      mutation ShipBeesSettingsMetafieldSet($metafields: [MetafieldsSetInput!]!) {
         metafieldsSet(metafields: $metafields) {
           metafields { id namespace key }
           userErrors { field message }
@@ -1599,7 +1599,7 @@ const refreshShopifyOfflineAccessToken = async (store: ShopifyStore, tx: any = d
     ;(store as any).metadata = { ...metadata, oauth: reconnectOAuth }
 
     throw new ShopifyReconnectRequiredError(
-      `Shopify authorization expired for ${store.domain}. Reopen Shipray from Shopify Admin.`,
+      `Shopify authorization expired for ${store.domain}. Reopen ShipBees from Shopify Admin.`,
     )
   }
 
@@ -1651,7 +1651,7 @@ const getShopifyAccessTokenForStore = async (store: ShopifyStore, tx: any = db) 
   const oauth = getStoreOAuthMetadata(store)
   if (oauth.reconnectRequired || oauth.active === false) {
     throw new ShopifyReconnectRequiredError(
-      `Shopify authorization expired for ${store.domain}. Reopen Shipray from Shopify Admin.`,
+      `Shopify authorization expired for ${store.domain}. Reopen ShipBees from Shopify Admin.`,
     )
   }
   if (!shouldRefreshShopifyToken(oauth)) {
@@ -2211,7 +2211,7 @@ const isSameShopifyOrderRow = (
 }
 
 const SHOPIFY_ORDERS_QUERY = `
-  query ShiprayOrders($first: Int!) {
+  query ShipBeesOrders($first: Int!) {
     orders(first: $first, sortKey: CREATED_AT, reverse: true) {
       edges {
         node {
@@ -2285,7 +2285,7 @@ const SHOPIFY_ORDERS_QUERY = `
 `
 
 const SHOPIFY_ORDERS_RESTRICTED_QUERY = `
-  query ShiprayOrdersRestricted($first: Int!) {
+  query ShipBeesOrdersRestricted($first: Int!) {
     orders(first: $first, sortKey: CREATED_AT, reverse: true) {
       edges {
         node {
@@ -3076,7 +3076,7 @@ export const uninstallShopifyStoreForUser = async (
     store,
     tx,
     query: `
-      mutation ShiprayAppUninstall {
+      mutation ShipBeesAppUninstall {
         appUninstall {
           app { id }
           userErrors { field message }
@@ -3159,7 +3159,7 @@ const getShopifyOrderForStatusSync = async (store: ShopifyStore, shopifyOrderId:
   }>({
     store,
     query: `
-      query ShiprayOrderStatusSync($id: ID!) {
+      query ShipBeesOrderStatusSync($id: ID!) {
         order(id: $id) {
           id
           tags
@@ -3217,7 +3217,7 @@ const createShopifyFulfillment = async ({
   if (trackingNumber) {
     fulfillment.trackingInfo = {
       number: trackingNumber,
-      company: String(courierPartner || 'Shipray').slice(0, 255),
+      company: String(courierPartner || 'ShipBees').slice(0, 255),
       url: buildTrackingUrl(trackingNumber),
     }
   }
@@ -3227,7 +3227,7 @@ const createShopifyFulfillment = async ({
   }>({
     store,
     query: `
-      mutation ShiprayFulfillmentCreate($fulfillment: FulfillmentInput!) {
+      mutation ShipBeesFulfillmentCreate($fulfillment: FulfillmentInput!) {
         fulfillmentCreate(fulfillment: $fulfillment) {
           fulfillment { id status }
           userErrors { field message }
@@ -3275,7 +3275,7 @@ const updateShopifyFulfillmentTracking = async ({
   }>({
     store,
     query: `
-      mutation ShiprayFulfillmentTrackingUpdate(
+      mutation ShipBeesFulfillmentTrackingUpdate(
         $fulfillmentId: ID!,
         $trackingInfoInput: FulfillmentTrackingInput!,
         $notifyCustomer: Boolean
@@ -3295,7 +3295,7 @@ const updateShopifyFulfillmentTracking = async ({
       notifyCustomer,
       trackingInfoInput: {
         number: trackingNumber,
-        company: String(courierPartner || 'Shipray').slice(0, 255),
+        company: String(courierPartner || 'ShipBees').slice(0, 255),
         url: buildTrackingUrl(trackingNumber),
       },
     },
@@ -3314,7 +3314,7 @@ const updateShopifyOrderTags = async (store: ShopifyStore, shopifyOrderId: strin
   }>({
     store,
     query: `
-      mutation ShiprayOrderTagsUpdate($input: OrderInput!) {
+      mutation ShipBeesOrderTagsUpdate($input: OrderInput!) {
         orderUpdate(input: $input) {
           order { id }
           userErrors { field message }
@@ -3341,7 +3341,7 @@ const cancelShopifyOrder = async (store: ShopifyStore, shopifyOrderId: string) =
   }>({
     store,
     query: `
-      mutation ShiprayOrderCancel(
+      mutation ShipBeesOrderCancel(
         $orderId: ID!,
         $notifyCustomer: Boolean,
         $refundMethod: OrderCancelRefundMethodInput!,
@@ -3369,7 +3369,7 @@ const cancelShopifyOrder = async (store: ShopifyStore, shopifyOrderId: string) =
       refundMethod: { originalPaymentMethodsRefund: false },
       restock: false,
       reason: 'OTHER',
-      staffNote: 'Cancelled from Shipray shipment status sync.',
+      staffNote: 'Cancelled from ShipBees shipment status sync.',
     },
   })
 
@@ -3385,7 +3385,7 @@ const markShopifyOrderAsPaid = async (store: ShopifyStore, shopifyOrderId: strin
   }>({
     store,
     query: `
-      mutation ShiprayOrderMarkAsPaid($input: OrderMarkAsPaidInput!) {
+      mutation ShipBeesOrderMarkAsPaid($input: OrderMarkAsPaidInput!) {
         orderMarkAsPaid(input: $input) {
           order { id canMarkAsPaid displayFinancialStatus }
           userErrors { field message }

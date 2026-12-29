@@ -312,7 +312,7 @@ const extractKeyFromUrl = (url: string, bucket: string): string | null => {
 /**
  * Permanently remove app-owned documents referenced by a privacy request.
  * External courier URLs are intentionally skipped because this R2 client must
- * never attempt to delete resources outside Shipray's own bucket.
+ * never attempt to delete resources outside ShipBees's own bucket.
  */
 export const deleteStoredObjects = async (references: Array<string | null | undefined>) => {
   const bucket = getBucketName()

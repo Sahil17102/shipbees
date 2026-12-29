@@ -10,7 +10,7 @@ export const useSocket = () => {
   useEffect(() => {
     if (!userId) return
 
-    const socket = io(process.env.REACT_APP_SOCKET_URL || 'https://api.shipraylogistics.in')
+    const socket = io(process.env.REACT_APP_SOCKET_URL || 'https://api.shipbees.in')
 
     socket.emit('register', userId)
 

@@ -292,7 +292,7 @@ export class IndiaPostService {
     } catch (error: any) {
       throw new HttpError(400, `Invalid India Post booking JSON file: ${error?.message || error}`)
     }
-    const boundary = `----ShiprayIndiaPost${Date.now().toString(16)}`
+    const boundary = `----ShipBeesIndiaPost${Date.now().toString(16)}`
     const head = Buffer.from(
       `--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="${basename(filename)}"\r\nContent-Type: application/json\r\n\r\n`,
     )

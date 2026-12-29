@@ -1713,8 +1713,8 @@ const ensureVelocityWarehouseId = async (params: ShipmentParams, userId: string)
   }
 
   const warehouseName =
-    firstNonEmptyText(pickup.warehouse_name, (pickup as any).addressNickname, pickup.name, 'Shipray Pickup') ||
-    'Shipray Pickup'
+    firstNonEmptyText(pickup.warehouse_name, (pickup as any).addressNickname, pickup.name, 'ShipBees Pickup') ||
+    'ShipBees Pickup'
   const contactName = firstNonEmptyText(pickup.name, pickup.warehouse_name, warehouseName) || warehouseName
   const phone = normalizeVelocityPhone(pickup.phone)
   if (!phone || phone.length !== 10) {
@@ -2618,8 +2618,8 @@ const buildAmazonAddressFromLooseInput = async ({
   }
 
   return buildAmazonShippingAddressFromWarehouse({
-    alias: trimText(name) || trimText(companyName) || 'Shipray',
-    contactName: trimText(name) || trimText(companyName) || 'Shipray',
+    alias: trimText(name) || trimText(companyName) || 'ShipBees',
+    contactName: trimText(name) || trimText(companyName) || 'ShipBees',
     contactPhone: trimText(phone),
     contactEmail: trimText(email),
     addressLine1: trimText(addressLine1) || `Pincode ${normalizedPincode}`,
@@ -2628,7 +2628,7 @@ const buildAmazonAddressFromLooseInput = async ({
     state: resolvedState,
     country: trimText(country) || trimText(location?.country) || 'India',
     pincode: normalizedPincode,
-    companyName: trimText(companyName) || trimText(name) || 'Shipray',
+    companyName: trimText(companyName) || trimText(name) || 'ShipBees',
   })
 }
 
@@ -2661,7 +2661,7 @@ const buildAmazonShippingRatesRequest = async (params: any, userId?: string | nu
         pincode: pickupWarehouse.pincode,
         latitude: pickupWarehouse.latitude,
         longitude: pickupWarehouse.longitude,
-        companyName: pickupWarehouse.addressNickname || pickupWarehouse.contactName || 'Shipray',
+        companyName: pickupWarehouse.addressNickname || pickupWarehouse.contactName || 'ShipBees',
       })
     }
   }
@@ -2709,7 +2709,7 @@ const buildAmazonShippingRatesRequest = async (params: any, userId?: string | nu
       pincode: pickupWarehouse.pincode,
       latitude: pickupWarehouse.latitude,
       longitude: pickupWarehouse.longitude,
-      companyName: pickupWarehouse.addressNickname || pickupWarehouse.contactName || 'Shipray',
+      companyName: pickupWarehouse.addressNickname || pickupWarehouse.contactName || 'ShipBees',
     })
   }
 
@@ -2960,7 +2960,7 @@ function buildPickupFromWarehouse(
     city: warehouse.city,
     state: warehouse.state,
     pincode: warehouse.pincode,
-    name: warehouse.contactName || 'Shipray',
+    name: warehouse.contactName || 'ShipBees',
     phone: warehouse.contactPhone || '',
     gst_number: previousPickup?.gst_number ?? warehouse.gstNumber ?? '',
     pickup_date: previousPickup?.pickup_date ?? fallbackDate,
@@ -8282,7 +8282,7 @@ export const createB2CShipmentService = async (
 
     params.company = {
       ...(params.company || {}),
-      name: resolvedCompanyName || 'Shipray',
+      name: resolvedCompanyName || 'ShipBees',
       gst: resolvedCompanyGst || '',
     }
 
@@ -8429,7 +8429,7 @@ export const createB2CShipmentService = async (
       400,
       isReverseShipment
         ? 'No reverse pickup rate card freight available for selected courier/zone'
-        : 'No Shipray rate card freight available for selected courier/zone',
+        : 'No ShipBees rate card freight available for selected courier/zone',
     )
   }
 
@@ -10563,7 +10563,7 @@ export const createB2CShipmentService = async (
           400,
           isReverseShipment
             ? 'No reverse pickup rate card freight available for selected courier/zone'
-            : 'No Shipray rate card freight available for selected courier/zone',
+            : 'No ShipBees rate card freight available for selected courier/zone',
         )
       }
       // Extract courier_cost from shipment response or use estimated from params
@@ -10650,7 +10650,7 @@ export const createB2CShipmentService = async (
       } else if (params.payment_type === 'prepaid') {
         // Prepaid: Seller wallet debited for freight charges + other charges (all courier costs)
         // Customer pays: order_amount + shipping + transaction_fee + gift_wrap - discount - prepaid
-        // Seller wallet debited: freight_charges (Shipray rate-card freight) + other_charges (fuel surcharge, handling, etc.)
+        // Seller wallet debited: freight_charges (ShipBees rate-card freight) + other_charges (fuel surcharge, handling, etc.)
         applyConfiguredGstToWalletDebit(freightCharges + otherCharges)
 
         // Validate that otherCharges are included
@@ -10688,7 +10688,7 @@ export const createB2CShipmentService = async (
       } else {
         // COD: Seller wallet debited for freight charges + other charges + COD charges
         // Customer pays: order_amount + shipping + transaction_fee + gift_wrap - discount
-        // Seller wallet debited: freight_charges (Shipray rate-card freight) + other_charges (fuel surcharge, handling, etc.) + cod_charges (courier COD fee)
+        // Seller wallet debited: freight_charges (ShipBees rate-card freight) + other_charges (fuel surcharge, handling, etc.) + cod_charges (courier COD fee)
         applyConfiguredGstToWalletDebit(freightCharges + otherCharges + codCharges)
 
         // Validate that otherCharges are included
@@ -10970,7 +10970,7 @@ export const createB2CShipmentService = async (
         })
       }
 
-      // Download the Shipray label URL and save to R2, or generate a platform label.
+      // Download the ShipBees label URL and save to R2, or generate a platform label.
       if (
         params.integration_type === 'manual' ||
         params.integration_type === 'shipray' ||
@@ -10986,7 +10986,7 @@ export const createB2CShipmentService = async (
             .where(eq(b2c_orders.id, newOrder.id))
 
           if (freshOrder) {
-            // Try to download the Shipray label URL first if available.
+            // Try to download the ShipBees label URL first if available.
             const courierCartLabelUrl = shipmentMeta?.label
 
             if (params.integration_type === 'velocity') {
@@ -10996,7 +10996,7 @@ export const createB2CShipmentService = async (
                   .update(b2c_orders)
                   .set({ label: labelKey, updated_at: new Date() })
                   .where(eq(b2c_orders.id, newOrder.id))
-                console.log(`Shipray neutral courier label generated and saved: ${labelKey}`)
+                console.log(`ShipBees neutral courier label generated and saved: ${labelKey}`)
               }
             } else if (
               courierCartLabelUrl &&
@@ -11004,7 +11004,7 @@ export const createB2CShipmentService = async (
               courierCartLabelUrl.startsWith('http')
             ) {
               try {
-                console.log(`Downloading Shipray label from URL: ${courierCartLabelUrl}`)
+                console.log(`Downloading ShipBees label from URL: ${courierCartLabelUrl}`)
 
                 // Download label PDF from the platform URL.
                 const labelResponse = await axios.get(courierCartLabelUrl, {
@@ -11038,10 +11038,10 @@ export const createB2CShipmentService = async (
                   })
                   .where(eq(b2c_orders.id, newOrder.id))
 
-                console.log(`Shipray label downloaded and saved to R2: ${labelKey}`)
+                console.log(`ShipBees label downloaded and saved to R2: ${labelKey}`)
               } catch (downloadErr: any) {
                 console.error(
-                  `Failed to download Shipray label from URL: ${courierCartLabelUrl}`,
+                  `Failed to download ShipBees label from URL: ${courierCartLabelUrl}`,
                   downloadErr?.message || downloadErr,
                 )
                 console.log(`Falling back to generating a custom label for ${params.order_number}`)
@@ -11056,13 +11056,13 @@ export const createB2CShipmentService = async (
                       updated_at: new Date(),
                     })
                     .where(eq(b2c_orders.id, newOrder.id))
-                  console.log(`Shipray custom label generated and saved: ${labelKey}`)
+                  console.log(`ShipBees custom label generated and saved: ${labelKey}`)
                 }
               }
             } else {
-              // No hosted platform label URL, generate a custom Shipray label.
+              // No hosted platform label URL, generate a custom ShipBees label.
               console.log(
-                `No Shipray label URL, generating custom label for ${params.order_number}`,
+                `No ShipBees label URL, generating custom label for ${params.order_number}`,
               )
               const labelKey = await generateLabelForOrder(freshOrder, userId, tx)
               if (labelKey) {
@@ -11073,17 +11073,17 @@ export const createB2CShipmentService = async (
                     updated_at: new Date(),
                   })
                   .where(eq(b2c_orders.id, newOrder.id))
-                console.log(`Shipray custom label generated and saved: ${labelKey}`)
+                console.log(`ShipBees custom label generated and saved: ${labelKey}`)
               } else {
                 console.warn(
-                  `Shipray label generator returned empty result for ${params.order_number}`,
+                  `ShipBees label generator returned empty result for ${params.order_number}`,
                 )
               }
             }
           }
         } catch (labelErr: any) {
           console.error(
-            `Failed to process Shipray label for ${params.order_number}:`,
+            `Failed to process ShipBees label for ${params.order_number}:`,
             labelErr?.message || labelErr,
           )
         }
@@ -11493,7 +11493,7 @@ export const bookExistingB2COrderWithCourierService = async (
         shipment_id: shipmentId,
         order_status: 'booked',
         pickup_status: 'test_mode',
-        courier_partner: 'Shipray Test Courier',
+        courier_partner: 'ShipBees Test Courier',
         integration_type: 'shopify_test',
         provider_last_status: 'test_label_generated',
         provider_meta: {
@@ -11511,7 +11511,7 @@ export const bookExistingB2COrderWithCourierService = async (
           label: labelKey,
           order_status: 'booked',
           pickup_status: 'test_mode',
-          courier_partner: 'Shipray Test Courier',
+          courier_partner: 'ShipBees Test Courier',
           integration_type: 'shopify_test',
           provider_last_status: 'test_label_generated',
           provider_meta: sandboxOrder.provider_meta,
@@ -11531,7 +11531,7 @@ export const bookExistingB2COrderWithCourierService = async (
         shipment: {
           shipment_id: shipmentId,
           awb_number: awbNumber,
-          courier_name: 'Shipray Test Courier',
+          courier_name: 'ShipBees Test Courier',
           label: labelKey,
           testMode: true,
           notice: 'Development-store test shipment only; no real courier or funds were used.',
@@ -12409,7 +12409,7 @@ export const createB2BShipmentService = async (
       const delhivery = new DelhiveryService()
       pickupLocationName = String(payload.pickup?.warehouse_name || '').trim()
       const pickupAddress = String(payload.pickup?.address || '').trim()
-      const pickupContactName = String(payload.pickup?.name || '').trim() || 'Shipray'
+      const pickupContactName = String(payload.pickup?.name || '').trim() || 'ShipBees'
       const pickupContactPhone = String(payload.pickup?.phone || '').trim()
       const pickupPincode = String(payload.pickup?.pincode || '').trim()
       const pickupCity = String(payload.pickup?.city || '').trim()
@@ -12577,8 +12577,8 @@ export const createB2BShipmentService = async (
 
       const billingAddress: Record<string, any> = {
         name: pickupContactName,
-        company: String(payload.company?.name || payload.pickup?.warehouse_name || 'Shipray').trim(),
-        consignor: String(payload.company?.name || payload.pickup?.warehouse_name || 'Shipray').trim(),
+        company: String(payload.company?.name || payload.pickup?.warehouse_name || 'ShipBees').trim(),
+        consignor: String(payload.company?.name || payload.pickup?.warehouse_name || 'ShipBees').trim(),
         address: pickupAddress,
         city: pickupCity,
         state: pickupState,

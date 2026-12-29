@@ -360,7 +360,7 @@ export const ensureWooCommerceOrderWebhooks = async (store: WooCommerceStore) =>
       method: 'post',
       path: '/webhooks',
       data: {
-        name: `Shipray ${topic}`,
+        name: `ShipBees ${topic}`,
         topic,
         delivery_url: address,
         secret,
@@ -1068,7 +1068,7 @@ export const resolveWooCommerceBookingPaymentForLocalOrder = async (order: any, 
 }
 
 const buildWooCommerceSyncNote = (orderStatus: string, awb: string, courierPartner: unknown) =>
-  `Shipray update: ${orderStatus}. AWB: ${awb}. Courier: ${courierPartner || 'Courier'}.`
+  `ShipBees update: ${orderStatus}. AWB: ${awb}. Courier: ${courierPartner || 'Courier'}.`
 
 const ensureWooCommerceSyncNote = async ({
   store,

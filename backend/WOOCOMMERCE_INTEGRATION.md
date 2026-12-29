@@ -18,7 +18,7 @@ Official references:
 1. Sign in to WordPress admin.
 2. Open WooCommerce > Settings > Advanced > REST API.
 3. Click Create an API key or Add Key.
-4. Set Description to `Shipray`.
+4. Set Description to `ShipBees`.
 5. Select the WordPress user that owns/administers the store.
 6. Set Permissions to `Read/Write`.
 7. Click Generate API Key.
