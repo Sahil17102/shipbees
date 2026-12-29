@@ -138,20 +138,35 @@ export const createIclBookingAuthorization = async (input: {
 
 export const claimAndReserveIclBooking = async (input: { authorizationId: string; order: Record<string, unknown>; sellerId: string; amount: number }) => {
   const amount = Number(input.amount.toFixed(2))
-  return db.transaction(async (tx) => {
+  const result = await db.transaction(async (tx) => {
     const [auth] = await tx.select().from(iclBookingAuthorizations).where(eq(iclBookingAuthorizations.id, input.authorizationId)).for('update').limit(1)
     if (!auth || auth.orderId !== input.order.id || auth.sellerId !== input.sellerId) throw new HttpError(403, 'No matching ICL booking authorization exists for this order.')
+    const approvedCharge = Number(auth.chargeCap)
+    const chargeMismatch = Math.abs(approvedCharge - amount) >= 0.005
     try {
       validateIclAuthorizationClaim({
         status: auth.status,
         expiresAt: auth.expiresAt,
-        approvedCharge: Number(auth.chargeCap),
-        actualCharge: amount,
+        approvedCharge,
+        actualCharge: chargeMismatch ? approvedCharge : amount,
         snapshotMatches: hashIclBookingSnapshot(input.order) === auth.snapshotHash,
         hasAwb: Boolean(input.order.awb_number),
       })
     } catch (error: any) {
       throw new HttpError(409, error?.message || 'ICL booking authorization cannot be claimed.')
+    }
+    if (chargeMismatch) {
+      const message = `Current wallet charge INR ${amount.toFixed(2)} does not match approved cap INR ${approvedCharge.toFixed(2)}. No wallet funds were reserved and no ICL request was sent. Review this amount and create a fresh approval.`
+      const [rejected] = await tx.update(iclBookingAuthorizations).set({
+        status: 'rejected',
+        providerResponse: { kind: 'charge_cap_mismatch', approvedCharge, currentCharge: amount },
+        providerError: message,
+        completedAt: new Date(),
+        updatedAt: new Date(),
+      }).where(and(eq(iclBookingAuthorizations.id, auth.id), eq(iclBookingAuthorizations.status, 'approved')))
+        .returning({ id: iclBookingAuthorizations.id })
+      if (!rejected) throw new HttpError(409, 'ICL booking authorization changed before the charge check could be saved.')
+      return { kind: 'charge_mismatch' as const, message }
     }
     const [orderClaim] = await tx.update(b2c_orders).set({ order_status: 'booking_in_progress', updated_at: new Date() })
       .where(and(eq(b2c_orders.id, auth.orderId), eq(b2c_orders.user_id, input.sellerId), eq(b2c_orders.order_status, 'draft'), sql`${b2c_orders.awb_number} IS NULL`))
@@ -171,8 +186,10 @@ export const claimAndReserveIclBooking = async (input: { authorizationId: string
       reservationTransactionId: transaction.id, claimedAt: new Date(), updatedAt: new Date(),
     }).where(and(eq(iclBookingAuthorizations.id, auth.id), eq(iclBookingAuthorizations.status, 'approved'))).returning({ id: iclBookingAuthorizations.id, customerReference: iclBookingAuthorizations.customerReference })
     if (!claimed) throw new HttpError(409, 'Authorization was claimed concurrently; no second provider request is allowed.')
-    return claimed
+    return { kind: 'claimed' as const, claim: claimed }
   })
+  if (result.kind === 'charge_mismatch') throw new HttpError(409, result.message)
+  return result.claim
 }
 
 export const settleIclBookingAuthorization = async (id: string, outcome: 'succeeded' | 'rejected' | 'uncertain', providerResponse?: Record<string, unknown>, providerError?: string) => db.transaction(async (tx) => {

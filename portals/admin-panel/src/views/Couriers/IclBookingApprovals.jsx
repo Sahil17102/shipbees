@@ -16,6 +16,9 @@ const renewedReferenceFor = (order, previousReference) => {
   return `${referenceFor(order).slice(0, 50 - suffix.length)}${suffix}`
 }
 const format = (value) => value === null || value === undefined || value === '' ? 'Not provided' : String(value)
+const chargeMismatchFor = (authorization) => authorization?.providerResponse?.kind === 'charge_cap_mismatch'
+  ? Number(authorization.providerResponse.currentCharge)
+  : null
 
 const IclBookingApprovals = () => {
   const toast = useToast()
@@ -46,7 +49,8 @@ const IclBookingApprovals = () => {
       ? renewedReferenceFor(item.order, item.authorization.customerReference)
       : referenceFor(item.order)
     const customerReference = String(current.customerReference || defaultReference).slice(0, 50)
-    const chargeCap = Number(current.chargeCap || item.order.sellerCharge || 0)
+    const suggestedCharge = chargeMismatchFor(item.authorization)
+    const chargeCap = Number(current.chargeCap ?? (suggestedCharge ?? item.order.sellerCharge) ?? 0)
     if (!mappingConfirmed || !customerReference || !(chargeCap > 0)) {
       toast({ title: 'Review mapping, reference and exact charge cap first', status: 'warning', duration: 4500 })
       return
@@ -92,15 +96,17 @@ const IclBookingApprovals = () => {
           <Text><b>Customer reference:</b> {selected.authorization.customerReference} · <b>cap:</b> {money(selected.authorization.chargeCap)} · <b>expires:</b> {new Date(selected.authorization.expiresAt).toLocaleString()}</Text>
           <Text><b>Authorized by admin:</b> {selected.authorization.firstApproverId} · <b>mapping confirmed:</b> {selected.authorization.mappingConfirmed ? 'yes' : 'no'}</Text>
           {selected.authorization.status === 'pending_second_approval' && <Alert status="info"><AlertIcon />This authorization was created under the previous approval flow. It expires at the time shown; then review and create a fresh single-admin authorization.</Alert>}
-          {selected.authorization.providerError && <Alert status={selected.authorization.status === 'uncertain' ? 'warning' : 'error'}><AlertIcon /><Box><Text fontWeight="700">Provider result</Text><Text>{selected.authorization.providerError}</Text><Text fontSize="sm">Do not retry an uncertain request. Reconcile this reference with ICL first.</Text></Box></Alert>}
-          {selected.authorization.providerResponse && <Box><Text fontWeight="700">Sanitized provider response</Text><Text fontSize="sm" whiteSpace="pre-wrap">{JSON.stringify(selected.authorization.providerResponse, null, 2)}</Text></Box>}
+          {selected.authorization.providerError && <Alert status={selected.authorization.status === 'uncertain' ? 'warning' : 'error'}><AlertIcon /><Box><Text fontWeight="700">{selected.authorization.providerResponse?.kind === 'charge_cap_mismatch' ? 'Pre-booking charge check' : 'Provider result'}</Text><Text>{selected.authorization.providerError}</Text>{selected.authorization.status === 'uncertain' && <Text fontSize="sm">Do not retry an uncertain request. Reconcile this reference with ICL first.</Text>}</Box></Alert>}
+          {selected.authorization.providerResponse && selected.authorization.providerResponse.kind !== 'charge_cap_mismatch' && <Box><Text fontWeight="700">Sanitized provider response</Text><Text fontSize="sm" whiteSpace="pre-wrap">{JSON.stringify(selected.authorization.providerResponse, null, 2)}</Text></Box>}
           {selected.authorization.status === 'uncertain' && <Alert status="warning"><AlertIcon />Booking result is uncertain; reference and reserved funds remain held pending reconciliation.</Alert>}
           {selected.authorization.status === 'succeeded' && <Alert status="success"><AlertIcon />Provider success recorded · AWB {format(selected.authorization.providerResponse?.awbNumber)}</Alert>}
           {(selected.authorization.status === 'rejected' || (['pending_second_approval', 'approved'].includes(selected.authorization.status) && new Date(selected.authorization.expiresAt).getTime() <= Date.now())) && selected.order.status === 'draft' && !selected.order.awbNumber && <Stack spacing={3}>
-            <Alert status="info"><AlertIcon />This authorization is closed or expired. Review the unchanged draft and create a fresh single-admin authorization.</Alert>
+            <Alert status="info"><AlertIcon />{selected.authorization.providerResponse?.kind === 'charge_cap_mismatch'
+              ? `Current wallet charge is ${money(selected.authorization.providerResponse.currentCharge)}; the previous approved cap was ${money(selected.authorization.providerResponse.approvedCharge)}. No funds were reserved and no ICL request was sent. Recheck the current quote and approve the exact charge below.`
+              : 'This authorization is closed or expired. Review the unchanged draft and create a fresh single-admin authorization.'}</Alert>
             <SimpleGrid columns={{ base: 1, md: 2 }} spacing={3}>
               <FormControl><FormLabel>New ICL customer reference</FormLabel><Input value={draft[selected.order.id]?.customerReference ?? renewedReferenceFor(selected.order, selected.authorization.customerReference)} onChange={(event) => setDraft((prev) => ({ ...prev, [selected.order.id]: { ...prev[selected.order.id], customerReference: event.target.value } }))} maxLength={50} /></FormControl>
-              <FormControl><FormLabel>Exact seller charge cap (INR)</FormLabel><Input type="number" min="0.01" step="0.01" value={draft[selected.order.id]?.chargeCap ?? selected.order.sellerCharge ?? ''} onChange={(event) => setDraft((prev) => ({ ...prev, [selected.order.id]: { ...prev[selected.order.id], chargeCap: event.target.value } }))} /></FormControl>
+              <FormControl><FormLabel>Exact seller charge cap (INR)</FormLabel><Input type="number" min="0.01" step="0.01" value={draft[selected.order.id]?.chargeCap ?? chargeMismatchFor(selected.authorization) ?? selected.order.sellerCharge ?? ''} onChange={(event) => setDraft((prev) => ({ ...prev, [selected.order.id]: { ...prev[selected.order.id], chargeCap: event.target.value } }))} /></FormControl>
             </SimpleGrid>
             <Checkbox isChecked={mappingConfirmed} onChange={(event) => setMappingConfirmed(event.target.checked)}>I reviewed an authorized ICL reference for this exact {format(selected.order.businessType)} / CSB {format(selected.order.csbType)} combination and confirm the exact charge cap shown.</Checkbox>
             <Button colorScheme="purple" isLoading={approveBooking.isPending} isDisabled={!mappingConfirmed} onClick={() => approve(selected)}>Approve one booking</Button>
