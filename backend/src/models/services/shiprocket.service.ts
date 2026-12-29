@@ -1631,7 +1631,7 @@ const normalizeVelocityPhone = (value: unknown) => {
 
 const normalizeVelocityEmail = (value: unknown) => {
   const email = trimText(value).toLowerCase()
-  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ? email : 'noreply@shipraylogistics.in'
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ? email : 'noreply@shipbees.in'
 }
 
 const getVelocityPickupCacheKey = (params: ShipmentParams, userId: string) =>

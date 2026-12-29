@@ -53,7 +53,7 @@ const PrivacyPolicy = () => {
               <>
                 Your Privacy Rights: You may review, update, or correct your details, or withdraw
                 consent by contacting us at{' '}
-                <Link href="mailto:info@shipray.com">info@shipray.com</Link>.
+                <Link href="mailto:info@shipbees.in">info@shipbees.in</Link>.
               </>
             }
           />
@@ -73,10 +73,10 @@ const PrivacyPolicy = () => {
               <>
                 Grievance Officer: If you have queries or complaints, reach out to us at{' '}
                 <a
-                  href="mailto:info@shipray.com"
+                  href="mailto:info@shipbees.in"
                   style={{ color: '#fccf5e', textDecoration: 'none' }}
                 >
-                  info@shipray.com
+                  info@shipbees.in
                 </a>
                 .
               </>

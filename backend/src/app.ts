@@ -154,13 +154,10 @@ const allowedOrigins = new Set([
   'http://localhost:5174',
   'http://localhost:5176',
   'http://localhost:5177',
-  'https://shipraylogistics.in',
-  'https://www.shipraylogistics.in',
-  'https://app.shipraylogistics.in',
-  'https://admin.shipraylogistics.in',
-  'https://franchise.shipraylogistics.in',
   'https://shipbees.in',
   'https://www.shipbees.in',
+  'https://admin.shipbees.in',
+  'https://franchise.shipbees.in',
   ...configuredAllowedOrigins,
 ])
 
@@ -172,7 +169,7 @@ const isAllowedOrigin = (origin: string) => {
   }
 
   // Allow first-party HTTPS subdomains like preview or alternate app hosts.
-  return /^https:\/\/([a-z0-9-]+\.)*(shipraylogistics\.in|shipbees\.in)$/.test(normalizedOrigin)
+  return /^https:\/\/([a-z0-9-]+\.)*shipbees\.in$/.test(normalizedOrigin)
 }
 
 app.use(
@@ -231,9 +228,9 @@ const apiStatus = (_req: express.Request, res: express.Response) =>
     status: 'online',
     apiBase: '/api',
     clientUrl: process.env.CLIENT_URL || 'https://shipbees.in',
-    adminUrl: process.env.ADMIN_URL || 'https://admin.shipraylogistics.in',
+    adminUrl: process.env.ADMIN_URL || 'https://admin.shipbees.in',
     franchisePortalUrl:
-      process.env.FRANCHISE_PORTAL_URL || 'https://franchise.shipraylogistics.in',
+      process.env.FRANCHISE_PORTAL_URL || 'https://franchise.shipbees.in',
   })
 
 app.get('/', apiStatus)
@@ -297,7 +294,7 @@ app.use('/api', rtoRoutes)
 app.use('/api/v1', externalApiRoutes)
 app.use('/api/franchise/v1', franchiseRoutes)
 // Amazon Shipping tracking webhook. The public production URL is:
-// https://api.shipraylogistics.in/webhooks/amazon-shipping/tracking
+// https://api.shipbees.in/webhooks/amazon-shipping/tracking
 app.get(AMAZON_SHIPPING_WEBHOOK_PATH, amazonShippingTrackingWebhookHealthHandler)
 app.post(AMAZON_SHIPPING_WEBHOOK_PATH, express.json(), amazonShippingTrackingWebhookHandler)
 app.post('/api/webhook/amazon-shipping/tracking', express.json(), amazonShippingTrackingWebhookHandler)

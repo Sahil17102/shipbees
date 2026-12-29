@@ -336,7 +336,7 @@ export const sendFranchiseInvitationEmail = async (opts: {
   temporaryPassword?: string | null
 }) => {
   const portalUrl = String(
-    process.env.FRANCHISE_PORTAL_URL || 'https://franchise.shipray.com',
+    process.env.FRANCHISE_PORTAL_URL || 'https://franchise.shipbees.in',
   ).replace(/\/+$/, '')
 
   const html = renderEmailFrame({
@@ -378,7 +378,7 @@ type SellerOrderEmailOptions = {
 }
 
 const merchantPortalUrl = () =>
-  String(process.env.CLIENT_URL || process.env.FRONTEND_URL || 'https://app.shipraylogistics.in')
+  String(process.env.CLIENT_URL || process.env.FRONTEND_URL || 'https://shipbees.in')
     .replace(/\/+$/, '')
 
 const formatEventDate = (value?: string | Date | null) => {

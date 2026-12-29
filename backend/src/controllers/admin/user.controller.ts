@@ -290,7 +290,7 @@ export async function createUserImpersonationSession(req: any, res: Response) {
     const clientBaseUrl = String(
       process.env.CLIENT_URL ||
         process.env.FRONTEND_URL ||
-        'https://app.shipraylogistics.in',
+        'https://shipbees.in',
     ).replace(/\/+$/, '')
 
     console.log('[AdminImpersonation] session issued', {

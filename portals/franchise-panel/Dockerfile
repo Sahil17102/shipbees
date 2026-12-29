@@ -10,7 +10,7 @@ RUN npm ci
 
 COPY . .
 
-ARG VITE_API_BASE_URL=https://api.shipraylogistics.in/api
+ARG VITE_API_BASE_URL=https://api.shipbees.in/api
 ENV VITE_API_BASE_URL=${VITE_API_BASE_URL}
 
 RUN npm run build

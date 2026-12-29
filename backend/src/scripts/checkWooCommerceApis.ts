@@ -143,7 +143,7 @@ const startMockWooCommerceServer = async () => {
             id: 7,
             name: 'Existing order webhook',
             topic: 'order.created',
-            delivery_url: 'https://api.shipray.com/api/webhook/woocommerce/orders',
+            delivery_url: 'https://api.shipbees.in/api/webhook/woocommerce/orders',
             status: 'active',
           },
         ])

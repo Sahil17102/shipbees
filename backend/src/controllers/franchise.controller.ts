@@ -89,7 +89,7 @@ export const getPublicFranchiseOpportunities = async (_req: Request, res: Respon
     data: {
       products,
       territories,
-      quoteEmail: 'info@shipraylogistics.com',
+      quoteEmail: 'info@shipbees.in',
       quotePhone: '+91 84878 81121',
     },
   })

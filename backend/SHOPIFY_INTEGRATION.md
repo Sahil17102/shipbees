@@ -41,7 +41,7 @@ Create one ShipBees app from the Shopify Dev Dashboard. The Shopify app's client
 Configure the embedded app URL:
 
 ```text
-https://app.shipray.com/shopify/install
+https://shipbees.in/shopify/install
 ```
 
 This must match `application_url` in `courier-cart-client/shopify.app.toml`. Shopify loads this public frontend route inside Shopify Admin. The page obtains a fresh App Bridge ID token, exchanges it for the store's expiring offline access token, and then exchanges a short-lived ShipBees bootstrap token without requiring a separate ShipBees login.
@@ -51,7 +51,7 @@ The live Shopify app configuration must remain embedded. After changing `courier
 Configure the allowed redirection URL:
 
 ```text
-https://api.shipray.com/api/integrations/shopify/oauth/callback
+https://api.shipbees.in/api/integrations/shopify/oauth/callback
 ```
 
 For local testing, use a public HTTPS tunnel for the backend and add that callback too:
@@ -65,13 +65,13 @@ https://your-ngrok-domain.ngrok-free.app/api/integrations/shopify/oauth/callback
 `API_URL` must be the public backend origin and must not include `/api`.
 
 ```bash
-API_URL=https://api.shipray.com
+API_URL=https://api.shipbees.in
 SHOPIFY_CLIENT_ID=your_shopify_client_id
 SHOPIFY_CLIENT_SECRET=your_shopify_client_secret
 SHOPIFY_BOOTSTRAP_SECRET=optional_shared_secret_for_public_install_bootstrap
 SHOPIFY_SCOPES=read_orders,write_orders,read_merchant_managed_fulfillment_orders,write_merchant_managed_fulfillment_orders
 SHOPIFY_API_VERSION=2026-07
-SHOPIFY_OAUTH_SUCCESS_URL=https://app.shipray.com/channels/connected
+SHOPIFY_OAUTH_SUCCESS_URL=https://shipbees.in/channels/connected
 SHOPIFY_SEND_OAUTH_SCOPE=false
 ```
 

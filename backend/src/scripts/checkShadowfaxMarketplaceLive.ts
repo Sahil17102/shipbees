@@ -284,7 +284,7 @@ const buildBookingPayload = async (route: SelectedRoute, orderNumber: string) =>
       state: destination.state,
       pincode: destination.pincode,
       phone: '9999999999',
-      email: 'smoke-test@shipray.com',
+      email: 'smoke-test@shipbees.in',
     },
     rto: rtoAddress
       ? {

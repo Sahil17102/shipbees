@@ -39,13 +39,13 @@ All ShipBees admin endpoints require an authenticated admin. Configure these pub
 
 ```text
 Booking Events Webhook URL:
-https://api.shipraylogistics.in/api/webhooks/indiapost/booking
+https://api.shipbees.in/api/webhooks/indiapost/booking
 
 Other Events Webhook URL:
-https://api.shipraylogistics.in/api/webhooks/indiapost/other
+https://api.shipbees.in/api/webhooks/indiapost/other
 ```
 
-Both URLs expose `GET` health checks for provider-side test buttons and accept `POST` event payloads. The legacy generic callback remains available at `https://api.shipraylogistics.in/api/webhooks/indiapost/events`.
+Both URLs expose `GET` health checks for provider-side test buttons and accept `POST` event payloads. The legacy generic callback remains available at `https://api.shipbees.in/api/webhooks/indiapost/events`.
 
 The callback validates the customer ID and optional secret/IP allowlist, updates matching B2C or B2B orders, writes tracking history, and queues events received before their order is committed.
 

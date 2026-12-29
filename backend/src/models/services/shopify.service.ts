@@ -3249,7 +3249,7 @@ const buildTrackingUrl = (trackingNumber: string) => {
     process.env.FRONTEND_URL ||
       process.env.CLIENT_URL ||
       process.env.APP_URL ||
-      'https://app.shipray.com',
+      'https://shipbees.in',
   )
     .trim()
     .replace(/\/+$/, '')

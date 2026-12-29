@@ -667,7 +667,7 @@ const normalizePublicUrl = (value: unknown, fallback: string) => {
 }
 
 const getPublicApiUrl = () =>
-  normalizePublicUrl(process.env.API_URL || process.env.PUBLIC_API_URL, 'https://api.shipray.com')
+  normalizePublicUrl(process.env.API_URL || process.env.PUBLIC_API_URL, 'https://api.shipbees.in')
 
 const resolvePublicWebhookUrl = (envName: string, path: string) => {
   const configured = optionalCredentialString(process.env[envName])

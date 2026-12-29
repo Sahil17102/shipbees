@@ -1,7 +1,7 @@
 const normalize = (value?: unknown) => String(value ?? '').trim()
 
 export const DEFAULT_EMAIL_FROM_NAME = 'ShipBees'
-export const DEFAULT_EMAIL_FROM_ADDRESS = 'no-reply@shipray.com'
+export const DEFAULT_EMAIL_FROM_ADDRESS = 'no-reply@shipbees.in'
 
 export const getEmailFromAddress = () => normalize(process.env.EMAIL_FROM) || DEFAULT_EMAIL_FROM_ADDRESS
 

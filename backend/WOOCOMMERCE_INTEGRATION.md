@@ -34,13 +34,13 @@ Do not include `/api` in this value.
 Example:
 
 ```bash
-API_URL=https://api.shipray.com
+API_URL=https://api.shipbees.in
 ```
 
 The app will register this webhook delivery URL:
 
 ```text
-https://api.shipray.com/api/webhook/woocommerce/orders
+https://api.shipbees.in/api/webhook/woocommerce/orders
 ```
 
 Optional:

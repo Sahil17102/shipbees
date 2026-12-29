@@ -194,7 +194,7 @@ const startMockShopifyServer = async () => {
                   node: {
                     id: 'gid://shopify/WebhookSubscription/111',
                     topic: 'ORDERS_CREATE',
-                    uri: 'https://api.shipray.com/api/webhooks/shopify/order-created',
+                    uri: 'https://api.shipbees.in/api/webhooks/shopify/order-created',
                   },
                 },
               ],
