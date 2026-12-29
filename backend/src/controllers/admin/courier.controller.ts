@@ -57,6 +57,7 @@ import {
   ensureInternationalCourierCatalog,
   INTERNATIONAL_COURIER_PROVIDERS,
   readConnectionStatus,
+  readIclConnectionStatus,
 } from '../../models/services/internationalCourierCatalog.service'
 
 const ADMIN_VISIBLE_COURIER_PROVIDERS = [
@@ -86,6 +87,12 @@ const getAdminCourierConnection = (
     const configured = provider === 'icl'
       ? Boolean(credential?.username && credential?.clientId && credential?.password)
       : Boolean(credential?.username && credential?.password)
+    if (provider === 'icl') {
+      return {
+        credentialsConfigured: configured,
+        ...readIclConnectionStatus(credential?.metadata, configured),
+      }
+    }
     const connection = readConnectionStatus(credential?.metadata)
     return {
       credentialsConfigured: configured,
@@ -826,7 +833,8 @@ export const getCourierCredentialsController = async (req: Request, res: Respons
         hasPassword: false,
         configured: false,
         connected: false,
-        connectionStatus: 'untested',
+        connectionStatus: 'setup_required',
+        connectionMessage: 'ICL production credentials are incomplete.',
         connectionCheckedAt: '',
       },
       iclUat: {
@@ -989,14 +997,15 @@ export const getCourierCredentialsController = async (req: Request, res: Respons
       } else if (provider === 'icl') {
         const userId = String(row.username || '').trim()
         const customerCode = String(row.clientId || '').trim()
+        const configured = Boolean(userId && customerCode && String(row.password || '').trim())
         acc.icl = {
           provider: 'icl',
           apiBase: 'https://cloud.iclinternational.in',
           userId,
           customerCode,
           hasPassword: Boolean(String(row.password || '').trim()),
-          configured: Boolean(userId && customerCode && String(row.password || '').trim()),
-          ...readConnectionStatus(row.metadata),
+          configured,
+          ...readIclConnectionStatus(row.metadata, configured),
         }
       } else if (provider === 'icl_uat') {
         const userId = String(row.username || '').trim()

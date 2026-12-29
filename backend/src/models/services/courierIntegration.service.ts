@@ -10,6 +10,7 @@ import { courier_credentials } from '../schema/courierCredentials'
 import {
   ensureInternationalCourierCatalog,
   INTERNATIONAL_COURIER_PROVIDERS,
+  readIclConnectionStatus,
   readConnectionStatus,
 } from './internationalCourierCatalog.service'
 import { getUserPlanId } from './plan.service'
@@ -64,9 +65,14 @@ const buildUserCourierWhereClause = async (filters: CourierFilters = {}) => {
   const credentialRows = await db.select({
     provider: courier_credentials.provider,
     metadata: courier_credentials.metadata,
+    username: courier_credentials.username,
+    clientId: courier_credentials.clientId,
+    password: courier_credentials.password,
   }).from(courier_credentials).where(inArray(courier_credentials.provider, [...INTERNATIONAL_COURIER_PROVIDERS]))
   const connected = new Set(
-    credentialRows.filter((row) => readConnectionStatus(row.metadata).connected).map((row) => row.provider),
+    credentialRows.filter((row) => row.provider === 'icl'
+      ? Boolean(row.username && row.clientId && row.password)
+      : readConnectionStatus(row.metadata).connected).map((row) => row.provider),
   )
   const hiddenProviders = INTERNATIONAL_COURIER_PROVIDERS.filter((provider) => !connected.has(provider))
   const conditions = [buildCourierWhereClause(filters), eq(couriers.isEnabled, true)].filter(Boolean) as any[]
@@ -105,9 +111,17 @@ export const getAllCouriersPaginated = async ({
     .orderBy(getSortClause(sortBy))
     .limit(limit)
     .offset(offset)
-  const credentialRows = await db.select({ provider: courier_credentials.provider, metadata: courier_credentials.metadata })
+  const credentialRows = await db.select({
+    provider: courier_credentials.provider,
+    metadata: courier_credentials.metadata,
+    username: courier_credentials.username,
+    clientId: courier_credentials.clientId,
+    password: courier_credentials.password,
+  })
     .from(courier_credentials).where(inArray(courier_credentials.provider, [...INTERNATIONAL_COURIER_PROVIDERS]))
-  const connectionMap = new Map(credentialRows.map((row) => [row.provider, readConnectionStatus(row.metadata)]))
+  const connectionMap = new Map(credentialRows.map((row) => [row.provider, row.provider === 'icl'
+    ? readIclConnectionStatus(row.metadata, Boolean(row.username && row.clientId && row.password))
+    : readConnectionStatus(row.metadata)]))
   return rows.map((courier) => ({
     ...courier,
     connectionStatus: connectionMap.get(courier.serviceProvider)?.connectionStatus || 'not_applicable',

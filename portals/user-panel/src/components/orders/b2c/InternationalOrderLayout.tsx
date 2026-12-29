@@ -336,7 +336,7 @@ export default function InternationalOrderLayout({
 
       <Section title="Account Details">
         <Alert severity="warning" sx={{ mb: 1 }}>
-          ICL dashboard choices and API fields are not identical. The original request sample uses ManifestGstDetails.Format = CSBType (CSB4); the selected report template has no documented request field. Account acceptance and API permission remain unverified.
+          FedEx bookings here use ICL. ICL documents only an endpoint that creates an AWB; it has no safe credentials-only connection test. A configured account therefore remains unverified until ICL confirms production API access and the shipment-field mapping for this exact order type, or a separately approved real booking succeeds. The supplied contract sample covers B2B / CSB4 only, and the selected report template has no documented request field. Do not treat the courier option or ShipBees rate-card as proof of ICL acceptance or a provider quote.
         </Alert>
         <Grid container spacing={0.8} alignItems="flex-start">
           <Grid size={{ xs: 12, lg: 9 }}><OrderDetailsForm prepaidOnly /></Grid>

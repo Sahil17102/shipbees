@@ -76,3 +76,12 @@ export const readConnectionStatus = (metadata: unknown) => {
     connectionCheckedAt: String(value.connectionCheckedAt || ''),
   }
 }
+
+export const readIclConnectionStatus = (_metadata: unknown, configured: boolean) => ({
+  connectionStatus: configured ? 'configured_no_safe_test' : 'setup_required',
+  connected: false,
+  connectionCheckedAt: '',
+  connectionMessage: configured
+    ? 'Credentials are configured. ICL documents only an AWB booking endpoint, so account/API access cannot be tested without creating a shipment.'
+    : 'ICL production credentials are incomplete.',
+})

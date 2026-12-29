@@ -95,6 +95,8 @@ const Couriers = () => {
             ? 'Setup required'
             : value === 'untested'
               ? 'Test required'
+              : value === 'configured_no_safe_test'
+                ? 'Configured · no safe test'
               : 'Connection failed'
       return (
         <Badge colorScheme={value === 'connected' ? 'green' : value === 'not_applicable' ? 'gray' : 'orange'}>
