@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import {
   ICL_DASHBOARD_CONSIGNEE_DOCUMENTS,
   ICL_DASHBOARD_CSB_TYPES,
+  ICL_SUPPORTED_BOOKING_COMBINATIONS,
   ICL_DASHBOARD_GIFT_VALUES,
   ICL_DASHBOARD_KYC_UPLOAD_TYPES,
   ICL_DASHBOARD_REPORT_TEMPLATES,
@@ -21,6 +22,7 @@ import {
   getIclEnvironmentConfig,
   ICL_DOCUMENTED_REQUEST_FIELDS,
   ICL_DOCUMENTED_RESPONSE_FIELDS,
+  hasIclAwbForCustomerReference,
   parseIclBookingResponse,
 } from '../utils/iclContract'
 
@@ -38,6 +40,10 @@ expectError(() => normalizeIclBusinessType('B2C', true), 'cannot be marked as Co
 expectError(() => normalizeIclBusinessType('C2C', true), 'C2C cannot be marked as Commercial')
 
 assert.deepEqual(ICL_DASHBOARD_CSB_TYPES, ['CSB4', 'CSB5', 'COMMERCIAL'])
+assert.deepEqual(ICL_SUPPORTED_BOOKING_COMBINATIONS, [
+  { businessType: 'B2B', csbType: 'CSB4' },
+  { businessType: 'B2C', csbType: 'CSB4' },
+])
 assert.deepEqual(ICL_DASHBOARD_GIFT_VALUES, ['SALE', 'Commercial', 'Samples not for sale'])
 assert.equal(ICL_DASHBOARD_REPORT_TEMPLATES.includes('B2C.rpt'), true)
 assert.equal(ICL_DASHBOARD_REPORT_TEMPLATES.includes('B2B.rpt'), true)
@@ -131,14 +137,23 @@ assert.equal(internationalWeightKg(20, 'g'), 0.02)
 assert.equal(internationalWeightKg(500, 'g'), 0.5)
 assert.equal(internationalWeightKg(20, 'kg'), 20)
 assert.equal('ExportReason' in knownPayloadFields, true)
-for (const businessType of ['C2C', 'B2C', 'B2B'] as const) {
+for (const businessType of ['B2C', 'B2B'] as const) {
   assert.equal(validateIclBusinessFields({
     businessType,
-    csbType: businessType === 'B2C' ? 'CSB4' : 'CSB5',
+    csbType: 'CSB4',
     giftValue: 'SALE',
-    reportTemplate: businessType === 'B2C' ? 'B2C.rpt' : 'B2B.rpt',
+    reportTemplate: businessType === 'B2C' ? 'PERSONAL.rpt' : 'B2B.rpt',
     shipperDocumentType: businessType === 'B2C' ? 'PAN Number' : 'GSTIN (Normal)',
   }), undefined)
+}
+for (const [businessType, csbType] of [['C2C', 'CSB4'], ['B2B', 'CSB5'], ['B2C', 'COMMERCIAL']] as const) {
+  assert.throws(() => validateIclBusinessFields({
+    businessType,
+    csbType,
+    giftValue: 'SALE',
+    reportTemplate: 'B2B.rpt',
+    shipperDocumentType: 'PAN Number',
+  }), /available only for the supported B2B\/CSB4 and B2C\/CSB4 combinations/)
 }
 
 assert.equal(validateIclDocumentedMockFixture(iclDocumentedB2bCsb4Mock), undefined)
@@ -209,6 +224,12 @@ assert.deepEqual(documentedSuccess, {
   pdfLabel: 'MOCK-PDF-LABEL',
   label: '',
 })
+assert.equal(hasIclAwbForCustomerReference({
+  Response: { ResponseCode: 'TD01', Status: 'Fail', AWBNo: '6000000001', RefNo: 'SB-TEST-R1' },
+}, 'SB-TEST-R1'), true)
+assert.equal(hasIclAwbForCustomerReference({
+  Response: { ResponseCode: 'TD01', Status: 'Fail', AWBNo: '6000000001', RefNo: 'SB-OTHER-R1' },
+}, 'SB-TEST-R1'), false)
 assert.equal(parseIclBookingResponse({
   Response: { ResponseCode: 'RT01', Status: 'Success', ErrorCode: 0, AWBNo: 'MOCK-AWB', RefNoExists: 'true' },
 }).duplicateReference, true)

@@ -86,6 +86,14 @@ export type IclBookingResponseSummary = {
   label: string
 }
 
+export const hasIclAwbForCustomerReference = (body: IclDocumentedResponseBody, expectedReference: unknown) => {
+  const response = body?.Response || {}
+  const awb = String(response.AWBNo || '').trim()
+  const providerReference = String(response.RefNo || '').trim()
+  const requestReference = String(expectedReference || '').trim()
+  return Boolean(awb && requestReference && providerReference === requestReference)
+}
+
 const isTruthyProviderFlag = (value: unknown) =>
   value === true || ['1', 'true', 'y', 'yes'].includes(String(value ?? '').trim().toLowerCase())
 

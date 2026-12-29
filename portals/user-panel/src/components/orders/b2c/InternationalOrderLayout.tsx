@@ -35,6 +35,7 @@ import {
   ICL_CSB_TYPES,
   ICL_GIFT_VALUES,
   ICL_KYC_DOCUMENT_TYPES,
+  isIclBookingCombinationSupported,
   ICL_REPORT_TEMPLATES,
   ICL_SHIPPER_DOCUMENTS,
 } from '../../../utils/internationalBookingForm'
@@ -114,6 +115,9 @@ const getSelfNetworkServices = (country: string) => {
   if (normalized === 'united states' || normalized === 'usa') return ['Self USA']
   return ['Self Australia Direct', 'Self Canada', 'Self New Zealand', 'Self UK', 'Self USA']
 }
+
+const isIclCourier = (item: InternationalCourierCatalogItem) =>
+  /(?:^|[^a-z])(icl|fedex)(?:$|[^a-z])/i.test(`${item.courierName} ${item.displayName || ''}`)
 
 const ConsigneeFields = ({ control }: { control: Control<B2CFormData> }) => {
   const { getValues } = useFormContext<B2CFormData>()
@@ -281,14 +285,18 @@ export default function InternationalOrderLayout({
   const selectedCourierName = watch('internationalCourierName') || ''
   const selectedServiceName = watch('internationalServiceType') || ''
   const destinationCountry = watch('country') || ''
-  const selectedCourier = courierCatalog.find((item) =>
+  const selectedBusinessType = watch('internationalBusinessType') || ''
+  const selectedCsbType = watch('internationalCsbType') || ''
+  const iclBookingCombinationSupported = isIclBookingCombinationSupported(selectedBusinessType, selectedCsbType)
+  const visibleCourierCatalog = courierCatalog.filter((item) => !isIclCourier(item) || iclBookingCombinationSupported)
+  const selectedCourier = visibleCourierCatalog.find((item) =>
     item.courierName === selectedCourierName && item.serviceType === selectedServiceName,
-  ) || courierCatalog.find((item) => item.courierName === selectedCourierName)
+  ) || visibleCourierCatalog.find((item) => item.courierName === selectedCourierName)
   // The catalog is service-level. Non-self couriers are shown once, while each
   // DilliKing service is exposed directly instead of the generic Self Network.
   const courierOptions = Array.from(
     new Map(
-      courierCatalog.map((item) => [
+      visibleCourierCatalog.map((item) => [
         item.courierName.toLowerCase() === 'dilliking'
           ? `self::${item.serviceType.toLowerCase()}`
           : String(item.displayName || item.courierName).trim().toLowerCase(),
@@ -302,7 +310,18 @@ export default function InternationalOrderLayout({
         ...getSelfNetworkServices(destinationCountry),
         ...(selectedServiceName ? [selectedServiceName] : []),
       ]))
-    : [...new Set(courierCatalog.filter((item) => item.courierName === selectedCourierName).map((item) => item.serviceType))]
+    : [...new Set(visibleCourierCatalog.filter((item) => item.courierName === selectedCourierName).map((item) => item.serviceType))]
+
+  useEffect(() => {
+    const selectedIsIcl = courierCatalog.some((item) =>
+      isIclCourier(item) && [item.courierName, item.displayName].some((name) =>
+        String(name || '').trim().toLowerCase() === String(selectedCourierName).trim().toLowerCase()),
+    )
+    if (selectedIsIcl && !iclBookingCombinationSupported) {
+      setValue('internationalCourierName', '')
+      setValue('internationalServiceType', '')
+    }
+  }, [courierCatalog, selectedCourierName, iclBookingCombinationSupported, setValue])
 
   useEffect(() => {
     let active = true
@@ -336,7 +355,7 @@ export default function InternationalOrderLayout({
 
       <Section title="Account Details">
         <Alert severity="warning" sx={{ mb: 1 }}>
-          FedEx bookings here use ICL. ICL documents only an endpoint that creates an AWB; it has no safe credentials-only connection test. A configured account therefore remains unverified until ICL confirms production API access and the shipment-field mapping for this exact order type, or a separately approved real booking succeeds. The supplied contract sample covers B2B / CSB4 only, and the selected report template has no documented request field. Do not treat the courier option or ShipBees rate-card as proof of ICL acceptance or a provider quote.
+          FedEx bookings use ICL. FedEx is shown only for B2B / CSB4 and B2C / CSB4, the combinations supported by the supplied ICL contract sample and ICL AWB history. Other courier options stay available for other combinations. A provider response that includes an AWB is treated as a booking even if ICL also returns an error message, so do not retry an order with an AWB.
         </Alert>
         <Grid container spacing={0.8} alignItems="flex-start">
           <Grid size={{ xs: 12, lg: 9 }}><OrderDetailsForm prepaidOnly /></Grid>
@@ -351,6 +370,17 @@ export default function InternationalOrderLayout({
                   {ICL_BUSINESS_TYPES.map((value) => (
                     <MenuItem key={value} value={value}>{value === 'C2C' ? 'C2C (personal shipment)' : value}</MenuItem>
                   ))}
+                </TextField>
+              )}
+            />
+            <Controller
+              name="internationalCsbType"
+              control={control}
+              rules={{ required: 'Select CSB type' }}
+              render={({ field, fieldState }) => (
+                <TextField {...field} select required fullWidth size="small" label="CSB Type (dashboard value)" value={field.value || ''} error={!!fieldState.error} helperText={fieldState.error?.message || 'Choose the ICL combination before selecting FedEx.'} sx={{ ...compactFieldSx, mt: 0.8 }}>
+                  <MenuItem value="">Select</MenuItem>
+                  {ICL_CSB_TYPES.map((value) => <MenuItem key={value} value={value}>{value}</MenuItem>)}
                 </TextField>
               )}
             />
@@ -429,7 +459,7 @@ export default function InternationalOrderLayout({
                     value={field.value?.toLowerCase() === 'dilliking' ? selectedServiceName : field.value || ''}
                     disabled={catalogLoading}
                     error={!!fieldState.error}
-                    helperText={fieldState.error?.message || (catalogLoading ? 'Loading active couriers...' : 'Choose any active international courier')}
+                    helperText={fieldState.error?.message || (catalogLoading ? 'Loading active couriers...' : (iclBookingCombinationSupported ? 'Choose an active international courier' : 'FedEx via ICL is shown only for B2B/CSB4 or B2C/CSB4'))}
                     onChange={(event) => {
                       const optionValue = event.target.value
                       const selectedOption = courierOptions.find((item) => (
@@ -541,14 +571,6 @@ export default function InternationalOrderLayout({
         <AccordionDetails>
           <Section title="Invoice, commercial & performa details">
             <Grid container spacing={0.7} sx={{ mb: 1 }}>
-              <Grid size={{ xs: 12, sm: 6, lg: 3 }}>
-                  <Controller name="internationalCsbType" control={control} rules={{ required: 'Select CSB type' }} render={({ field, fieldState }) => (
-                  <TextField {...field} select required fullWidth size="small" label="CSB Type (dashboard value)" value={field.value || ''} error={!!fieldState.error} helperText={fieldState.error?.message} sx={compactFieldSx}>
-                    <MenuItem value="">Select</MenuItem>
-                    {ICL_CSB_TYPES.map((value) => <MenuItem key={value} value={value}>{value}</MenuItem>)}
-                  </TextField>
-                )} />
-              </Grid>
               <Grid size={{ xs: 12, sm: 6, lg: 3 }}>
                   <Controller name="internationalInvoiceFormat" control={control} rules={{ required: 'Select the dashboard report template' }} render={({ field, fieldState }) => (
                   <TextField {...field} select required fullWidth size="small" label="Format report template" value={field.value || ''} error={!!fieldState.error} helperText={fieldState.error?.message} sx={compactFieldSx}>

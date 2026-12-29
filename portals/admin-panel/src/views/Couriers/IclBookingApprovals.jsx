@@ -19,6 +19,7 @@ const format = (value) => value === null || value === undefined || value === '' 
 const chargeMismatchFor = (authorization) => authorization?.providerResponse?.kind === 'charge_cap_mismatch'
   ? Number(authorization.providerResponse.currentCharge)
   : null
+const providerAwbFor = (authorization) => String(authorization?.providerResponse?.awbNumber || '').trim()
 
 const IclBookingApprovals = () => {
   const toast = useToast()
@@ -97,10 +98,11 @@ const IclBookingApprovals = () => {
           <Text><b>Authorized by admin:</b> {selected.authorization.firstApproverId} · <b>mapping confirmed:</b> {selected.authorization.mappingConfirmed ? 'yes' : 'no'}</Text>
           {selected.authorization.status === 'pending_second_approval' && <Alert status="info"><AlertIcon />This authorization was created under the previous approval flow. It expires at the time shown; then review and create a fresh single-admin authorization.</Alert>}
           {selected.authorization.providerError && <Alert status={selected.authorization.status === 'uncertain' ? 'warning' : 'error'}><AlertIcon /><Box><Text fontWeight="700">{selected.authorization.providerResponse?.kind === 'charge_cap_mismatch' ? 'Pre-booking charge check' : 'Provider result'}</Text><Text>{selected.authorization.providerError}</Text>{selected.authorization.status === 'uncertain' && <Text fontSize="sm">Do not retry an uncertain request. Reconcile this reference with ICL first.</Text>}</Box></Alert>}
+          {providerAwbFor(selected.authorization) && !selected.order.awbNumber && <Alert status="warning"><AlertIcon /><Box><Text fontWeight="700">ICL returned an AWB; local order needs reconciliation</Text><Text>AWB {providerAwbFor(selected.authorization)} is attached to this ICL customer reference. Do not approve or submit another booking for this order.</Text></Box></Alert>}
           {selected.authorization.providerResponse && selected.authorization.providerResponse.kind !== 'charge_cap_mismatch' && <Box><Text fontWeight="700">Sanitized provider response</Text><Text fontSize="sm" whiteSpace="pre-wrap">{JSON.stringify(selected.authorization.providerResponse, null, 2)}</Text></Box>}
           {selected.authorization.status === 'uncertain' && <Alert status="warning"><AlertIcon />Booking result is uncertain; reference and reserved funds remain held pending reconciliation.</Alert>}
           {selected.authorization.status === 'succeeded' && <Alert status="success"><AlertIcon />Provider success recorded · AWB {format(selected.authorization.providerResponse?.awbNumber)}</Alert>}
-          {(selected.authorization.status === 'rejected' || (['pending_second_approval', 'approved'].includes(selected.authorization.status) && new Date(selected.authorization.expiresAt).getTime() <= Date.now())) && selected.order.status === 'draft' && !selected.order.awbNumber && <Stack spacing={3}>
+          {(selected.authorization.status === 'rejected' || (['pending_second_approval', 'approved'].includes(selected.authorization.status) && new Date(selected.authorization.expiresAt).getTime() <= Date.now())) && selected.order.status === 'draft' && !selected.order.awbNumber && !providerAwbFor(selected.authorization) && <Stack spacing={3}>
             <Alert status="info"><AlertIcon />{selected.authorization.providerResponse?.kind === 'charge_cap_mismatch'
               ? `Current wallet charge is ${money(selected.authorization.providerResponse.currentCharge)}; the previous approved cap was ${money(selected.authorization.providerResponse.approvedCharge)}. No funds were reserved and no ICL request was sent. Recheck the current quote and approve the exact charge below.`
               : 'This authorization is closed or expired. Review the unchanged draft and create a fresh single-admin authorization.'}</Alert>

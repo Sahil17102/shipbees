@@ -115,6 +115,15 @@ export const createIclBookingAuthorization = async (input: {
   if (!order || order.user_id !== input.sellerId) throw new HttpError(404, 'Seller order not found.')
   if (String(order.shipment_scope).toLowerCase() !== 'international' || order.awb_number) throw new HttpError(409, 'Authorization requires an unbooked international draft with no AWB.')
   if (String(order.order_status || '').toLowerCase() !== 'draft') throw new HttpError(409, 'Authorization requires an order in draft status.')
+  const [priorAuthorization] = await db.select({ providerResponse: iclBookingAuthorizations.providerResponse })
+    .from(iclBookingAuthorizations)
+    .where(eq(iclBookingAuthorizations.orderId, order.id))
+    .orderBy(desc(iclBookingAuthorizations.createdAt))
+    .limit(1)
+  const providerAwb = String((priorAuthorization?.providerResponse as Record<string, unknown> | null)?.awbNumber || '').trim()
+  if (providerAwb) {
+    throw new HttpError(409, `ICL returned AWB ${providerAwb} for this order. Reconcile the existing shipment before creating another authorization.`)
+  }
   const international = order.international_details as Record<string, unknown> | null
   if (!international || !international.businessType) throw new HttpError(400, 'Saved international classification is required.')
   return db.transaction(async (tx) => {

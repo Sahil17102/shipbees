@@ -4,6 +4,19 @@ export type IclBusinessType = 'C2C' | 'B2C' | 'B2B'
 
 export type IclShipperDocumentType = 'GSTIN (Normal)' | 'IEC CERTIFICATE' | 'PAN Number'
 
+// These are the only ICL combinations supported by evidence currently in
+// hand: B2B/CSB4 from ICL's supplied contract sample and B2C/CSB4 from the
+// provider AWB record for this ShipBees shipment. Keep this allowlist narrow.
+export const ICL_SUPPORTED_BOOKING_COMBINATIONS = [
+  { businessType: 'B2B', csbType: 'CSB4' },
+  { businessType: 'B2C', csbType: 'CSB4' },
+] as const
+
+export const isIclBookingCombinationSupported = (businessType: unknown, csbType: unknown) =>
+  ICL_SUPPORTED_BOOKING_COMBINATIONS.some((item) =>
+    item.businessType === String(businessType || '').trim().toUpperCase()
+    && item.csbType === String(csbType || '').trim().toUpperCase())
+
 // Values read from the authenticated ICL customer dashboard. They describe
 // dashboard controls only; they do not prove AWB API acceptance or permission.
 export const ICL_DASHBOARD_BUSINESS_TYPES = ['C2C', 'B2B', 'B2C'] as const
@@ -136,4 +149,7 @@ export const validateIclBusinessFields = (fields: {
   shipperDocumentType: unknown
 }): void => {
   validateIclDashboardSelection(fields)
+  if (!isIclBookingCombinationSupported(fields.businessType, fields.csbType)) {
+    throw new Error('FedEx via ICL is available only for the supported B2B/CSB4 and B2C/CSB4 combinations.')
+  }
 }

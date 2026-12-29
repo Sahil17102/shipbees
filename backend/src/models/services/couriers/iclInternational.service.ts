@@ -10,6 +10,7 @@ import {
   ICL_AWB_PATH,
   type IclDocumentedResponseBody,
   type IclEnvironment,
+  hasIclAwbForCustomerReference,
   parseIclBookingResponse,
 } from '../../../utils/iclContract'
 import { makeIclProviderSummary } from '../../../utils/iclBookingSafety'
@@ -58,6 +59,9 @@ const requestError = (error: unknown, fallback: string) => {
     : axiosError.message || fallback
 }
 
+const looksLikeProviderProcessingError = (message: unknown) =>
+  /processing error|object reference not set|internal server error/i.test(String(message || ''))
+
 export class IclInternationalService {
   constructor(private readonly environment: IclEnvironment = 'production') {}
 
@@ -85,8 +89,14 @@ export class IclInternationalService {
       const data = axiosError.response?.data
       if (data?.Response) {
         const summary = makeIclProviderSummary(data)
-        const outcome = axiosError.response?.status && axiosError.response.status >= 500 ? 'uncertain' : 'rejected'
-        throw new IclBookingRequestError(requestError(error, 'ICL International request failed'), outcome, summary)
+        if (hasIclAwbForCustomerReference(data, payload.CustomerRefNo)) return data
+        const message = requestError(error, 'ICL International request failed')
+        const outcome = (axiosError.response?.status && axiosError.response.status >= 500)
+          || summary.awbNumber
+          || looksLikeProviderProcessingError(message)
+          ? 'uncertain'
+          : 'rejected'
+        throw new IclBookingRequestError(message, outcome, summary)
       }
       throw new IclBookingRequestError(requestError(error, 'ICL International request failed'), 'uncertain')
     }
@@ -106,11 +116,20 @@ export class IclInternationalService {
     const data = await this.postAwb(booking)
     const parsed = parseIclBookingResponse(data)
     const summary = makeIclProviderSummary(data)
+    if (hasIclAwbForCustomerReference(data, payload.CustomerRefNo)) {
+      // Some ICL responses contain TD01/Fail plus a processing error even
+      // though the response also carries an AWB for this exact reference.
+      // Persist the AWB; treating it as rejected would refund funds and allow
+      // the seller to create a duplicate shipment.
+      return data
+    }
     if (parsed.duplicateReference) {
-      throw new IclBookingRequestError('ICL reports that the unique customer reference already exists; no new AWB was accepted.', 'rejected', summary)
+      throw new IclBookingRequestError('ICL reports that this customer reference already exists; reconcile it with ICL before any retry.', 'uncertain', summary)
     }
     if (!parsed.ok) {
-      throw new IclBookingRequestError(providerMessage(data, 'ICL AWB creation failed'), 'rejected', summary)
+      const message = providerMessage(data, 'ICL AWB creation failed')
+      const outcome = summary.awbNumber || looksLikeProviderProcessingError(message) ? 'uncertain' : 'rejected'
+      throw new IclBookingRequestError(message, outcome, summary)
     }
     return data
   }

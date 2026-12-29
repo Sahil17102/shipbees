@@ -7,6 +7,15 @@ export const ICL_REPORT_TEMPLATES = [
 export const ICL_SHIPPER_DOCUMENTS = ['GSTIN (Normal)', 'IEC CERTIFICATE', 'PAN Number'] as const
 export const ICL_PRODUCT_CODES = ['SPX'] as const
 export const ICL_INVOICE_TERMS = ['CFR', 'CIF', 'DDU', 'DDP'] as const
+export const ICL_SUPPORTED_BOOKING_COMBINATIONS = [
+  { businessType: 'B2B', csbType: 'CSB4' },
+  { businessType: 'B2C', csbType: 'CSB4' },
+] as const
+
+export const isIclBookingCombinationSupported = (businessType: unknown, csbType: unknown) =>
+  ICL_SUPPORTED_BOOKING_COMBINATIONS.some((item) =>
+    item.businessType === String(businessType || '').trim().toUpperCase()
+    && item.csbType === String(csbType || '').trim().toUpperCase())
 export const ICL_CONSIGNEE_DOCUMENTS = [
   'Aadhaar Number', 'Agreement Copy', 'BILL OF ENTRY', 'CSBV (CUSTOMS BONDED WAREHOUSE)',
   'Driving License', 'GSTIN (Normal)', 'IEC CERTIFICATE', 'Others', 'PAN Number',
